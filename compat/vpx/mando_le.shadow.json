@@ -1,0 +1,1546 @@
+{
+  "_": [
+    "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its mando_le.shadow.json, which UnSpike's",
+    "patcher (src/vpx/patch_shadow.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
+    "mando_le (card 1.45.0) on marty & jpsalas's 'The Mandalorian' v4.0 (cGameName mandalorian), a",
+    "scripted table on JP's framework (FlexDMD, no ROM, no PuP).",
+    "The card's device table carries NO positions; switches and lights are matched by place",
+    "against Stern's manual 500-55S6-01 (figures 3.3.1 and 3.4.1; the number in each name is its ID there).",
+    "Centre lane: the spinner is RAZOR CREST TARGET; the door opens on a hit (the table's own); the hole",
+    "behind it is CENTER RAMP ENTER and the table's K5 -> k6 carry puts the ball on the mini playfield",
+    "(CENTER RAMP EXIT, MINI PF ENTER OPTO), whatever CENTER RAMP GATE and DIVERTER-MINI PF say.",
+    "The lock kicker at the back of the left ramp is DIVERTER-MINI PF: coil on, the ball goes to the mini",
+    "playfield (k6, MINI PF ENTER OPTO); coil off, the kicker passes it on round the ramp as the table did.",
+    "LEFT RAMP EXIT is that kicker passing the ball on; ENCOUNTERS EXIT is a new trigger under the mini playfield's drain hole.",
+    "Unmapped: flipper EOS; Spinner2 (the right orbit spinner) keeps its own sub.",
+    "Coils with nothing to move: RIGHT UP POST, TOP UP POST, CENTER RAMP GATE.",
+    "GI is the table's own, left on (the machine's red/white GI LEDs are not shown)."
+  ],
+  "title": "mando_le",
+  "model": "LE",
+  "detect": [
+    "cGameName = \"mandalorian\"",
+    "The mandalorian Script"
+  ],
+  "output": "The Mandalorian (UnSpike).vpx",
+  "table": {
+    "name": "The Mandalorian (script v4.0)",
+    "by": "marty & jpsalas",
+    "url": "https://vpuniverse.com/files/file/16087-the-mandalorian/"
+  },
+  "solenoid_max": 68,
+  "game_on": {
+    "number": 40,
+    "coils": [
+      [
+        8,
+        5
+      ],
+      [
+        8,
+        0
+      ]
+    ]
+  },
+  "cabinet": {
+    "start": 1036,
+    "launch": 1034,
+    "launch_key": "LockBarKey",
+    "tilt": 1038,
+    "slam": 1045,
+    "left_flipper": 1058,
+    "right_flipper": 1056,
+    "up_left_flipper": 1059,
+    "up_right_flipper": 1057,
+    "coin": 1039,
+    "coin_door_interlock": 1033
+  },
+  "keys_skip_orig": [
+    "StartGameKey",
+    "AddCreditKey",
+    "AddCreditKey2",
+    "LockBarKey"
+  ],
+  "flippers": {
+    "_": "one sub a coil (extra_vbs): the table's own move the mini flippers with the lower ones",
+    "sLLFlipper": "PadLFlip",
+    "sLRFlipper": "PadRFlip",
+    "sULFlipper": "PadULFlip",
+    "sURFlipper": "PadURFlip"
+  },
+  "switches": {
+    "_": "object -> Spike 2 switch id (switch_list.txt); placed by the manual's figure 3.3.1, GUESS = wants a look in play",
+    "sw1": {
+      "id": 50,
+      "event": "hold",
+      "name": "LEFT OUTLANE"
+    },
+    "sw2": {
+      "id": 51,
+      "event": "hold",
+      "name": "LEFT RETURN LANE"
+    },
+    "sw3": {
+      "id": 52,
+      "event": "hold",
+      "name": "RIGHT RETURN LANE"
+    },
+    "sw4": {
+      "id": 53,
+      "event": "hold",
+      "name": "RIGHT OUTLANE"
+    },
+    "LeftSlingShot": {
+      "id": 62,
+      "event": "slingshot",
+      "name": "LEFT SLINGSHOT"
+    },
+    "RightSlingShot": {
+      "id": 61,
+      "event": "slingshot",
+      "name": "RIGHT SLINGSHOT"
+    },
+    "Target5": {
+      "id": 46,
+      "event": "hit",
+      "name": "LEFT 3 BANK TARGET TOP"
+    },
+    "Target7": {
+      "id": 47,
+      "event": "hit",
+      "name": "LEFT 3 BANK TARGET MID"
+    },
+    "Target4": {
+      "id": 48,
+      "event": "hit",
+      "name": "LEFT 3 BANK TARGET BOT"
+    },
+    "Target11": {
+      "id": 54,
+      "event": "hit",
+      "name": "RIGHT 2 BANK TARGET TOP"
+    },
+    "Target10": {
+      "id": 55,
+      "event": "hit",
+      "name": "RIGHT 2 BANK TARGET BOT"
+    },
+    "Bumper2": {
+      "id": 93,
+      "event": "hit",
+      "name": "LEFT POP BUMPER"
+    },
+    "Bumper1": {
+      "id": 94,
+      "event": "hit",
+      "name": "RIGHT POP BUMPER"
+    },
+    "sw9": {
+      "id": 85,
+      "event": "hold",
+      "name": "(C)HILD ROLLOVER (manual 42: the left orbit's rollover)"
+    },
+    "sw2a": {
+      "id": 86,
+      "event": "hold",
+      "name": "C(H)ILD ROLLOVER (manual 43: top lane 1)"
+    },
+    "sw8a": {
+      "id": 87,
+      "event": "hold",
+      "name": "CH(I)LD ROLLOVER (manual 44: top lane 2)"
+    },
+    "sw3a": {
+      "id": 88,
+      "event": "hold",
+      "name": "CHI(L)D ROLLOVER (manual 45: top lane 3)"
+    },
+    "sw5": {
+      "id": 95,
+      "event": "hit",
+      "name": "10PT SWITCH (GUESS: the left orbit's upper rollover; the machine's is by the left eject)"
+    },
+    "Spinner1": {
+      "id": 96,
+      "event": "spin",
+      "name": "SPINNER (manual 32: the left orbit's)"
+    },
+    "sw6": {
+      "id": 79,
+      "event": "hit",
+      "name": "RIGHT ORBIT (manual 60: top of the right orbit)"
+    },
+    "PadUpperShooter": {
+      "id": 89,
+      "event": "hit",
+      "name": "UPPER SHOOTER LANE (manual 25: half way up the shooter lane; new trigger)"
+    },
+    "Spinner3": {
+      "id": 82,
+      "event": "pass",
+      "name": "RAZOR CREST TARGET (manual 64: the ship in the centre lane; the table has a spinner there, one pulse a pass)"
+    },
+    "K5": {
+      "id": 92,
+      "event": "hit",
+      "name": "CENTER RAMP ENTER OPTO (manual 53: the hole behind the door; the table carries the ball up to the mini playfield)"
+    },
+    "Target1": {
+      "id": 97,
+      "event": "hit",
+      "name": "MINI PF TARGET 1 (LEFT)"
+    },
+    "Target2": {
+      "id": 98,
+      "event": "hit",
+      "name": "MINI PF TARGET 2"
+    },
+    "Target6": {
+      "id": 99,
+      "event": "hit",
+      "name": "MINI PF TARGET 3 (+ 4: the table has five targets, the machine six)",
+      "also": "vpmTimer.PulseSw 1100"
+    },
+    "Target3": {
+      "id": 101,
+      "event": "hit",
+      "name": "MINI PF TARGET 5"
+    },
+    "Target12": {
+      "id": 102,
+      "event": "hit",
+      "name": "MINI PF TARGET 6 (RIGHT)"
+    },
+    "sw8": {
+      "id": 77,
+      "event": "hit",
+      "name": "MADE UTURN ROLLOVER (manual 58, GUESS: the star rollover under the mini playfield)"
+    },
+    "Target9": {
+      "id": 75,
+      "event": "hit",
+      "name": "RIGHT RAMP LEFT TARGET"
+    },
+    "Target8": {
+      "id": 76,
+      "event": "hit",
+      "name": "RIGHT RAMP RIGHT TARGET"
+    },
+    "RightRampDone": {
+      "id": 73,
+      "event": "hit",
+      "name": "RIGHT RAMP EXIT OPTO"
+    },
+    "PadEncountersExit": {
+      "id": 78,
+      "event": "hit",
+      "name": "ENCOUNTERS EXIT (manual 59: new trigger on the playfield under the round drain hole cut in the mini playfield below its flippers, where a ball leaving it lands)"
+    },
+    "PadLeftRampEnter": {
+      "id": 80,
+      "event": "hit",
+      "name": "LEFT RAMP ENTER (new trigger half way up the ramp's first rise, Ramp001)"
+    }
+  },
+  "plunger": {
+    "lane_trigger": "swPlungerRest",
+    "lane_switch": 60,
+    "autoplunge": "plungerIM"
+  },
+  "trough": {
+    "release": "BallRelease",
+    "drain": "Drain",
+    "switches": [
+      69,
+      68,
+      67,
+      66,
+      65,
+      64,
+      70
+    ],
+    "balls": 6,
+    "kick": [
+      90,
+      4
+    ]
+  },
+  "saucers": {
+    "_": "kicker -> the switch it holds and how the coil kicks it out (dir, power)",
+    "K9": {
+      "switch": 84,
+      "dir": 165,
+      "power": 15,
+      "name": "LEFT SCOOP (GUESS at the kick: the table never kicked from here, it moved the ball to the right scoop)"
+    },
+    "PyramidKicker": {
+      "switch": 74,
+      "dir": 200,
+      "power": 5,
+      "name": "RIGHT SCOOP OPTO (the table's own kick)"
+    }
+  },
+  "solenoids": {
+    "1": {
+      "coil": [
+        8,
+        1
+      ],
+      "name": "TROUGH",
+      "callback": "bsTrough.SolOut"
+    },
+    "2": {
+      "coil": [
+        8,
+        4
+      ],
+      "name": "AUTO PLUNGER",
+      "callback": "PadAutoPlunge"
+    },
+    "3": {
+      "coil": [
+        9,
+        1
+      ],
+      "name": "LEFT SCOOP",
+      "callback": "bsK9.SolOut"
+    },
+    "4": {
+      "coil": [
+        9,
+        4
+      ],
+      "name": "RIGHT SCOOP",
+      "callback": "bsPyramidKicker.SolOut"
+    },
+    "5": {
+      "coil": [
+        9,
+        7
+      ],
+      "name": "MAGNET",
+      "callback": "PadMagnet"
+    },
+    "6": {
+      "coil": [
+        9,
+        8
+      ],
+      "name": "TOP UP POST",
+      "callback": null
+    },
+    "7": {
+      "coil": [
+        9,
+        0
+      ],
+      "name": "RIGHT UP POST",
+      "callback": null
+    },
+    "8": {
+      "coil": [
+        9,
+        5
+      ],
+      "name": "CENTER RAMP GATE",
+      "callback": null
+    },
+    "9": {
+      "coil": [
+        9,
+        6
+      ],
+      "name": "DIVERTER-MINI PF",
+      "callback": "PadDiverter"
+    },
+    "11": {
+      "coil": [
+        9,
+        2
+      ],
+      "name": "LEFT POP BUMPER",
+      "callback": null
+    },
+    "12": {
+      "coil": [
+        9,
+        3
+      ],
+      "name": "RIGHT POP BUMPER",
+      "callback": null
+    },
+    "13": {
+      "coil": [
+        8,
+        3
+      ],
+      "name": "LEFT SLINGSHOT",
+      "callback": null
+    },
+    "14": {
+      "coil": [
+        8,
+        2
+      ],
+      "name": "RIGHT SLINGSHOT",
+      "callback": null
+    },
+    "46": {
+      "coil": [
+        8,
+        0
+      ],
+      "name": "RIGHT FLIPPER",
+      "callback": null
+    },
+    "48": {
+      "coil": [
+        8,
+        5
+      ],
+      "name": "LEFT FLIPPER",
+      "callback": null
+    },
+    "36": {
+      "coil": [
+        8,
+        6
+      ],
+      "name": "MINI PF L FLIP",
+      "callback": null
+    },
+    "34": {
+      "coil": [
+        8,
+        7
+      ],
+      "name": "MINI PF R FLIP",
+      "callback": null
+    }
+  },
+  "neuter": [
+    "BallRelease.CreateSizedBallWithMass",
+    "BallRelease.Kick",
+    "PlungerIM.AutoFire"
+  ],
+  "extra_vbs": "\n' ---- mando_le on marty & jpsalas's The Mandalorian: what the machine's coils and switches need ----\n' Flippers: the table's SolLFlipper / SolRFlipper move the mini playfield's flippers with the lower\n' ones. The machine has a coil for each, so each coil moves its own flipper.\nSub PadLFlip(e)\n\tIf e Then\n\t\tPlaySoundAt SoundFXDOF(\"fx_flipperup\", 101, DOFOn, DOFFlippers), LeftFlipper\n\t\tLeftFlipper.EOSTorque = 0.65 : LeftFlipper.RotateToEnd\n\tElse\n\t\tPlaySoundAt SoundFXDOF(\"fx_flipperdown\", 101, DOFOff, DOFFlippers), LeftFlipper\n\t\tLeftFlipper.EOSTorque = 0.15 : LeftFlipper.RotateToStart\n\tEnd If\nEnd Sub\nSub PadRFlip(e)\n\tIf e Then\n\t\tPlaySoundAt SoundFXDOF(\"fx_flipperup\", 102, DOFOn, DOFFlippers), RightFlipper\n\t\tRightFlipper.EOSTorque = 0.65 : RightFlipper.RotateToEnd\n\tElse\n\t\tPlaySoundAt SoundFXDOF(\"fx_flipperdown\", 102, DOFOff, DOFFlippers), RightFlipper\n\t\tRightFlipper.EOSTorque = 0.15 : RightFlipper.RotateToStart\n\tEnd If\nEnd Sub\nSub PadULFlip(e)\n\tIf e Then\n\t\tLeftFlipper1.EOSTorque = 0.65 : LeftFlipper1.RotateToEnd\n\tElse\n\t\tLeftFlipper1.EOSTorque = 0.15 : LeftFlipper1.RotateToStart\n\tEnd If\nEnd Sub\nSub PadURFlip(e)\n\tIf e Then\n\t\tRightFlipper1.EOSTorque = 0.65 : RightFlipper1.RotateToEnd\n\tElse\n\t\tRightFlipper1.EOSTorque = 0.15 : RightFlipper1.RotateToStart\n\tEnd If\nEnd Sub\n' MAGNET: the table's top left magnet (it turned itself on for every ball that came near)\nSub PadMagnet(e)\n\tIf e Then mMagnaSave3.MagnetOn = 1 Else mMagnaSave3.MagnetOn = 0\nEnd Sub\n' CHILD OPTO (manual 48) is the table's trigger TR13 at the top left magnet. The machine holds MAGNET\n' on for as long as the opto sees a ball; on the machine the caught ball is pulled out of the beam,\n' here the trigger covers the magnet, so a caught ball kept the opto shut and the magnet on for ever\n' (seen in play, 29 Nov: held 68 s, through two ball searches). So the opto opens again 0.6 s after a\n' ball gets there, held or not, and the magnet lets go.\nDim PadChildN\nPadChildN = 0\nSub TR13_Hit\n\tPadChildN = PadChildN + 1\n\tController.Switch(1091) = True\n\tPlaySound \"soundmagnet\"\n\tvpmTimer.AddTimer 600, \"PadChildOff \" & PadChildN & \" '\"\nEnd Sub\nSub TR13_UnHit : Controller.Switch(1091) = False : End Sub\nSub PadChildOff(n)\n\tIf n = PadChildN Then Controller.Switch(1091) = False\nEnd Sub\n' The centre hole behind the door: the table's own carry up to the mini playfield (K5 -> k6),\n' and the ball arriving there is MINI PF ENTER OPTO\nSub timer2_timer\n\tTimer2.Enabled = 0\n\tK6.CreateBall\n\tK6.Kick 120, 5, 5\n\tvpmTimer.PulseSw 1090                              ' CENTER RAMP EXIT OPTO\n\tvpmTimer.AddTimer 250, \"vpmTimer.PulseSw 1083 '\"   ' MINI PF ENTER OPTO\nEnd Sub\n' DIVERTER-MINI PF: the table's left ramp runs across the back through its `lock` kicker, which held\n' the ball half a second and passed it on round to the right return lane. That kicker sits just above\n' the mini playfield, so it is the diverter: with the coil on or pulsed in the 5 s before the ball goes on to the mini playfield by the table's own k6, as a centre\n' shot does; with it off the ball is passed on as before. (Reported 29 Nov: the left ramp never reached\n' the mini playfield.) GUESS: coil on = to the mini playfield.\nDim PadDivert, PadDivertAt, PadLockBall\nPadDivert = False : PadDivertAt = -99999 : PadLockBall = False\n' In play (29 Nov) the machine pulses the coil for well under a second as the ball crosses LEFT RAMP\n' ENTER, and a slow ball took 2 s to get round to the kicker and was passed on. So a pulse is kept for\n' the next ball to reach the kicker within 5 s.\nSub PadDiverter(e)\n\tPadDivert = CBool(e)\n\tIf PadDivert Then PadDivertAt = GameTime\nEnd Sub\nSub lock_Hit\n\tPlaySoundAt \"fx_kicker_enter\", lock\n\tPadLockBall = True\n\tvpmTimer.AddTimer 300, \"PadLockGo '\"\nEnd Sub\nSub PadLockGo\n\tIf Not PadLockBall Then Exit Sub\n\tPadLockBall = False\n\tIf PadDivert Or GameTime - PadDivertAt < 5000 Then\n\t\tPadDivertAt = -99999\n\t\tlock.DestroyBall\n\t\tK6.CreateBall\n\t\tK6.Kick 120, 5, 5\n\t\tPlaySoundAt SoundFXDOF(\"fx_solenoid\", 142, DOFPulse, DOFContactors), lock\n\t\tvpmTimer.AddTimer 250, \"vpmTimer.PulseSw 1083 '\"   ' MINI PF ENTER OPTO\n\tElse\n\t\tvpmTimer.PulseSw 1081   ' LEFT RAMP EXIT (manual 51: at the back, just past the diverter)\n\t\tReleaseLockedBall\n\tEnd If\nEnd Sub\n' sw5a, the rollover on the wire ramp right of the mini playfield, was ENCOUNTERS EXIT by guess: no ball\n' leaving the mini playfield crossed it in play (29 Nov) and every left ramp ball does. It says nothing\n' now; ENCOUNTERS EXIT is the new trigger PadEncountersExit under the mini playfield's drain hole.\nSub sw5a_Hit : End Sub\n' MINI PF UP / DOWN: the machine turns its mini playfield with a motor (MINI PF CW / CCW) and reads\n' two end switches. The table's does not move, so the switches follow the motor (GUESS: CW = up).\nDim PadMiniUp, PadMiniMoving\nPadMiniUp = False : PadMiniMoving = False\nSub PadMiniMotor(n, v)\n\tIf v = 0 Then Exit Sub\n\tIf (n = 1) = PadMiniUp Then Exit Sub\n\tPadMiniMoving = True\n\tController.Switch(1071) = False : Controller.Switch(1072) = False\n\tIf n = 1 Then\n\t\tvpmTimer.AddTimer 700, \"PadMiniAt True '\"\n\tElse\n\t\tvpmTimer.AddTimer 700, \"PadMiniAt False '\"\n\tEnd If\nEnd Sub\nSub PadMiniAt(up)\n\tPadMiniUp = up : PadMiniMoving = False\n\tPadMechTimer_Timer\nEnd Sub\nSub PadMechTimer_Timer   ' held switches, said again: one set before the game is up is lost\n\tIf PadMiniMoving Then Exit Sub\n\tController.Switch(1071) = PadMiniUp\n\tController.Switch(1072) = Not PadMiniUp\nEnd Sub\n",
+  "after_init": [
+    "GiOn"
+  ],
+  "retrofit_timers": {
+    "PinMAMETimer": {
+      "clone": "PulseTimer",
+      "interval_ms": 1
+    },
+    "PadTestTimer": {
+      "clone": "PulseTimer",
+      "interval_ms": 100
+    },
+    "PadMechTimer": {
+      "clone": "PulseTimer",
+      "interval_ms": 500
+    }
+  },
+  "retrofit_triggers": {
+    "_": "switches the table has no object for",
+    "PadUpperShooter": {
+      "clone": "swPlungerRest",
+      "shape": [
+        [
+          880,
+          1430
+        ],
+        [
+          880,
+          1470
+        ],
+        [
+          920,
+          1470
+        ],
+        [
+          920,
+          1430
+        ]
+      ],
+      "name": "UPPER SHOOTER LANE"
+    },
+    "PadEncountersExit": {
+      "clone": "swPlungerRest",
+      "shape": [
+        [
+          668,
+          424
+        ],
+        [
+          668,
+          482
+        ],
+        [
+          728,
+          482
+        ],
+        [
+          728,
+          424
+        ]
+      ],
+      "name": "ENCOUNTERS EXIT"
+    },
+    "PadLeftRampEnter": {
+      "clone": "swPlungerRest",
+      "shape": [
+        [
+          299,
+          729
+        ],
+        [
+          299,
+          769
+        ],
+        [
+          339,
+          769
+        ],
+        [
+          339,
+          729
+        ]
+      ],
+      "surface": "Ramp001",
+      "name": "LEFT RAMP ENTER"
+    }
+  },
+  "lamps": {
+    "_": "table light -> Spike 2 LEDs [node, index]; three = an RGB insert. Matched by PLACE: the manual's light figure 3.4.1 (ID -> place) and table 3.4 (ID -> address n-LP-i) against the table's lights",
+    "LightShootAgain": {
+      "leds": [
+        [
+          8,
+          8
+        ]
+      ],
+      "name": "SHOOT AGAIN (15)"
+    },
+    "LightShootAgaina": {
+      "leds": [
+        [
+          8,
+          8
+        ]
+      ],
+      "name": "SHOOT AGAIN (15)"
+    },
+    "Light9": {
+      "leds": [
+        [
+          8,
+          3
+        ]
+      ],
+      "name": "RIGHT OUTLANE (13)"
+    },
+    "Light8": {
+      "leds": [
+        [
+          8,
+          4
+        ]
+      ],
+      "name": "RIGHT RETURN LANE (14)"
+    },
+    "Light6": {
+      "leds": [
+        [
+          8,
+          6
+        ]
+      ],
+      "name": "LEFT RETURN LANE (12)"
+    },
+    "Light5": {
+      "leds": [
+        [
+          8,
+          7
+        ]
+      ],
+      "name": "LEFT OUTLANE (11)"
+    },
+    "Light34": {
+      "leds": [
+        [
+          8,
+          23
+        ]
+      ],
+      "name": "MISSION 1 (19)"
+    },
+    "Light35": {
+      "leds": [
+        [
+          8,
+          21
+        ]
+      ],
+      "name": "MISSION 3 (21)"
+    },
+    "Light36": {
+      "leds": [
+        [
+          8,
+          19
+        ]
+      ],
+      "name": "MISSION 5 (23)"
+    },
+    "Light7": {
+      "leds": [
+        [
+          8,
+          18
+        ]
+      ],
+      "name": "I LIKE THOSE ODDS (24)"
+    },
+    "Light66": {
+      "leds": [
+        [
+          8,
+          17
+        ]
+      ],
+      "name": "THIS IS THE WAY (38)"
+    },
+    "Light40": {
+      "leds": [
+        [
+          8,
+          15
+        ]
+      ],
+      "name": "RAZORCREST 1 (27)"
+    },
+    "Light42": {
+      "leds": [
+        [
+          8,
+          14
+        ]
+      ],
+      "name": "RAZORCREST 2 (28)"
+    },
+    "Light43": {
+      "leds": [
+        [
+          8,
+          13
+        ]
+      ],
+      "name": "RAZORCREST 3 (29)"
+    },
+    "Light33": {
+      "leds": [
+        [
+          8,
+          16
+        ]
+      ],
+      "name": "PRECIOUS CARGO (30)"
+    },
+    "Light37": {
+      "leds": [
+        [
+          8,
+          9
+        ]
+      ],
+      "name": "ENCOUNTERS 1 (33)"
+    },
+    "Light38": {
+      "leds": [
+        [
+          8,
+          10
+        ]
+      ],
+      "name": "ENCOUNTERS 2 (34)"
+    },
+    "Light39": {
+      "leds": [
+        [
+          8,
+          11
+        ]
+      ],
+      "name": "ENCOUNTERS 3 (35)"
+    },
+    "Light41": {
+      "leds": [
+        [
+          8,
+          12
+        ]
+      ],
+      "name": "YOU HAVE WHAT I WANT (36)"
+    },
+    "Light56": {
+      "leds": [
+        [
+          8,
+          33
+        ],
+        [
+          8,
+          34
+        ],
+        [
+          8,
+          35
+        ]
+      ],
+      "rgb": true,
+      "name": "+1X LEFT (41-43)"
+    },
+    "Light55": {
+      "leds": [
+        [
+          8,
+          36
+        ],
+        [
+          8,
+          37
+        ],
+        [
+          8,
+          38
+        ]
+      ],
+      "rgb": true,
+      "name": "+1X RIGHT (44-46)"
+    },
+    "Light57": {
+      "leds": [
+        [
+          8,
+          39
+        ],
+        [
+          8,
+          40
+        ],
+        [
+          8,
+          41
+        ]
+      ],
+      "rgb": true,
+      "name": "+1X BOTTOM (47-49)"
+    },
+    "Light16": {
+      "leds": [
+        [
+          8,
+          24
+        ]
+      ],
+      "name": "LEFT 3 BANK-TOP (52)"
+    },
+    "Light17": {
+      "leds": [
+        [
+          8,
+          25
+        ]
+      ],
+      "name": "LEFT 3 BANK-MID (53)"
+    },
+    "Light15": {
+      "leds": [
+        [
+          8,
+          26
+        ]
+      ],
+      "name": "LEFT 3 BANK-BOTTOM (54)"
+    },
+    "Light25": {
+      "leds": [
+        [
+          8,
+          27
+        ],
+        [
+          8,
+          28
+        ],
+        [
+          8,
+          29
+        ]
+      ],
+      "rgb": true,
+      "name": "LEFT ORBIT (61-63)"
+    },
+    "Light45": {
+      "leds": [
+        [
+          8,
+          30
+        ]
+      ],
+      "name": "LEFT ORBIT-CHILD (64)"
+    },
+    "Light21": {
+      "leds": [
+        [
+          8,
+          31
+        ]
+      ],
+      "name": "LEFT ORBIT-HUNTER (65)"
+    },
+    "Light23": {
+      "leds": [
+        [
+          8,
+          57
+        ],
+        [
+          8,
+          58
+        ],
+        [
+          8,
+          59
+        ]
+      ],
+      "rgb": true,
+      "name": "LEFT SCOOP / EJECT (68-70)"
+    },
+    "Light61": {
+      "leds": [
+        [
+          8,
+          69
+        ]
+      ],
+      "name": "FOUNDRY (71)"
+    },
+    "Light46": {
+      "leds": [
+        [
+          8,
+          70
+        ]
+      ],
+      "name": "EXTRA BALL (72)"
+    },
+    "Light24": {
+      "leds": [
+        [
+          8,
+          71
+        ]
+      ],
+      "name": "LEFT SCOOP-MISSION (73)"
+    },
+    "Light26": {
+      "leds": [
+        [
+          8,
+          54
+        ],
+        [
+          8,
+          55
+        ],
+        [
+          8,
+          56
+        ]
+      ],
+      "rgb": true,
+      "name": "LEFT RAMP (76-78)"
+    },
+    "Light28": {
+      "leds": [
+        [
+          8,
+          42
+        ]
+      ],
+      "name": "ENCOUNTERS (79)"
+    },
+    "Light27": {
+      "leds": [
+        [
+          8,
+          32
+        ]
+      ],
+      "name": "LEFT RAMP-MISSION (80)"
+    },
+    "Lightdoor": {
+      "leds": [
+        [
+          8,
+          60
+        ],
+        [
+          8,
+          61
+        ],
+        [
+          8,
+          62
+        ]
+      ],
+      "rgb": true,
+      "name": "RAZOR 1 (83-85)"
+    },
+    "Light45a": {
+      "leds": [
+        [
+          8,
+          63
+        ],
+        [
+          8,
+          64
+        ],
+        [
+          8,
+          65
+        ]
+      ],
+      "rgb": true,
+      "name": "RAZOR 2 (86-88)"
+    },
+    "Light53a": {
+      "leds": [
+        [
+          8,
+          66
+        ],
+        [
+          8,
+          67
+        ],
+        [
+          8,
+          68
+        ]
+      ],
+      "rgb": true,
+      "name": "RAZOR 3 (89-91)"
+    },
+    "Light6a": {
+      "leds": [
+        [
+          8,
+          44
+        ]
+      ],
+      "name": "C(H)ILD B (119)"
+    },
+    "Light20a": {
+      "leds": [
+        [
+          8,
+          45
+        ]
+      ],
+      "name": "CH(I)LD C (120)"
+    },
+    "Light8a": {
+      "leds": [
+        [
+          8,
+          46
+        ]
+      ],
+      "name": "CHI(L)D D (121)"
+    },
+    "f1": {
+      "leds": [
+        [
+          8,
+          48
+        ]
+      ],
+      "name": "UPPER LEFT FLASH (161)"
+    },
+    "f7": {
+      "leds": [
+        [
+          8,
+          49
+        ]
+      ],
+      "name": "LOWER LEFT FLASH (160)"
+    },
+    "f8": {
+      "leds": [
+        [
+          8,
+          49
+        ]
+      ],
+      "name": "LOWER LEFT FLASH (160)"
+    },
+    "bumperlight2": {
+      "leds": [
+        [
+          8,
+          50
+        ]
+      ],
+      "name": "LEFT POP BUMPER (162)"
+    },
+    "bumperlight1": {
+      "leds": [
+        [
+          8,
+          51
+        ]
+      ],
+      "name": "RIGHT POP BUMPER (163)"
+    },
+    "Light22": {
+      "leds": [
+        [
+          8,
+          52
+        ]
+      ],
+      "name": "CHILD SPOT (165)"
+    },
+    "f4": {
+      "leds": [
+        [
+          8,
+          53
+        ]
+      ],
+      "name": "BACKPANEL FLASH (167)"
+    },
+    "f5": {
+      "leds": [
+        [
+          8,
+          53
+        ]
+      ],
+      "name": "BACKPANEL FLASH (167)"
+    },
+    "Light20": {
+      "leds": [
+        [
+          9,
+          8
+        ],
+        [
+          9,
+          9
+        ],
+        [
+          9,
+          10
+        ]
+      ],
+      "rgb": true,
+      "name": "RIGHT SCOOP (93-95)"
+    },
+    "Light65": {
+      "leds": [
+        [
+          9,
+          39
+        ]
+      ],
+      "name": "SUPER JACKPOT (96; GUESS: the table has no insert chain under the scoop arrow)"
+    },
+    "Light18": {
+      "leds": [
+        [
+          9,
+          11
+        ]
+      ],
+      "name": "RIGHT RAMP-LEFT TARGET (101)"
+    },
+    "Light31": {
+      "leds": [
+        [
+          9,
+          12
+        ],
+        [
+          9,
+          13
+        ],
+        [
+          9,
+          14
+        ]
+      ],
+      "rgb": true,
+      "name": "RIGHT RAMP (104-106)"
+    },
+    "Light19": {
+      "leds": [
+        [
+          9,
+          15
+        ]
+      ],
+      "name": "RIGHT RAMP-RIGHT TARGET (102)"
+    },
+    "Light30": {
+      "leds": [
+        [
+          9,
+          25
+        ]
+      ],
+      "name": "RIGHT RAMP - SCOPE R (107)"
+    },
+    "Light48": {
+      "leds": [
+        [
+          9,
+          31
+        ]
+      ],
+      "name": "RIGHT RAMP-AMBUSH (108)"
+    },
+    "Light50": {
+      "leds": [
+        [
+          9,
+          21
+        ]
+      ],
+      "name": "RIGHT RAMP-MISSION (109)"
+    },
+    "Light32": {
+      "leds": [
+        [
+          9,
+          16
+        ],
+        [
+          9,
+          17
+        ],
+        [
+          9,
+          18
+        ]
+      ],
+      "rgb": true,
+      "name": "RIGHT ORBIT (112-114)"
+    },
+    "Light49": {
+      "leds": [
+        [
+          9,
+          19
+        ]
+      ],
+      "name": "RIGHT ORBIT-THE CHILD (115)"
+    },
+    "f2": {
+      "leds": [
+        [
+          9,
+          22
+        ]
+      ],
+      "name": "MINI PF SPOT (169)"
+    },
+    "Light47": {
+      "leds": [
+        [
+          9,
+          23
+        ]
+      ],
+      "name": "RAZOR CREST SHIP (X2) (123)"
+    },
+    "f6": {
+      "leds": [
+        [
+          9,
+          24
+        ]
+      ],
+      "name": "LOWER RIGHT FLASH (171)"
+    },
+    "f9": {
+      "leds": [
+        [
+          9,
+          24
+        ]
+      ],
+      "name": "LOWER RIGHT FLASH (171)"
+    },
+    "Light10": {
+      "leds": [
+        [
+          9,
+          26
+        ]
+      ],
+      "name": "RIGHT 2 BANK-TOP (57)"
+    },
+    "Light11": {
+      "leds": [
+        [
+          9,
+          27
+        ]
+      ],
+      "name": "RIGHT 2 BANK-BOTTOM (58)"
+    },
+    "f3": {
+      "leds": [
+        [
+          9,
+          28
+        ]
+      ],
+      "name": "UP DN SCOOP FLASH (170)"
+    },
+    "f3a": {
+      "leds": [
+        [
+          9,
+          28
+        ]
+      ],
+      "name": "UP DN SCOOP FLASH (170)"
+    },
+    "f3a1": {
+      "leds": [
+        [
+          9,
+          28
+        ]
+      ],
+      "name": "UP DN SCOOP FLASH (170)"
+    },
+    "f3a2": {
+      "leds": [
+        [
+          9,
+          28
+        ]
+      ],
+      "name": "UP DN SCOOP FLASH (170)"
+    },
+    "f3a3": {
+      "leds": [
+        [
+          9,
+          28
+        ]
+      ],
+      "name": "UP DN SCOOP FLASH (170)"
+    },
+    "f3a4": {
+      "leds": [
+        [
+          9,
+          28
+        ]
+      ],
+      "name": "UP DN SCOOP FLASH (170)"
+    },
+    "f3a5": {
+      "leds": [
+        [
+          9,
+          28
+        ]
+      ],
+      "name": "UP DN SCOOP FLASH (170)"
+    },
+    "Light53": {
+      "leds": [
+        [
+          9,
+          40
+        ]
+      ],
+      "name": "LEVEL 1 (143)"
+    },
+    "Light52": {
+      "leds": [
+        [
+          9,
+          41
+        ]
+      ],
+      "name": "LEVEL 2 (144)"
+    },
+    "Light51": {
+      "leds": [
+        [
+          9,
+          42
+        ]
+      ],
+      "name": "LEVEL 3 (145)"
+    },
+    "Light12a": {
+      "leds": [
+        [
+          9,
+          43
+        ],
+        [
+          9,
+          44
+        ],
+        [
+          9,
+          45
+        ]
+      ],
+      "rgb": true,
+      "name": "MPF-ENCOUNTER 6 (140-142)"
+    },
+    "Light14": {
+      "leds": [
+        [
+          9,
+          46
+        ],
+        [
+          9,
+          47
+        ],
+        [
+          9,
+          48
+        ]
+      ],
+      "rgb": true,
+      "name": "MPF-ENCOUNTER 5 (137-139)"
+    },
+    "Light44": {
+      "leds": [
+        [
+          9,
+          49
+        ],
+        [
+          9,
+          50
+        ],
+        [
+          9,
+          51
+        ]
+      ],
+      "rgb": true,
+      "name": "MPF-ENCOUNTER 4 (134-136)"
+    },
+    "Light29": {
+      "leds": [
+        [
+          9,
+          52
+        ],
+        [
+          9,
+          53
+        ],
+        [
+          9,
+          54
+        ]
+      ],
+      "rgb": true,
+      "name": "MPF-ENCOUNTER 3 (131-133)"
+    },
+    "Light13": {
+      "leds": [
+        [
+          9,
+          55
+        ],
+        [
+          9,
+          56
+        ],
+        [
+          9,
+          57
+        ]
+      ],
+      "rgb": true,
+      "name": "MPF-ENCOUNTER 2 (128-130)"
+    },
+    "Light12": {
+      "leds": [
+        [
+          9,
+          58
+        ],
+        [
+          9,
+          59
+        ],
+        [
+          9,
+          60
+        ]
+      ],
+      "rgb": true,
+      "name": "MPF-ENCOUNTER 1 (125-127)"
+    }
+  },
+  "retrofit_lights": {
+    "_": "inserts the machine has and the table lacks: new lights at the manual's places",
+    "clone": "Light35",
+    "lights": {
+      "PadMission2": {
+        "leds": [
+          [
+            8,
+            22
+          ]
+        ],
+        "at": [
+          411,
+          1316
+        ],
+        "name": "MISSION 2 (20): the table's arc has three inserts, the machine's five",
+        "round": true,
+        "fields": {
+          "RADI": 20.0
+        }
+      },
+      "PadMission4": {
+        "leds": [
+          [
+            8,
+            20
+          ]
+        ],
+        "at": [
+          458,
+          1316
+        ],
+        "name": "MISSION 4 (22)",
+        "round": true,
+        "fields": {
+          "RADI": 20.0
+        }
+      },
+      "PadChildA": {
+        "leds": [
+          [
+            8,
+            43
+          ]
+        ],
+        "at": [
+          62,
+          330
+        ],
+        "name": "(C)HILD A (118): the left orbit lane; the table has no insert there",
+        "round": true,
+        "fields": {
+          "RADI": 30.0
+        }
+      },
+      "PadChildE": {
+        "leds": [
+          [
+            8,
+            47
+          ]
+        ],
+        "at": [
+          405,
+          290
+        ],
+        "name": "CHIL(D) E (122): right of the third lane; the table has no insert there",
+        "round": true,
+        "fields": {
+          "RADI": 30.0
+        }
+      }
+    }
+  },
+  "lamp_calls": {
+    "_": "the mini playfield's motor: PadMiniMotor (extra_vbs) gets (arg, value)",
+    "MiniCW": {
+      "leds": [
+        [
+          9,
+          34
+        ]
+      ],
+      "call": "PadMiniMotor",
+      "arg": 1,
+      "name": "MINI PF CW"
+    },
+    "MiniCCW": {
+      "leds": [
+        [
+          9,
+          35
+        ]
+      ],
+      "call": "PadMiniMotor",
+      "arg": 0,
+      "name": "MINI PF CCW"
+    }
+  },
+  "dark": [
+    "Light1",
+    "Light2",
+    "Light25a",
+    "Light26a",
+    "Light27a",
+    "Light3",
+    "Light4",
+    "Light51a",
+    "Light52a",
+    "Light54",
+    "Light58",
+    "Light61a",
+    "Light64"
+  ],
+  "quiet_subs": [
+    "StartLightSeq",
+    "StartRainbow",
+    "GiEffect",
+    "LightEffect",
+    "FlashEffect",
+    "GiOff",
+    "ChangeGi",
+    "GIUpdateTimer_Timer",
+    "PlayQuote",
+    "ChangeSong",
+    "PlaySong",
+    "ShowTableInfo",
+    "DMD",
+    "DMDScoreNow"
+  ],
+  "orig_hits": false,
+  "orig_keep": [
+    "LeftSlingShot",
+    "RightSlingShot",
+    "Bumper1",
+    "Bumper2",
+    "K5"
+  ]
+}

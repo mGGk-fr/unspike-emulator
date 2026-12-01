@@ -1,0 +1,802 @@
+// patch_turtles.cpp - a C++ port of spike2-vpx's patch_turtles_le.py (MIT, (c) D.
+// Vanderburgh, A. J. Bergh), for UnSpike: Bigus / Cheese3075's "Teenage Mutant
+// Ninja Turtles (Stern-Data East mash-up)" v2.86d, rewired from Data East's 1991
+// tmnt_104 ROM to the SPIKE 2 game running turtles_pro (turtles_pro.vpxmap.json)
+// or turtles_le (turtles_le.vpxmap.json, the same table renumbered for the LE).
+//
+// The body is Stern's TMNT LE (the Party Wagon van with its lock, one right
+// spinner); the brain was Data East's. WHAT CHANGES, all of it driven by the map:
+//
+//   script   controller.vbs + DE.VBS -> UnSpike.vbs (UnSpike.Controller), the
+//            cabinet switches set to the title's ids;
+//            every switch edge -> its SPIKE 2 id + 1000, by the object whose
+//            event sub sends it (Data East shared numbers between objects);
+//            the solenoid block -> the SPIKE 2 coils;
+//            the table's own kicker trough -> a cvpmBallStack on TROUGH 1..6 +
+//            JAM with the machine's six balls, emptied by the TROUGH coil;
+//            the van kicker -> the lock's two sections: a ball goes into the
+//            UPPER one (UPPER LOCK 1..3), the UPPER LOCK coil drops it into the
+//            lower one (LOWER LOCK, a cvpmBallStack), the LOWER LOCK coil lets
+//            it out; a ball rolling down the LAIR lane (lair_lane) stops on a
+//            post there, LOWER LOCK 1, and rolls on on that coil; KRANG shakes
+//            Krang;
+//            UpdateLamps' inserts -> their Stern LEDs, the flasher domes
+//            LampFlasher drives -> the Stern flash LEDs; GI follows the GI LEDs,
+//            the pizza turntable the SPIN DISC outputs (LE) or the PIZZA MOTOR
+//            coil (Pro); the lamp arrays grow to 3000;
+//            slingshots, the left ramp entry, the van entry and the right ramp
+//            exit send the edges the Data East script never did;
+//            the Lockbar key holds the Action button (launch); the Plunger key
+//            is the table's own plunger;
+//            the shooter lane's upper switch on a trigger of its own;
+//            closing the table stops the game, its backglass and DOF.
+//   objects  the retrofit inserts (the turtle faces on the plaque), the upper
+//            shooter lane trigger, the LAIR post and PadTestTimer.
+//   sounds   as patch_godzilla (vpxsounds.py).
+//
+// Everything else - art, physics, ramps, sounds, animations - is the authors'.
+#include <set>
+
+#include "patch_rom.h"
+#include "textutil.h"
+
+namespace unspike::vpx {
+namespace {
+
+using namespace txt;
+constexpr int LAMP_ARRAY = 3000;      // lamp numbers run to 1000 + 15 * 100 + 95
+constexpr int VAN_ROLL_MS = 240;      // a ball's roll from the upper section's post down to LOWER LOCK
+constexpr int VAN_CROSS_MS = 80;      // a ball shot into the upper section crosses each free switch above its place
+constexpr int HEAL_MS = 1000;         // a lock step this overdue was lost from vpmTimer's queue
+constexpr int LAIR_ARM_MS = 2000;     // how long the LAIR post waits, armed, for a ball going down
+
+const char* const PLUNGER_MARK = "' UnSpike: the plunger key is the table's own plunger, the lockbar key the Action button (launch)";
+const char* const EXIT_MARK = "' UnSpike: closing the table stops the game, its backglass and DOF";
+const char* const FACE_MARK = "' UnSpike: the turtle faces glow just over the sign, which tilts up to the player";
+
+bool note(const string& k) { return !k.empty() && k[0] == '_'; }
+int lamp_num(const json::Value& led) { return 1000 + led[0].i() * 100 + led[1].i(); }
+
+std::vector<int> sw_holds(const json::Value& m, const char* key) {  // a 0 in the map (no such switch) is left out
+    std::vector<int> out;
+    for (auto& x : m["switch_holds"][key].arr)
+        if (x.i()) out.push_back(1000 + x.i());
+    return out;
+}
+string join_ints(const std::vector<int>& v, const char* sep) {
+    Strs s;
+    for (int x : v) s.push_back(std::to_string(x));
+    return join(s, sep);
+}
+
+string object_of(const string& sub) {  // `sw20a_unHit` -> sw20a
+    const size_t u = sub.rfind('_');
+    return u == string::npos ? sub : sub.substr(0, u);
+}
+
+Strs cabinet_lines(const json::Value& m) {
+    const auto& c = m["cabinet"];
+    return {
+        "' ---- UnSpike: turtles_le's cabinet (switch_list.txt ids + 1000); UnSpike.vbs",
+        "' ---- carries godzilla_le's, so the ones that differ are set here",
+        fmt("swStartButton = %d : swTilt = %d : swSlamTilt = %d", c["start"].i(), c["tilt"].i(), c["slam"].i()),
+        fmt("swLaunch = %d", c["launch"].i()),
+        fmt("swLLFlip = %d : swLRFlip = %d : swULFlip = %d", c["left_flipper"].i(), c["right_flipper"].i(), c["up_left_flipper"].i()),
+        "swCoin1 = 1039 : swCoin2 = 1040 : swCoin3 = 1041",
+    };
+}
+
+Strs gen_sol_callbacks(const json::Value& m) {
+    Strs out = {"'---- UnSpike: SPIKE 2 coils, numbered as turtles_le.vpxmap.json `solenoids` says"};
+    for (auto& [num, s] : m["solenoids"].obj) {
+        if (num == "_" || !truthy(s.get("callback"))) continue;
+        const string& name = s["callback"].str;
+        const string c = name == "SolRFlipper" ? "sLRFlipper" : name == "SolLFlipper" ? "sLLFlipper" : num;
+        out.push_back(fmt("SolCallback(%s) = \"%s\"          ' %s", c.c_str(), name.c_str(), s["name"].str.c_str()));
+    }
+    return out;
+}
+
+Strs gen_lamp_lines(const json::Value& m) {
+    std::vector<std::pair<int, std::vector<std::pair<string, string>>>> by_num;  // in first-seen order
+    auto add = [&](int num, const string& light, const string& name) {
+        for (auto& e : by_num)
+            if (e.first == num) { e.second.push_back({light, name}); return; }
+        by_num.push_back({num, {{light, name}}});
+    };
+    for (auto& [light, v] : m["lamps"].obj)
+        if (light != "_") add(lamp_num(v["leds"][0]), light, v["name"].str);
+    for (auto& [light, v] : m["retrofit_lights"]["lights"].obj) add(lamp_num(v["leds"][0]), light, "retrofit");
+    Strs out = {"\t'---- UnSpike: every insert on its SPIKE 2 LED (1000 + node * 100 + index)"};
+    for (auto& [num, lights] : by_num) {
+        for (size_t k = 1; k < lights.size(); k++)
+            out.push_back(fmt("\tNFadeLm %d, %s    ' %s", num, lights[k].first.c_str(), lights[k].second.c_str()));
+        out.push_back(fmt("\tNFadeL %d, %s    ' %s", num, lights[0].first.c_str(), lights[0].second.c_str()));
+    }
+    out.push_back("\tPadGiTick");
+    if (m.get("disc_leds")) out.push_back("\tPadDiscTick");
+    return out;
+}
+
+// A retrofit trigger with a `switch` holds that switch while a ball sits on it.
+Strs trigger_subs(const json::Value& m) {
+    Strs out;
+    for (auto& [name, v] : m["retrofit_triggers"].obj) {
+        if (note(name) || !truthy(v.get("switch"))) continue;
+        const int sid = 1000 + v["switch"].i();
+        out.push_back("' " + name + ": " + (v.get("why") ? py(v["why"]) : ""));
+        out.push_back(fmt("Sub %s_Hit : Controller.Switch(%d) = 1 : End Sub", name.c_str(), sid));
+        out.push_back(fmt("Sub %s_unHit : Controller.Switch(%d) = 0 : End Sub", name.c_str(), sid));
+        out.push_back("");
+    }
+    return out;
+}
+
+// The pizza disc: the LE's SPIN DISC CW / CCW LED outputs, or the Pro's PIZZA MOTOR coil
+// (commanded again every ~2.25 s while it turns, so it spins until no command came for 3 s).
+Strs disc_subs(const json::Value& m) {
+    if (!m.get("disc_leds"))
+        return {"' the pizza disc: the PIZZA MOTOR coil, commanded again and again while it turns",
+                "Sub PadPizzaMotor(Enabled)",
+                "\tIf Enabled Then",
+                "\t\tpadDiscOn = padDiscOn + 1",
+                "\t\tIf padDiscOn = 1 Then SolPizzaSpin True",
+                "\t\tvpmTimer.AddTimer 3000, \"PadPizzaQuiet \" & padDiscOn & \" '\"",
+                "\tEnd If",
+                "End Sub",
+                "",
+                "Sub PadPizzaQuiet(n)",
+                "\tIf n = padDiscOn Then",
+                "\t\tpadDiscOn = 0",
+                "\t\tSolPizzaSpin False",
+                "\tEnd If",
+                "End Sub",
+                ""};
+    const int cw = lamp_num(m["disc_leds"]["cw"]), ccw = lamp_num(m["disc_leds"]["ccw"]);
+    return {fmt("' the pizza disc: SPIN DISC CW (%d) / CCW (%d) are the motor's outputs", cw, ccw),
+            "Sub PadDiscTick",
+            "\tDim lit",
+            "\tlit = 0",
+            fmt("\tIf LampState(%d) Or LampState(%d) Then", cw, ccw),
+            "\t\tlit = 1",
+            "\tEnd If",
+            "\tIf lit <> padDiscOn Then",
+            "\t\tpadDiscOn = lit",
+            fmt("\t\tttPizza.SpinCW = (LampState(%d) = 0)", ccw),
+            "\t\tSolPizzaSpin (lit = 1)",
+            "\tEnd If",
+            "End Sub",
+            ""};
+}
+
+// PadVanRollIn(place): a ball shot in crosses the free switches above `place` and rests on it.
+Strs roll_in_sub(const std::vector<int>& up) {
+    Strs lines = {"Sub PadVanRollIn(place)", "\tSelect Case place"};
+    for (size_t place = 1; place <= up.size(); place++) {
+        lines.push_back(fmt("\tCase %zu", place));
+        int t = 0;
+        for (size_t k = up.size(); k-- > place;) {
+            lines.push_back(fmt("\t\tvpmTimer.AddTimer %d, \"Controller.Switch(%d) = 1 '\"", t, up[k]));
+            lines.push_back(fmt("\t\tvpmTimer.AddTimer %d, \"Controller.Switch(%d) = 0 '\"", t + VAN_CROSS_MS / 2, up[k]));
+            t += VAN_CROSS_MS;
+        }
+        lines.push_back(fmt("\t\tvpmTimer.AddTimer %d, \"PadVanRest '\"", t + VAN_CROSS_MS / 2));
+    }
+    append(lines, {"\tEnd Select", "End Sub", ""});
+    return lines;
+}
+
+string lair_post_name(const json::Value& m) {
+    const auto& lane = m["lair_lane"];
+    return truthy(lane.get("trigger")) && lane["post"].get("name") ? lane["post"]["name"].str : "";
+}
+
+// The Pro's LAIR lane: a ball rolling down it arms the post below the switch; the post holds
+// it on LOWER LOCK 1 and lets it go on the LOWER LOCK coil.
+Strs lair_subs(const json::Value& m, const std::vector<int>& van) {
+    const string post = lair_post_name(m);
+    if (post.empty()) return {};
+    const int n = int(van.size());
+    const char* p = post.c_str();
+    return {"' the LAIR lane: a ball rolling down it (in under the upper flipper) arms the post below the switch",
+            "Sub PadLairIn(aTrigger)",
+            fmt("\tIf ActiveBall.VelY > 0 And Not padLairHeld And bsVan.Balls + padVanFalling < %d Then", n),
+            fmt("\t\t%s.Enabled = True", p),
+            fmt("\t\tvpmTimer.AddTimer %d, \"PadLairDisarm '\"", LAIR_ARM_MS),
+            "\tEnd If",
+            "End Sub",
+            "",
+            "Sub PadLairDisarm",
+            fmt("\tIf Not padLairHeld Then %s.Enabled = False", p),
+            "End Sub",
+            "",
+            "' the LOWER LOCK post holds the LAIR ball on LOWER LOCK 1",
+            fmt("Sub %s_Hit", p),
+            fmt("\tIf padLairHeld Or bsVan.Balls + padVanFalling >= %d Then", n),
+            fmt("\t\t%s.Kick 180, 3        ' the place filled meanwhile: on through", p),
+            fmt("\t\t%s.Enabled = False", p),
+            "\t\tExit Sub",
+            "\tEnd If",
+            "\tpadLairHeld = True",
+            "\tbsVan.Balls = bsVan.Balls + 1",
+            "\tbsVan.Update",
+            "End Sub",
+            "",
+            "' LOWER LOCK with the LAIR ball on LOWER LOCK 1: the post drops, it rolls on to the left flipper",
+            "Sub PadLairOut",
+            "\tpadLairHeld = False",
+            "\tbsVan.Balls = bsVan.Balls - 1",
+            "\tbsVan.Update",
+            fmt("\t%s.Kick 180, 3", p),
+            fmt("\t%s.Enabled = False", p),
+            "End Sub",
+            ""};
+}
+
+Strs pad_subs(const json::Value& m) {
+    Strs gi;
+    for (auto& l : m["gi_leds"]["leds"].arr) gi.push_back(fmt("LampState(%d)", lamp_num(l)));
+    const std::vector<int> van = sw_holds(m, "van"), up = sw_holds(m, "van_upper");
+    Strs up_sw;
+    for (size_t k = 0; k < up.size(); k++)
+        append(up_sw, {fmt("\tIf padVanUp >= %zu Then", k + 1), fmt("\t\tController.Switch(%d) = 1", up[k]), "\tElse",
+                       fmt("\t\tController.Switch(%d) = 0", up[k]), "\tEnd If"});
+    bool faces = false;
+    for (auto& [k, v] : m["retrofit_lights"]["lights"].obj)
+        if (starts(k, "PadTurtle")) faces = true;
+    Strs out = {"", "'---- UnSpike: what the SPIKE 2 machine drives that Data East's ROM did not ----"};
+    if (faces) out.push_back(FACE_MARK);
+    append(out, {"' GI: the machine's GI LEDs; SolGi(True) puts the table's GI OUT",
+                 "Sub PadGiTick",
+                 "\tDim lit",
+                 "\tlit = 0",
+                 "\tIf " + join(gi, " Or ") + " Then",
+                 "\t\tlit = 1",
+                 "\tEnd If",
+                 "\tIf lit <> padGiState Then",
+                 "\t\tpadGiState = lit",
+                 "\t\tSolGi (lit = 0)",
+                 "\tEnd If",
+                 "End Sub",
+                 ""});
+    append(out, disc_subs(m));
+    append(out, {fmt("' the lock's upper section (UPPER LOCK 1..%zu): a ball shot in rests on the", up.size()),
+                 "' UPPER LOCK post. The game counts a lock there; a ball put straight into",
+                 "' the lower section was let out again at once. On its way down",
+                 "' it rolls over the free switches above its place, as on the machine: the",
+                 "' game calls a lock switch that no ball crosses for many balls broken, and",
+                 "' then lights no more locks",
+                 "Sub PadVanIn(aKicker)",
+                 fmt("\tIf padVanUp + padVanComing < %zu Then", up.size()),
+                 "\t\taKicker.DestroyBall",
+                 "\t\tpadVanComing = padVanComing + 1",
+                 "\t\tpadVanComeT = GameTime",
+                 "\t\tPadVanRollIn padVanUp + padVanComing",
+                 "\tElse",
+                 "\t\taKicker.Kick 190, 7        ' the upper section is full: it comes back out",
+                 "\tEnd If",
+                 "End Sub",
+                 ""});
+    append(out, roll_in_sub(up));
+    append(out, {"Sub PadVanRest",
+                 "\tIf padVanComing <= 0 Then Exit Sub        ' taken already (PadVanHeal): a late timer",
+                 "\tpadVanComing = padVanComing - 1",
+                 "\tpadVanUp = padVanUp + 1",
+                 "\tPadVanUpperSw",
+                 "\tPadVanFlow",
+                 "End Sub",
+                 "",
+                 "Sub PadVanUpperSw"});
+    append(out, up_sw);
+    append(out, {"End Sub",
+                 "",
+                 "' UPPER LOCK is the post under the upper section: while it is down the balls",
+                 "' there roll on to LOWER LOCK, one after another as the lower place has room.",
+                 "' The game holds it down ~5 s to start Ninja Pizza Multiball and expects all",
+                 "' of them out; one ball per pulse used up its retries and it called UPPER",
+                 "' LOCK, then LOWER LOCK, a DEVICE MALFUNCTION (emulator)",
+                 "Sub PadVanDrop(Enabled)",
+                 "\tpadVanPost = Enabled",
+                 "\tPadVanFlow",
+                 "End Sub",
+                 "",
+                 "' A step the timer queue lost would leave a ball between two places for good:",
+                 "' core.vbs keeps 50 timers at most and drops the rest without a word. The game",
+                 "' then fires the lock again and again, calls it a malfunction, and holds the",
+                 "' next game back until Visual Pinball restarts (emulator). Every lock",
+                 fmt("' coil takes any step overdue by %d ms, and says so in the controller log", HEAL_MS),
+                 "Sub PadVanHeal",
+                 fmt("\tIf padVanComing > 0 And GameTime - padVanComeT > %d Then", HEAL_MS),
+                 "\t\tpadVanComeT = GameTime",
+                 "\t\tController.PadNote = \"lock: a ball shot in never reached its place; put there now\"",
+                 "\t\tPadVanRest",
+                 "\tEnd If",
+                 fmt("\tIf padVanFalling > 0 And GameTime - padVanFallT > %d Then", HEAL_MS),
+                 "\t\tpadVanFallT = GameTime",
+                 "\t\tController.PadNote = \"lock: a ball rolling down never reached LOWER LOCK; put there now\"",
+                 "\t\tPadVanLand",
+                 "\tEnd If",
+                 "End Sub",
+                 "",
+                 "Sub PadVanFlow",
+                 "\tPadVanHeal",
+                 fmt("\tIf padVanPost And padVanUp > 0 And bsVan.Balls + padVanFalling < %zu Then", van.size()),
+                 "\t\tpadVanUp = padVanUp - 1",
+                 "\t\tPadVanUpperSw",
+                 "\t\tpadVanFalling = padVanFalling + 1",
+                 "\t\tpadVanFallT = GameTime",
+                 fmt("\t\tvpmTimer.AddTimer %d, \"PadVanLand '\"   ' the roll down to LOWER LOCK", VAN_ROLL_MS),
+                 "\tEnd If",
+                 "End Sub",
+                 "",
+                 "Sub PadVanLand",
+                 "\tIf padVanFalling <= 0 Then Exit Sub        ' taken already (PadVanHeal): a late timer",
+                 "\tpadVanFalling = padVanFalling - 1",
+                 "\tbsVan.Balls = bsVan.Balls + 1",
+                 "\tbsVan.Update        ' on LOWER LOCK now, so its coil can let it out at once",
+                 "\tPadVanFlow",
+                 "End Sub",
+                 ""});
+    append(out, lair_subs(m, van));
+    append(out, {"' LOWER LOCK: the van gives back one ball (LOWER LOCK " + join_ints(van, "/") + "); with the post",
+                 "' still down the next one rolls on",
+                 "Sub PadVanOut(Enabled)",
+                 "\tIf Enabled Then PadVanHeal",
+                 "\tIf Enabled And padLairHeld Then",
+                 "\t\tPadLairOut",
+                 "\t\tPadVanFlow",
+                 "\tElseIf Enabled Then",
+                 "\t\tIf bsVan.Balls > 0 Then",
+                 "\t\t\tpizzavanshake",
+                 "\t\t\tpizzavan.blenddisablelighting = 0.1",
+                 "\t\tEnd If",
+                 "\t\tbsVan.ExitSol_On",
+                 "\t\tPadVanFlow",
+                 "\tEnd If",
+                 "End Sub",
+                 "",
+                 "' KRANG: the coil that shakes Krang on the machine shakes the table's",
+                 "Sub PadKrang(Enabled)",
+                 "\tIf Enabled Then",
+                 "\t\tPikachuShake",
+                 "\tEnd If",
+                 "End Sub",
+                 ""});
+    append(out, trigger_subs(m));
+    append(out, {"' at most as many shadows / rolling sounds as the table made objects for",
+                 "Function PadMin(a, b)",
+                 "\tIf a < b Then",
+                 "\t\tPadMin = a",
+                 "\tElse",
+                 "\t\tPadMin = b",
+                 "\tEnd If",
+                 "End Function",
+                 "",
+                 "'---- UnSpike: scripted keys for a test run. Visual Pinball polls its keyboard",
+                 "'---- itself, so a test cannot hand it a key from outside; this timer reads",
+                 "'---- %TEMP%\\unspike_vpx_keys.txt (one `down <code>` / `up <code>` per line,",
+                 "'---- DirectInput codes: 2 = Start, 42 = left flipper, 54 = right, 28 = launch)",
+                 "'---- and feeds the table's own key handlers, then deletes the file.",
+                 "Sub PadTestTimer_Timer",
+                 "\tOn Error Resume Next",
+                 "\tDim fso, p, f, parts",
+                 "\tSet fso = CreateObject(\"Scripting.FileSystemObject\")",
+                 "\tp = fso.GetSpecialFolder(2) & \"\\unspike_vpx_keys.txt\"",
+                 "\tIf Not fso.FileExists(p) Then Exit Sub",
+                 "\tSet f = fso.OpenTextFile(p, 1)",
+                 "\tDo While Not f.AtEndOfStream",
+                 "\t\tparts = Split(Trim(f.ReadLine), \" \")",
+                 "\t\tIf UBound(parts) = 1 Then",
+                 "\t\t\tIf parts(0) = \"down\" Then table1_KeyDown CInt(parts(1))",
+                 "\t\t\tIf parts(0) = \"up\" Then table1_KeyUp CInt(parts(1))",
+                 "\t\tEnd If",
+                 "\tLoop",
+                 "\tf.Close",
+                 "\tfso.DeleteFile p",
+                 "End Sub",
+                 ""});
+    return out;
+}
+
+// The table's exit sub stops the game, B2S.Server and DOF (UnSpike.vbs's PadStopB2S): the
+// tribute table has none, so closing it left the cabinet's DOF toys lit.
+string exit_sub(const string& text, string& how) {
+    static const std::regex have_re(R"([ \t]*Sub[ \t]+\w+_Exit\b[^\n]*\n)", RI);
+    static const std::regex end_re(R"([ \t]*End[ \t]+Sub\b)", RI);
+    static const std::regex stop_re(R"(\bController\.Stop\b)", RI);
+    static const std::regex key_re(R"([ \t]*Sub[ \t]+(\w+)_KeyDown\b)", RI);
+    size_t at, len;
+    if (search_ml(text, have_re, 0, at, len)) {
+        const size_t he = at + len;
+        size_t eat, elen;
+        const size_t stop_end = search_ml(text, end_re, he, eat, elen) ? eat : text.size();
+        const bool stops = search(text.substr(he, stop_end - he), stop_re);
+        Strs body = {string("\t") + EXIT_MARK, "\tOn Error Resume Next"};
+        if (!stops) body.push_back("\tController.Stop");
+        body.push_back("\tPadStopB2S");
+        how = "its exit sub also stops B2S and DOF";
+        return text.substr(0, he) + join(body, "\n") + "\n" + text.substr(he);
+    }
+    std::smatch km;
+    const string table = search_ml(text, key_re, 0, at, len, &km) ? km[1].str() : "table1";
+    Strs body = {"", "Sub " + table + "_Exit", string("\t") + EXIT_MARK, "\tOn Error Resume Next", "\tController.Stop", "\tPadStopB2S",
+                 "End Sub", ""};
+    how = table + "_Exit stops the game, B2S and DOF";
+    return text + join(body, "\n");
+}
+
+bool patch_script(const string& src, const json::Value& m, string& text, Strs& rep, string& err) {
+    Strs out;
+    std::map<int, int> rewrite, flash;
+    std::map<string, int> by_obj, extra;
+    entries(m["switch_rewrite"], [&](const string& k, const json::Value& v) { rewrite[atoi(k.c_str())] = v.i(); });
+    entries(m["switch_by_object"], [&](const string& k, const json::Value& v) { by_obj[lower(k)] = v.i(); });
+    entries(m["switch_extra"], [&](const string& k, const json::Value& v) { extra[lower(k)] = v.i(); });
+    entries(m["lamp_flasher_numbers"], [&](const string& k, const json::Value& v) { flash[atoi(k.c_str())] = v.i(); });
+    const std::vector<int> trough = sw_holds(m, "trough"), van = sw_holds(m, "van");
+    static const std::regex sw_re(R"((PulseSw\s*\(?\s*|Controller\.Switch\s*\(\s*)(\d+)(\s*\)?))", RI);
+    static const std::regex re_sub(R"(^(?:public |private )?sub\s+([A-Za-z0-9_]+))", RI);
+    static const std::regex re_usegi(R"(^const usegi\s*=)");
+    static const std::regex re_rom(R"x(cgamename\s*=\s*"([^"]*)")x");
+    static const std::regex re_solcb(R"(^solcallback\s*\()");
+    static const std::regex re_updl(R"(^sub\s+updatelamps\b)");
+    static const std::regex re_nfade(R"(^nfadelm?\s)");
+    static const std::regex re_lampstate(R"(LampState\s*\(\s*(\d+)\s*\))");
+    static const std::regex re_creat(R"(^sub\s+creatballs\b)");
+    static const std::regex re_drain(R"(^sub\s+drain_hit\b)");
+    static const std::regex re_sw41(R"(^controller\.switch\s*\(\s*41\s*\))");
+    static const std::regex re_kdown(R"(^sub\s+table1_keydown\b)");
+    static const std::regex re_kup(R"(^sub\s+table1_keyup\b)");
+    string cur_sub;  // as written; "\x01drop" = a sub replaced whole
+    bool have_cur = false;
+    int dropped = 0, edges = 0;
+    bool in_update_lamps = false, in_sol_block = false, cabinet_done = false;
+    const string lair = m["lair_lane"]["trigger"].type == json::Value::String ? m["lair_lane"]["trigger"].str : "";
+    bool bad_flash = false;
+
+    for (const string& raw : split(src)) {
+        string line = rstrip_cr(raw);
+        const string s = strip(line), low = lower(s);
+
+        // ---- subs replaced whole: skip to their End Sub
+        if (have_cur && cur_sub == "\x01drop") {
+            if (low == "end sub") have_cur = false;
+            continue;
+        }
+        std::smatch msub;
+        const bool is_sub = match(s, re_sub, &msub);
+        const bool one_liner = is_sub && ends(low, "end sub");
+        if (is_sub) {
+            cur_sub = msub[1].str();
+            have_cur = true;
+        }
+        const string sub_low = have_cur ? lower(cur_sub) : "";
+        const string cur_py = have_cur ? cur_sub : "None";
+
+        // ---- the header: our system script, our title
+        if (starts(low, "executeglobal gettextfile(\"controller.vbs\")")) {
+            out.push_back("ExecuteGlobal GetTextFile(\"UnSpike.vbs\")");
+            continue;
+        }
+        if (starts(low, "if err then msgbox \"you need the controller.vbs")) {
+            out.push_back("If Err Then MsgBox \"You need UnSpike.vbs beside this table (UnSpike's vpx folder)\"");
+            continue;
+        }
+        if (low == "on error goto 0" && !cabinet_done) {
+            cabinet_done = true;
+            out.push_back(line);
+            append(out, cabinet_lines(m));
+            continue;
+        }
+        if (match(low, re_usegi)) {
+            out.push_back("Const UseGI \t\t\t= False   ' UnSpike: GI follows the GI LEDs (PadGiTick)");
+            continue;
+        }
+        if (starts(low, "usevpmdmd") && has(low, "true")) {
+            out.push_back("UseVPMDMD = False   ' UnSpike: the game's LCD is the rig's window, not a VPM DMD");
+            continue;
+        }
+        if (starts(low, "const cgamename")) {
+            out.push_back("Const cGameName = \"" + m["title"].str + "\"");
+            std::smatch r;
+            if (search(low, re_rom, &r)) out.push_back("PadB2SName = \"" + r[1].str() + "\"");  // the backglass knows the table by its ROM
+            out.push_back("Dim bsTrough, bsVan, padVanUp, padVanComing, padVanFalling, padVanPost, padGiState, padDiscOn, "
+                          "padLairHeld, padVanComeT, padVanFallT");
+            out.push_back("padVanUp = 0 : padVanComing = 0 : padVanFalling = 0 : padVanPost = False : "
+                          "padGiState = -1 : padDiscOn = 0 : padLairHeld = False : "
+                          "padVanComeT = 0 : padVanFallT = 0");
+            continue;
+        }
+        if (starts(low, "loadvpm ")) {
+            out.push_back("LoadVPM \"01000000\",\"UnSpike.vbs\",3.10");
+            continue;
+        }
+        if (starts(low, "vpmnudge.tiltswitch")) {
+            out.push_back(fmt("\tvpmNudge.TiltSwitch\t\t= %d   ' TILT PENDULUM", m["cabinet"]["tilt"].i()));
+            continue;
+        }
+
+        // ---- solenoid callbacks: Data East's go (both blocks), ours come once
+        if (match(low, re_solcb)) {
+            if (!in_sol_block) {
+                in_sol_block = true;
+                append(out, gen_sol_callbacks(m));
+            }
+            continue;
+        }
+
+        // ---- lamps: bigger arrays, a bounded ChangedLamps, regenerated inserts
+        if (starts(low, "dim ") && has(low, "(340)")) {
+            out.push_back(replace_all(line, "(340)", fmt("(%d)", LAMP_ARRAY)));
+            continue;
+        }
+        if (starts(low, "lampstate(chglamp(ii, 0) )")) {
+            const string ind = lead(line);
+            out.push_back(ind + fmt("If chgLamp(ii, 0) <= %d Then", LAMP_ARRAY));
+            out.push_back(ind + "\t" + s);
+            continue;
+        }
+        if (starts(low, "fadinglevel(chglamp(ii, 0) )")) {
+            const string ind = lead(line);
+            out.push_back(ind + "\t" + s);
+            out.push_back(ind + "End If");
+            continue;
+        }
+        if (match(low, re_updl)) {
+            out.push_back(line);
+            in_update_lamps = true;
+            append(out, gen_lamp_lines(m));
+            continue;
+        }
+        if (in_update_lamps) {
+            if (low == "end sub") {
+                in_update_lamps = false;
+                have_cur = false;
+                out.push_back(line);
+                continue;
+            }
+            if (match(low, re_nfade)) continue;  // Data East's numbering: regenerated above
+            out.push_back(line);                 // Flashc on the backbox lamps, LampFlasher()
+            continue;
+        }
+        if (sub_low == "lampflasher") {
+            line = sub_fn(line, re_lampstate, [&](const std::smatch& mm) {
+                auto f = flash.find(atoi(mm[1].str().c_str()));
+                if (f == flash.end()) {
+                    bad_flash = true;
+                    return mm[0].str();
+                }
+                return fmt("LampState(%d)", f->second);
+            });
+            if (bad_flash) {
+                err = "LampFlasher reads a lamp the map's lamp_flasher_numbers does not have: " + strip(line);
+                return false;
+            }
+            out.push_back(line);
+            if (low == "end sub") have_cur = false;
+            continue;
+        }
+
+        // ---- balls: the machine's six in a stack; the table's own trough goes
+        if (match(low, re_creat)) {
+            append(out, {"Sub CreatBalls()", "\t' UnSpike: the machine's six balls live in bsTrough (table1_Init)", "End Sub"});
+            cur_sub = "\x01drop";
+            have_cur = true;
+            continue;
+        }
+        if (match(low, re_drain)) {
+            append(out, {"Sub Drain_Hit()", "\tPlaySound \"drain\"", "\tbsTrough.AddBall Me        ' TROUGH 1..6 held while the balls sit there",
+                         "End Sub"});
+            cur_sub = "\x01drop";
+            have_cur = true;
+            continue;
+        }
+        if (low == "creatballs" && sub_low == "table1_init") {
+            out.push_back(line);
+            std::vector<int> van7 = van;
+            van7.resize(7, 0);
+            append(out, {"",
+                         "\t' UnSpike: the machine's trough: six balls on TROUGH 1..6 (+ JAM), out on the TROUGH coil",
+                         "\tSet bsTrough = New cvpmBallStack",
+                         "\tbsTrough.InitSw 0, " + join_ints(trough, ", "),
+                         "\tbsTrough.InitKick BallRelease, 70, 5",
+                         "\tbsTrough.InitExitSnd SoundFX(\"BallRelease\",DOFContactors), SoundFX(\"Solenoid\",DOFContactors)",
+                         "\tbsTrough.Balls = 6",
+                         "",
+                         "\t' UnSpike: the lock's lower section: LOWER LOCK held while it holds balls, out on the",
+                         "\t' LOWER LOCK coil; the upper section is padVanUp (PadVanIn, PadVanDrop)",
+                         "\tSet bsVan = New cvpmBallStack",
+                         "\tbsVan.InitSw 0, " + join_ints(std::vector<int>(van7.begin(), van7.begin() + 7), ", "),
+                         "\tbsVan.InitKick sw41, 190, 7",
+                         "\tbsVan.InitExitSnd SoundFX(\"solenoid\",DOFContactors), \"\""});
+            continue;
+        }
+        if (sub_low == "sw41_hit" && match(low, re_sw41)) {
+            out.push_back("\tPadVanIn Me        ' the lock's upper section, until UPPER LOCK drops it");
+            edges++;
+            continue;
+        }
+
+        // ---- the keys: the Action button (launch) on the lockbar key, the upper flipper's own
+        // button on the left key; the plunger key stays the table's own plunger
+        if (match(low, re_kdown)) {
+            out.push_back(line);
+            append(out, {string("\t") + PLUNGER_MARK, "\tIf keycode = LockBarKey Then", "\t\tController.Switch(swLaunch) = 1", "\tEnd If",
+                         "\tIf keycode = LeftFlipperKey Then", "\t\tController.Switch(swULFlip) = 1", "\tEnd If"});
+            continue;
+        }
+        if (match(low, re_kup)) {
+            out.push_back(line);
+            append(out, {"\tIf keycode = LockBarKey Then", "\t\tController.Switch(swLaunch) = 0", "\tEnd If",
+                         "\tIf keycode = LeftFlipperKey Then", "\t\tController.Switch(swULFlip) = 0", "\tEnd If"});
+            continue;
+        }
+
+        // ---- the ball shadows and rolling sounds stop at tnob
+        if (sub_low == "ballshadowupdate_timer" && low == "for b = 0 to ubound(bot)") {
+            out.push_back(replace_all(line, "UBound(BOT)", "PadMin(UBound(BOT), tnob - 1)"));
+            continue;
+        }
+        if (sub_low == "rollingtimer_timer" && low == "for b = 0 to ubound(bot)") {
+            out.push_back(replace_all(line, "UBound(BOT)", "PadMin(UBound(BOT), tnob)"));
+            continue;
+        }
+
+        // ---- the LAIR lane: a ball rolling down it stops on LOWER LOCK 1, as on the machine
+        if (!lair.empty() && one_liner && sub_low == lower(lair) + "_hit") {
+            out.push_back("Sub " + msub[1].str() + ":PadLairIn Me:End Sub   ' UnSpike: the LAIR lane");
+            edges++;
+            have_cur = false;
+            continue;
+        }
+
+        // ---- switch numbers: by the object whose sub sends them, else the rewrite
+        const string obj = object_of(sub_low);
+        if (auto ob = by_obj.find(obj); have_cur && ob != by_obj.end()) {
+            const int sid = ob->second;
+            const string line2 = sub_fn(line, sw_re, [&](const std::smatch& mm) {
+                const string d = mm[2].str();
+                if ((d.size() > 6 ? 1000000 : atoi(d.c_str())) >= 1000) return mm[0].str();
+                if (sid == 0) dropped++;
+                return mm[1].str() + std::to_string(sid ? 1000 + sid : 0) + mm[3].str();
+            });
+            if (line2 != line) rep.push_back(cur_py + ": -> " + (sid ? std::to_string(1000 + sid) : "dropped"));
+            line = line2;
+        } else {
+            const string line2 = sub_fn(line, sw_re, [&](const std::smatch& mm) {
+                const string d = mm[2].str();
+                const int n = d.size() > 6 ? 1000000 : atoi(d.c_str());
+                if (n >= 1000 || n == 0) return mm[0].str();
+                auto f = rewrite.find(n);
+                const int sid = f == rewrite.end() ? 0 : f->second;
+                if (sid == 0) {
+                    dropped++;
+                    return mm[1].str() + "0" + mm[3].str();
+                }
+                return mm[1].str() + std::to_string(1000 + sid) + mm[3].str();
+            });
+            if (line2 != line) rep.push_back(cur_py + " (by number): " + strip(line2).substr(0, 70));
+            line = line2;
+        }
+
+        // ---- edges the Data East script never sent
+        if (auto ex = extra.find(sub_low); have_cur && ex != extra.end()) {
+            const int sid = 1000 + ex->second;
+            if (one_liner && sub_low == "sw40a_hit") {
+                // Sub sw40a_Hit:...:End Sub -> the same, plus RAMP RIGHT EXIT after it
+                const string body = rstrip(line);
+                if (!ends(lower(body), ":end sub")) {
+                    err = "sw40a_Hit is not the one-line sub this patcher knows";
+                    return false;
+                }
+                line = body.substr(0, body.size() - 8) + fmt(":vpmTimer.AddTimer 400, \"vpmTimer.PulseSw %d '\":End Sub", sid);
+                out.push_back(line + "   ' UnSpike: RIGHT RAMP ENTER held, RAMP RIGHT EXIT 400 ms on");
+                edges++;
+                have_cur = false;
+                continue;
+            }
+            if (one_liner) {
+                err = cur_sub + " is a one-line sub; the patcher adds its edge inside a sub";
+                return false;
+            }
+            out.push_back(line);
+            if (is_sub) {
+                static const std::map<string, string> names = {{"leftslingshot_slingshot", "LEFT SLINGSHOT"},
+                                                               {"rightslingshot_slingshot", "RIGHT SLINGSHOT"},
+                                                               {"portalentre_hit", "LEFT RAMP ENTER OPTO"},
+                                                               {"trigger001_hit", "VAN ENTER OPTO"}};
+                auto nm = names.find(sub_low);
+                out.push_back(fmt("\tvpmTimer.PulseSw %d   ' UnSpike: ", sid) + (nm == names.end() ? "" : nm->second));
+                edges++;
+            }
+            if (low == "end sub") have_cur = false;
+            continue;
+        }
+
+        out.push_back(line);
+        if (one_liner || low == "end sub") have_cur = false;
+    }
+
+    text = join(out, "\n") + join(pad_subs(m), "\n");
+    string how;
+    text = exit_sub(text, how);
+    rep.push_back("on close: " + how);
+    rep.push_back(fmt("switch edges dropped (no Stern switch): %d; edges added: %d", dropped, edges));
+    return true;
+}
+
+// One retrofit Light: `src` cloned to `at`, then given the map's own `fields` for it (a float
+// as <f, an int as <i), those the clone has.
+bool retrofit_light(const Bytes& src, const string& name, const json::Value& v, Bytes& item, string& err) {
+    item = clone_item(src, name, v["at"][0].d(), v["at"][1].d());
+    std::set<string> have;
+    for (auto& r : biff_records(item, 4)) have.insert(r.tag);
+    std::map<string, Bytes> fields;
+    for (auto& [tag, x] : v["fields"].obj)
+        if (have.count(tag)) fields[tag] = x.flt ? f32(float(x.num)) : i32(int32_t(x.num));
+    if (fields.empty()) return true;
+    item = set_fields(item, fields, err);
+    return !item.empty();
+}
+
+bool retrofit_items(const Table& t, const json::Value& m, std::vector<Bytes>& items, string& err) {
+    std::map<string, std::pair<string, const Bytes*>> by_name;  // lower-case names
+    for (auto& d : t.items) {
+        const ItemInfo ii = item_info(d);
+        by_name[lower(ii.name)] = {ii.kind, &d};
+    }
+    auto source = [&](const string& name, const char* kind) -> const Bytes* {
+        auto it = by_name.find(lower(name));
+        if (it == by_name.end() || it->second.first != kind) {
+            err = "the table has no " + string(kind) + " named " + name;
+            return nullptr;
+        }
+        return it->second.second;
+    };
+    const auto& rl = m["retrofit_lights"];
+    for (auto& [name, v] : rl["lights"].obj) {
+        string clone = v.get("clone") ? v["clone"].str : rl["clone"].str;
+        if (!by_name.count(lower(clone))) clone = rl["clone"].str;  // another cut of the table: the map's own template
+        const Bytes* src = source(clone, "Light");
+        if (!src) return false;
+        Bytes item;
+        if (!retrofit_light(*src, name, v, item, err)) return false;
+        items.push_back(item);
+    }
+    for (auto& [name, v] : m["retrofit_triggers"].obj) {
+        if (note(name)) continue;
+        const Bytes* src = source(v["clone"].str, "Trigger");
+        if (!src) return false;
+        items.push_back(clone_item(*src, name, v["at"][0].d(), v["at"][1].d()));
+    }
+    if (truthy(m["lair_lane"].get("post"))) {  // the LAIR lane's LOWER LOCK post: a hidden kicker, off until a ball comes down
+        const auto& post = m["lair_lane"]["post"];
+        const Bytes* src = source(post["clone"].str, "Kicker");
+        if (!src) return false;
+        Bytes item = set_fields(clone_item(*src, post["name"].str, post["at"][0].d(), post["at"][1].d()),
+                                {{"EBLD", i32(0)}, {"TMON", i32(0)}}, err);
+        if (item.empty()) return false;
+        items.push_back(item);
+    }
+    for (auto& [name, v] : m["retrofit_timers"].obj) {
+        if (note(name)) continue;
+        const Bytes* src = source(v["clone"].str, "Timer");
+        if (!src) return false;
+        Bytes item = set_fields(clone_item(*src, name, 0, 0), {{"TMON", i32(1)}, {"TMIN", i32(v["interval_ms"].i())}}, err);
+        if (item.empty()) return false;
+        items.push_back(item);
+    }
+    return true;
+}
+
+}  // namespace
+
+bool patch_turtles(const Table& t, const json::Value& m, Patched& out, std::string& err) {
+    string text;
+    if (!patch_script(t.script(), m, text, out.report, err)) return false;
+    out.script = mute_music(text, out.report);
+    out.streams = mute_sounds(t, m, out.report);
+    return retrofit_items(t, m, out.items, err);
+}
+
+}  // namespace unspike::vpx
