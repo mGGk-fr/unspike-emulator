@@ -1,0 +1,51 @@
+---
+import Base from '../layouts/Base.astro';
+import { rows, shared, SPIKE2VPX_VERSION } from '../data/comparison.js';
+import { SPIKE2VPX, VERSION } from '../data/links.js';
+
+const ext = { target: '_blank', rel: 'noopener' };
+---
+<Base
+  page="comparison"
+  title="UnSpike and spike2-vpx · UnSpike"
+  description="UnSpike and spike2-vpx side by side: two approaches to playing Stern SPIKE 2 games from your own card in Visual Pinball X."
+>
+
+<section class="pagehead">
+  <div class="wrap">
+    <p class="crumb"><a href="index.html">UnSpike</a> &rsaquo; UnSpike and spike2-vpx</p>
+    <h1>UnSpike and spike2-vpx</h1>
+    <p class="intro">Two approaches to the same goal: playing the game from your own SPIKE&nbsp;2 card in a Visual Pinball table. <a href={SPIKE2VPX} {...ext}>spike2-vpx</a> by A.&nbsp;J.&nbsp;Bergh hosts the card in a WSL&nbsp;2 Linux runtime; UnSpike hosts it in a native Windows process.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <div class="table">
+      <table class="cmp">
+        <thead><tr><th></th><th>UnSpike</th><th>spike2-vpx</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr>
+              <th scope="row">{r.topic}</th>
+              <td set:html={r.unspike || '&mdash;'} />
+              <td set:html={r.spike2vpx || '&mdash;'} />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="note">From each project's documentation: spike2-vpx v{SPIKE2VPX_VERSION} and UnSpike {VERSION}.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <h2>In common</h2>
+    <ul class="shared">
+      {shared.map((s) => <li>{s}</li>)}
+    </ul>
+  </div>
+</section>
+
+</Base>

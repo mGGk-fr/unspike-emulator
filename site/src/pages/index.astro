@@ -1,0 +1,187 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { games } from '../data/games.js';
+import { GITHUB, DISCORD, DISCORD_CHANNEL, SPIKE2VPX, DECRYPTOR, VPX, PINMAME, DYNARMIC, ANGLE, VERSION } from '../data/links.js';
+
+const ext = { target: '_blank', rel: 'noopener' };
+---
+<Base
+  page="home"
+  title="UnSpike: Stern SPIKE 2 on Windows, no VM, no WSL"
+  description="UnSpike runs Stern SPIKE 2 pinball software on Windows from an image of your own SD card, without a virtual machine, WSL or administrator rights, and drives Visual Pinball X tables."
+>
+
+<section class="hero">
+  <div class="wrap">
+    <img class="logo" src="img/logo.jpg" alt="UnSpike" width="960" height="640">
+    <p class="lead">Stern SPIKE&nbsp;2 pinball software on Windows, from the SD card <em>you</em> own.<br>
+      No virtual machine. No WSL. No administrator rights.</p>
+    <p class="cta">
+      <a class="btn primary" href="#start">Get started</a>
+      <a class="btn" href="#how">How it works</a>
+      <a class="btn icon" href={GITHUB} {...ext}><Icon name="github" /> GitHub</a>
+    </p>
+    <p class="version">Version {VERSION} &middot; Windows 10/11 64-bit &middot; MIT licence</p>
+  </div>
+</section>
+
+<section class="features">
+  <div class="wrap grid4">
+    <article>
+      <h3>One Windows process</h3>
+      <p>The card's ARM Linux game runs inside a normal Windows program. Nothing to enable in the BIOS, no reboot, no UAC prompt.</p>
+    </article>
+    <article>
+      <h3>Your card, untouched</h3>
+      <p>The image is read as it is. A machine's settings, audits and scores live in a folder of their own; delete it for a factory-fresh machine.</p>
+    </article>
+    <article>
+      <h3>Visual Pinball X</h3>
+      <p>Play the real game on a <a href={VPX} {...ext}>Visual Pinball</a> table: the table is the playfield, UnSpike runs the rules, lights, coils, sound and screen.</p>
+    </article>
+    <article>
+      <h3>Portable</h3>
+      <p>Everything stays in UnSpike's folder. Copy it to another PC or a USB stick and it keeps working.</p>
+    </article>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="intro">A SPIKE&nbsp;2 game is a 32-bit ARM Linux program spread over three partitions of the machine's SD card. UnSpike runs it unchanged, in user mode, and gives it what it expects to find around it.</p>
+    <div class="layers">
+      <div><span>CPU</span><p>ARMv7 code (ARM, Thumb, VFP, NEON) recompiled to x64 on the fly by <a href={DYNARMIC} {...ext}>dynarmic</a>.</p></div>
+      <div><span>Linux</span><p>The card's own loader and libc, with Linux system calls translated to Win32: files, memory, threads, clocks, signals, sockets.</p></div>
+      <div><span>Files</span><p>The card's ext4 and FAT partitions read straight from the image; writes go to the machine's own folder.</p></div>
+      <div><span>Hardware</span><p>The display processor, NVRAM and node-board bus simulated by <a href={SPIKE2VPX} {...ext}>spike2-vpx</a>'s hardware shim.</p></div>
+      <div><span>Screen</span><p>The game's OpenGL ES drawn in a Windows window through <a href={ANGLE} {...ext}>ANGLE</a>, on Direct3D&nbsp;11.</p></div>
+      <div><span>Video &amp; sound</span><p>H.264 clips decoded by Windows' Media Foundation; the game's sound played through WASAPI.</p></div>
+      <div><span>Cabinet</span><p>Keyboard keys become flippers, start, coins and the coin door's service buttons.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="games" class="alt">
+  <div class="wrap">
+    <h2>Games</h2>
+    <p class="intro">UnSpike recognises a card image by its size and MD5. These are the images it knows today, and the Visual Pinball table each one drives.</p>
+    <div class="gamecards">
+      {games.map((g) => (
+        <a class="gamecard" href="compatibility.html">
+          <span class={g.status === 'runs' ? 'ok' : 'known'}>{g.status === 'runs' ? 'runs' : 'known card'}</span>
+          <h3>{g.name}{g.edition && <small> {g.edition}</small>}</h3>
+          <p>Card {g.image.version}{g.table ? ` · ${g.table.title} ${g.table.version}` : ' · no table yet'}</p>
+        </a>
+      ))}
+    </div>
+    <p class="cta left">
+      <a class="btn primary" href="compatibility.html">Compatibility list</a>
+      <a class="btn" href="comparison.html">UnSpike and spike2-vpx</a>
+    </p>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <h2>Get started</h2>
+    <ol class="steps">
+      <li><h3>Put your card image in <code>roms\</code></h3><p>A raw copy of your machine's whole SD card (<code>.raw</code> or <code>.img</code>). Any file name.</p></li>
+      <li><h3>Start <code>unspike-launcher.exe</code></h3><p>The images are checked once (a few seconds for 8&nbsp;GB, then cached). Choose <b>Test</b>, pick a game marked <i>compatible</i>, press <b>Start</b>.</p></li>
+      <li><h3>Play</h3><p>The game's screen opens in its own window. Keys follow Visual Pinball's layout and can be changed under <b>Config</b>.</p></li>
+    </ol>
+    <div class="keys">
+      <div><kbd>1</kbd> Start</div>
+      <div><kbd>5</kbd> Coin</div>
+      <div><kbd>Shift</kbd> <kbd>Shift</kbd> Flippers</div>
+      <div><kbd>Ctrl</kbd> Lockbar / launch</div>
+      <div><kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd> <kbd>0</kbd> Service Back, &minus;, +, Select</div>
+      <div><kbd>End</kbd> Coin door</div>
+      <div><kbd>T</kbd> Tilt</div>
+    </div>
+    <p class="note">On the "N" editions of Windows, install Microsoft's Media Feature Pack for the game's videos.</p>
+  </div>
+</section>
+
+<section id="vpx" class="alt">
+  <div class="wrap two">
+    <div>
+      <h2>Visual Pinball X</h2>
+      <p>UnSpike's connector takes the place of <a href={PINMAME} {...ext}>Visual PinMAME</a>. The SPIKE&nbsp;2 game runs in UnSpike and the table becomes its playfield: switches go in, lamps and coils come out.</p>
+      <ol class="small-steps">
+        <li>In the launcher, open <b>Config &rsaquo; Prepare table</b> and pick your copy of a <a href="compatibility.html">supported table</a>. It is only read.</li>
+        <li>UnSpike recognises it, writes a rewired and re-signed copy into <code>vpx\</code>, and registers its connector for your Windows user.</li>
+        <li>Open the copy in <a href={VPX} {...ext}>Visual Pinball X</a> 64-bit. The game starts with the table; closing the table stops it.</li>
+      </ol>
+    </div>
+    <div class="cards">
+      <article>
+        <h3>ROM tables</h3>
+        <p>Tables written for a PinMAME ROM are rewired: switch numbers, coils and lamps follow the SPIKE&nbsp;2 machine, and missing inserts are added.</p>
+      </article>
+      <article>
+        <h3>Scripted tributes</h3>
+        <p>A table with its own rules keeps its script as a <em>shadow game</em> for mechanisms, animations and playfield sounds; the real game decides everything else.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="build">
+  <div class="wrap">
+    <h2>Build from source</h2>
+    <p class="intro"><a href="https://visualstudio.microsoft.com" {...ext}>Visual Studio 2022</a> with CMake and Ninja, GNU make from <a href="https://gitforwindows.org" {...ext}>Git Bash</a> or <a href="https://www.msys2.org" {...ext}>MSYS2</a>, and <a href="https://llvm.org" {...ext}>LLVM</a> for the small ARM guest libraries. No GCC, no WSL.</p>
+<pre><code>{`# local.mk: where the dependencies are on this machine
+BUILD    = C:/work/build/unspike
+DYNARMIC = C:/work/ext/dynarmic
+BOOST    = C:/work/ext/boost_1_86_0
+VPX      = C:/work/ext/spike2-vpx
+LLVM     = C:/work/ext/LLVM
+SYSROOT  = C:/work/guest/sysroot
+ANGLE    = C:/work/ext/angle
+
+make          # unspike.exe, unspike-launcher.exe, unspike-vpx.dll into dist/
+make full     # plus the guest libraries, licences and README
+make zip      # release/UnSpike-<version>.zip`}</code></pre>
+    <p class="note">The repository's README has the details: every dependency, the repository layout, and how to add a card or a table.</p>
+  </div>
+</section>
+
+<section id="community">
+  <div class="wrap community">
+    <div class="discord-mark"><Icon name="discord" size={64} /></div>
+    <div>
+      <h2>Follow the development</h2>
+      <p>UnSpike is built in the open. Progress, test builds, new tables and questions are discussed on the Ballzy Discord, in the <b>{DISCORD_CHANNEL}</b> channel.</p>
+      <p class="cta left">
+        <a class="btn primary icon" href={DISCORD} {...ext}><Icon name="discord" /> Join {DISCORD_CHANNEL}</a>
+        <a class="btn icon" href={GITHUB} {...ext}><Icon name="github" /> Source on GitHub</a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="alt legal">
+  <div class="wrap two">
+    <div>
+      <h2>No Stern code inside</h2>
+      <p>UnSpike contains no Stern Pinball code, images or data, and ships none. It runs the software of an SD card you own, as it is, on your own PC. Use only images of cards you own.</p>
+      <p>Visual Pinball tables belong to their authors: UnSpike only patches your own copy and ships no tables.</p>
+    </div>
+    <div>
+      <h2>Credits</h2>
+      <ul class="credits">
+        <li><b><a href={SPIKE2VPX} {...ext}>spike2-vpx</a></b> (MIT, A.&nbsp;J. Bergh), after <b><a href={DECRYPTOR} {...ext}>pinball-asset-decryptor</a></b> (MIT, D.&nbsp;Vanderburgh): hardware shim, GL bridge, controller design, table patchers and maps.</li>
+        <li><b><a href={DYNARMIC} {...ext}>dynarmic</a></b> (0BSD) and its dependencies: <a href="https://github.com/fmtlib/fmt" {...ext}>fmt</a>, <a href="https://github.com/merryhime/mcl" {...ext}>mcl</a>, <a href="https://github.com/Tessil/robin-map" {...ext}>robin-map</a>, <a href="https://github.com/herumi/xbyak" {...ext}>xbyak</a>, <a href="https://github.com/zyantific/zycore-c" {...ext}>zycore</a>, <a href="https://github.com/zyantific/zydis" {...ext}>zydis</a>.</li>
+        <li><b><a href={ANGLE} {...ext}>ANGLE</a></b> (BSD-3-Clause) &middot; <b><a href="https://www.boost.org" {...ext}>Boost</a></b> (BSL-1.0).</li>
+        <li><b><a href={VPX} {...ext}>Visual Pinball X</a></b> and <b><a href={PINMAME} {...ext}>PinMAME</a></b>: the table player, and the ROM emulator whose controller interface the connector follows.</li>
+        <li>Tables: {games.filter((g) => g.table).map((g, i, a) => (
+          <>{g.table.authors}'s <a href={g.table.url} {...ext}><i>{g.table.title}</i></a>{i < a.length - 1 ? ' and ' : ''}</>
+        ))} (VPUniverse).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</Base>

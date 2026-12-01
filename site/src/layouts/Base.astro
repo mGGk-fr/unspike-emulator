@@ -1,0 +1,84 @@
+---
+// The frame every page shares: head, navigation bar, footer.
+// Pages are flat (index.html, compatibility.html, comparison.html), so every
+// link is relative and the site works under any base path and from the disk.
+import Icon from '../components/Icon.astro';
+import { GITHUB, DISCORD, DISCORD_CHANNEL } from '../data/links.js';
+// The stylesheet is public/style.css, linked relatively: a CSS import would be
+// bundled under an absolute /_astro/ path. No <style> blocks in components either.
+
+interface Props {
+  title: string;
+  description: string;
+  page: 'home' | 'compatibility' | 'comparison';
+}
+const { title, description, page } = Astro.props;
+
+// Sections of the home page: plain anchors there, index.html#... elsewhere.
+const home = page === 'home' ? '' : 'index.html';
+const nav = [
+  { href: `${home}#how`, label: 'How it works' },
+  { href: 'compatibility.html', label: 'Compatibility', page: 'compatibility' },
+  { href: 'comparison.html', label: 'vs spike2-vpx', page: 'comparison' },
+  { href: `${home}#start`, label: 'Get started' },
+  { href: `${home}#vpx`, label: 'Visual Pinball' },
+  { href: `${home}#build`, label: 'Build' },
+  { href: `${home}#community`, label: 'Community' },
+];
+const discordLabel = `Ballzy Discord, ${DISCORD_CHANNEL}`;
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title}</title>
+  <meta name="description" content={description}>
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0d0f17">
+  <meta property="og:title" content={title}>
+  <meta property="og:description" content={description}>
+  <meta property="og:image" content="img/logo.jpg">
+  <link rel="icon" type="image/png" sizes="64x64" href="img/icon-64.png">
+  <link rel="apple-touch-icon" href="img/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <nav class="wrap nav">
+    <a class="brand" href={page === 'home' ? '#' : 'index.html'}><img src="img/icon-64.png" alt="" width="28" height="28"> UnSpike</a>
+    <ul>
+      {nav.map((n) => (
+        <li><a href={n.href} aria-current={n.page === page ? 'page' : undefined}>{n.label}</a></li>
+      ))}
+    </ul>
+    <div class="social">
+      <a href={GITHUB} target="_blank" rel="noopener" aria-label="UnSpike on GitHub" title="UnSpike on GitHub"><Icon name="github" /></a>
+      <a href={DISCORD} target="_blank" rel="noopener" aria-label={discordLabel} title={discordLabel}><Icon name="discord" /></a>
+    </div>
+  </nav>
+</header>
+
+<main>
+  <slot />
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="social foot">
+      <a href={GITHUB} target="_blank" rel="noopener" aria-label="UnSpike on GitHub"><Icon name="github" /></a>
+      <a href={DISCORD} target="_blank" rel="noopener" aria-label={discordLabel}><Icon name="discord" /></a>
+    </p>
+    <p class="footlinks">
+      <a href={page === 'home' ? '#' : 'index.html'}>Home</a> &middot;
+      <a href="compatibility.html">Compatibility</a> &middot;
+      <a href="comparison.html">UnSpike and spike2-vpx</a>
+    </p>
+    <p>UnSpike by mGGk &middot; MIT licence</p>
+    <p class="fine">Stern and SPIKE are trademarks of Stern Pinball, Inc. UnSpike is not affiliated with or endorsed by Stern Pinball.</p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "unspike-site",
+  "private": true,
+  "type": "module",
+  "description": "UnSpike's website: static pages built with Astro into dist/ (published to GitHub Pages)",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "astro": "^5.0.0"
+  }
+}
