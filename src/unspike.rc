@@ -1,0 +1,4 @@
+// unspike.rc - the UnSpike icon, for unspike.exe and unspike-launcher.exe.
+// Resource 1 is the exe's icon in Explorer, and both windows load it (LoadIconW(inst, MAKEINTRESOURCEW(1))).
+// assets/unspike.ico is made from assets/icon.png by tools/make-icon.py.
+1 ICON "../assets/unspike.ico"

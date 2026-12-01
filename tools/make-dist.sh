@@ -1,0 +1,46 @@
+#!/bin/bash
+# make-dist.sh - assemble UnSpike's self-contained folder.
+#
+#   tools/make-dist.sh <build dir> <guest overlay> <angle dir> <dynarmic dir> <spike2-vpx dir> [out dir]
+#
+#   <build dir>      holds unspike.exe and unspike-launcher.exe (cmake build)
+#   <guest overlay>  tools/build-guest.sh's output (lib/, gl/, sw/)
+#   <angle dir>      holds ANGLE's libEGL.dll and libGLESv2.dll
+#   <dynarmic dir>   the dynarmic checkout (its licence and its externals')
+#   <spike2-vpx dir> the spike2-vpx checkout (its licence: the guest libraries)
+#   [out dir]        default: dist/ at the top of the repo (git-ignored)
+#
+# The folder holds no Stern code or data: roms\ is created empty, the user puts
+# their own card images in it. d3dcompiler_47.dll is not shipped: Windows 10
+# and 11 have it in System32, and ANGLE finds it there.
+set -euo pipefail
+BUILD=$1; OVL=$2; ANGLE=$3; DYN=$4; VPX=$5
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+OUT=${6:-$HERE/dist}
+
+for f in "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$OVL/lib/hwshim.so" "$OVL/gl/libGLESv2.so.2" \
+         "$OVL/gl/libEGL.so.1" "$ANGLE/libEGL.dll" "$ANGLE/libGLESv2.dll" "$VPX/LICENSE" "$DYN/LICENSE.txt"; do
+    [ -f "$f" ] || { echo "missing $f" >&2; exit 1; }
+done
+# a dist folder may already hold the user's roms and NVRAM: only the program
+# parts are replaced, roms\ nvram\ config\ logs\ are kept
+mkdir -p "$OUT"
+rm -rf "$OUT/runtime" "$OUT/compat" "$OUT/licenses" "$OUT/tmp"  # compat is built into the launcher now
+mkdir -p "$OUT/runtime/guest" "$OUT/licenses" "$OUT/roms" "$OUT/nvram" "$OUT/config" "$OUT/logs" "$OUT/tmp"
+
+cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$ANGLE/libEGL.dll" "$ANGLE/libGLESv2.dll" "$OUT/"
+cp -r "$OVL/lib" "$OVL/gl" "$OVL/sw" "$OUT/runtime/guest/"
+
+L="$OUT/licenses"
+cp "$VPX/LICENSE" "$L/spike2-vpx.txt"   # MIT (A. J. Bergh; D. Vanderburgh): runtime/guest
+cp "$DYN/LICENSE.txt" "$L/dynarmic.txt"
+for x in fmt mcl robin-map xbyak zycore zydis; do
+    f=$(ls "$DYN/externals/$x"/LICENSE* "$DYN/externals/$x"/COPYRIGHT* 2>/dev/null | head -1 || true)
+    [ -n "$f" ] && cp "$f" "$L/dynarmic-$x.txt"
+done
+cp "$HERE/licenses/ANGLE.txt" "$L/ANGLE.txt"
+[ -f "$HERE/LICENSE" ] && cp "$HERE/LICENSE" "$L/UnSpike.txt"
+cp "$HERE/tools/dist-README.txt" "$OUT/README.txt"
+
+echo "UnSpike folder: $OUT"
+( cd "$OUT" && find . -maxdepth 3 -not -path "./roms/*" -not -path "./nvram/*" | sort )

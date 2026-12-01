@@ -1,0 +1,7 @@
+# <t seconds after launch> <command>  (run_strace.sh SCRIPT=...)
+# Godzilla LE 1.16 switch ids (from the game's own switch table dump):
+#   39 Left Coin, 36 Start Button, 55 Left Outlane, 62 Shooter Lane
+150 cd /opt/spike2-vpx/tools/spike2_emu && for i in 1 2 3 4; do PAD_ROOT=/home/pad/spike2root python3 swpoke.py 39 200; sleep 0.6; done
+158 cd /opt/spike2-vpx/tools/spike2_emu && PAD_ROOT=/home/pad/spike2root python3 swpoke.py 36 400
+185 cd /opt/spike2-vpx/tools/spike2_emu && PAD_ROOT=/home/pad/spike2root python3 swpoke.py 62 300
+200 cd /opt/spike2-vpx/tools/spike2_emu && PAD_ROOT=/home/pad/spike2root python3 swpoke.py 55 200

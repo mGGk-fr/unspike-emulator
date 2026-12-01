@@ -1,0 +1,37 @@
+# --- the user's own data: never in the repository ---------------------------
+# card images (Stern software), wherever they are put
+roms/
+*.raw
+*.img
+*.sdcard
+*.zip
+# Visual Pinball tables (community work) and their patched copies
+*.vpx
+*.directb2s
+# a machine's NVRAM, run logs and temporary trees
+nvram/
+logs/
+tmp/
+*.log
+
+# --- build output and the program folder --------------------------------------
+/build/
+/dist/
+release/
+CMakeUserPresets.json
+*.obj
+*.pdb
+*.ilk
+
+# --- this machine ---------------------------------------------------------------
+local.mk
+.vs/
+.vscode/
+.claude/settings.local.json
+__pycache__/
+*.pyc
+
+# website: build tooling and output (GitHub Actions builds and publishes it)
+site/node_modules/
+site/.astro/
+site/dist/

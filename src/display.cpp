@@ -1,0 +1,987 @@
+// display.cpp - the emulator's screen: replays the game's GL command stream in
+// a Windows window.
+//
+// The guest's libGLESv2 is spike2-vpx's glbridge.c: it renders nothing and
+// serialises every GL call into a shared ring (padgl.h). This module is the
+// other end of that ring, a Windows port of the replay core of spike2-vpx's
+// padglhost.c (MIT, (c) A. J. Bergh; after D. Vanderburgh's
+// pinball-asset-decryptor). The wire format is unchanged, so the same guest
+// library works against padglhost under WSL and against this.
+//
+// The ring is a file of the writable layer (/dev/shm/padgl) that the guest
+// maps MAP_SHARED: the memory manager turns that into a real file view, so the
+// guest and this thread share the same pages.
+//
+// GLES 3 comes from ANGLE (libEGL.dll / libGLESv2.dll next to the executable,
+// on Direct3D 11). The game's own `#version 300 es` shaders are forwarded
+// verbatim, as padglhost does.
+#include <windows.h>
+
+#include <psapi.h>
+
+#include <atomic>
+#include <cstdio>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "keys.h"
+#include "unspike.h"
+#include "version.h"
+
+namespace unspike {
+bool g_display_noactivate = false;  // --no-activate: the window opens without the keyboard
+bool input_key(unsigned vk, bool down);
+void input_release_all();
+const u8* video_ring();  // video.cpp
+u64 video_ring_bytes();
+namespace {
+// ---------------------------------------------------------------- wire format
+// (padgl.h, version 3)
+constexpr u32 PADGL_MAGIC = 0x4c477061u, PADGL_VERSION = 3, PADGL_HDR_BYTES = 4096;
+struct PadglHdr {
+    u32 magic, version, ring_bytes, guest_alive;
+    volatile u64 head, tail, frame_seq, frame_ack;
+    u32 fb_w, fb_h, host_ready, host_error;
+};
+enum : u32 {
+    OP_NOP = 0, OP_SWAP, OP_VIEWPORT, OP_CLEARCOLOR, OP_CLEAR, OP_ENABLE, OP_DISABLE, OP_BLENDFUNC,
+    OP_BLENDFUNCSEP, OP_BLENDEQ, OP_BLENDEQSEP, OP_SCISSOR,
+    OP_GENTEX, OP_BINDTEX, OP_ACTIVETEX, OP_TEXIMAGE, OP_TEXSUBIMAGE, OP_TEXCOMPRESSED, OP_TEXPARAM, OP_DELTEX,
+    OP_GENBUF, OP_BINDBUF, OP_BUFDATA, OP_BUFSUBDATA, OP_DELBUF,
+    OP_GENVAO, OP_BINDVAO, OP_VERTEXATTRIB, OP_ENABLEATTRIB, OP_DISABLEATTRIB,
+    OP_CREATESHADER, OP_SHADERSOURCE, OP_COMPILESHADER, OP_CREATEPROGRAM, OP_ATTACHSHADER, OP_BINDATTRIBLOC,
+    OP_LINKPROGRAM, OP_USEPROGRAM, OP_UNIFORM, OP_REGUNIFORM,
+    OP_GENFBO, OP_BINDFBO, OP_FBOTEX,
+    OP_DRAWARRAYS, OP_DRAWELEMENTS, OP_REGATTRIB,
+    OP_TEXDIRECT, OP_TARGET, OP_TEXCOMPRESSEDSUB, OP_MAX
+};
+enum { SRC_INLINE = 0, SRC_VIDSHM };
+constexpr u32 VIV_I420 = 0x8FC5u, ATTR_TOKEN_BASE = 0x4000, ATTR_PER_PROG = 8;
+enum { U1F = 0, U2F, U3F, U4F, U1I, U4FV, UM4FV };
+constexpr u32 MAXNAME = 4096, MAXPROG = 128, MAXUNI = 32, MAXVAO = 1024, MAXFBO = 256;
+
+// ------------------------------------------------------------------- EGL / GL
+using EGLDisplay = void*; using EGLConfig = void*; using EGLContext = void*; using EGLSurface = void*;
+using EGLint = int32_t;
+struct Egl {
+    EGLDisplay (*GetDisplay)(void*);
+    unsigned (*Initialize)(EGLDisplay, EGLint*, EGLint*);
+    unsigned (*BindAPI)(unsigned);
+    unsigned (*ChooseConfig)(EGLDisplay, const EGLint*, EGLConfig*, EGLint, EGLint*);
+    EGLSurface (*CreateWindowSurface)(EGLDisplay, EGLConfig, HWND, const EGLint*);
+    EGLContext (*CreateContext)(EGLDisplay, EGLConfig, EGLContext, const EGLint*);
+    unsigned (*MakeCurrent)(EGLDisplay, EGLSurface, EGLSurface, EGLContext);
+    unsigned (*SwapBuffers)(EGLDisplay, EGLSurface);
+    unsigned (*SwapInterval)(EGLDisplay, EGLint);
+    EGLint (*GetError)();
+} egl;
+
+#define GL_FUNCS(X)                                                                                   \
+    X(void, Viewport, (int, int, int, int)) X(void, Scissor, (int, int, int, int))                   \
+    X(void, ClearColor, (float, float, float, float)) X(void, Clear, (unsigned))                     \
+    X(void, Enable, (unsigned)) X(void, Disable, (unsigned)) X(unsigned char, IsEnabled, (unsigned)) \
+    X(void, BlendFunc, (unsigned, unsigned)) X(void, BlendFuncSeparate, (unsigned, unsigned, unsigned, unsigned)) \
+    X(void, BlendEquation, (unsigned)) X(void, BlendEquationSeparate, (unsigned, unsigned))          \
+    X(void, GenTextures, (int, unsigned*)) X(void, DeleteTextures, (int, const unsigned*))          \
+    X(void, BindTexture, (unsigned, unsigned)) X(void, ActiveTexture, (unsigned))                    \
+    X(void, TexImage2D, (unsigned, int, int, int, int, int, unsigned, unsigned, const void*))       \
+    X(void, TexSubImage2D, (unsigned, int, int, int, int, int, unsigned, unsigned, const void*))    \
+    X(void, CompressedTexImage2D, (unsigned, int, unsigned, int, int, int, int, const void*))       \
+    X(void, CompressedTexSubImage2D, (unsigned, int, int, int, int, int, unsigned, int, const void*)) \
+    X(void, TexParameteri, (unsigned, unsigned, int))                                                \
+    X(void, GenBuffers, (int, unsigned*)) X(void, DeleteBuffers, (int, const unsigned*))            \
+    X(void, BindBuffer, (unsigned, unsigned)) X(void, BufferData, (unsigned, intptr_t, const void*, unsigned)) \
+    X(void, BufferSubData, (unsigned, intptr_t, intptr_t, const void*))                              \
+    X(void, GenVertexArrays, (int, unsigned*)) X(void, BindVertexArray, (unsigned))                 \
+    X(void, VertexAttribPointer, (unsigned, int, unsigned, unsigned char, int, const void*))        \
+    X(void, EnableVertexAttribArray, (unsigned)) X(void, DisableVertexAttribArray, (unsigned))      \
+    X(unsigned, CreateShader, (unsigned)) X(void, ShaderSource, (unsigned, int, const char* const*, const int*)) \
+    X(void, CompileShader, (unsigned)) X(void, GetShaderiv, (unsigned, unsigned, int*))             \
+    X(void, GetShaderInfoLog, (unsigned, int, int*, char*)) X(unsigned, CreateProgram, ())          \
+    X(void, AttachShader, (unsigned, unsigned)) X(void, BindAttribLocation, (unsigned, unsigned, const char*)) \
+    X(void, LinkProgram, (unsigned)) X(void, GetProgramiv, (unsigned, unsigned, int*))              \
+    X(void, GetProgramInfoLog, (unsigned, int, int*, char*)) X(void, UseProgram, (unsigned))        \
+    X(int, GetUniformLocation, (unsigned, const char*)) X(int, GetAttribLocation, (unsigned, const char*)) \
+    X(void, Uniform1f, (int, float)) X(void, Uniform1i, (int, int)) X(void, Uniform2f, (int, float, float)) \
+    X(void, Uniform3f, (int, float, float, float)) X(void, Uniform4f, (int, float, float, float, float)) \
+    X(void, Uniform4fv, (int, int, const float*)) X(void, UniformMatrix4fv, (int, int, unsigned char, const float*)) \
+    X(void, GenFramebuffers, (int, unsigned*)) X(void, BindFramebuffer, (unsigned, unsigned))       \
+    X(void, FramebufferTexture2D, (unsigned, unsigned, unsigned, unsigned, int))                     \
+    X(unsigned, CheckFramebufferStatus, (unsigned))                                                  \
+    X(void, DrawArrays, (unsigned, int, int)) X(void, DrawElements, (unsigned, int, unsigned, const void*)) \
+    X(unsigned, GetError, ()) X(void, GetIntegerv, (unsigned, int*)) X(void, GetFloatv, (unsigned, float*)) \
+    X(void, GetBooleanv, (unsigned, unsigned char*))                                                 \
+    X(void, ColorMask, (unsigned char, unsigned char, unsigned char, unsigned char))                \
+    X(void, BlitFramebuffer, (int, int, int, int, int, int, int, int, unsigned, unsigned))          \
+    X(const unsigned char*, GetString, (unsigned)) X(void, PixelStorei, (unsigned, int))
+
+struct Gl {
+#define X(ret, name, args) ret(__stdcall* name) args;
+    GL_FUNCS(X)
+#undef X
+} gl;
+
+bool load_gl(std::string& why) {
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring dir = exe;
+    dir.resize(dir.find_last_of(L"\\/") + 1);
+    HMODULE ge = LoadLibraryW((dir + L"libEGL.dll").c_str());
+    HMODULE gs = LoadLibraryW((dir + L"libGLESv2.dll").c_str());
+    if (!ge || !gs) {
+        why = "libEGL.dll / libGLESv2.dll (ANGLE) not found next to unspike.exe";
+        return false;
+    }
+#define E(field, name) egl.field = reinterpret_cast<decltype(egl.field)>(GetProcAddress(ge, name)); \
+    if (!egl.field) { why = std::string("missing ") + name; return false; }
+    E(GetDisplay, "eglGetDisplay") E(Initialize, "eglInitialize") E(BindAPI, "eglBindAPI")
+    E(ChooseConfig, "eglChooseConfig") E(CreateWindowSurface, "eglCreateWindowSurface")
+    E(CreateContext, "eglCreateContext") E(MakeCurrent, "eglMakeCurrent") E(SwapBuffers, "eglSwapBuffers")
+    E(SwapInterval, "eglSwapInterval") E(GetError, "eglGetError")
+#undef E
+#define X(ret, name, args) gl.name = reinterpret_cast<decltype(gl.name)>(GetProcAddress(gs, "gl" #name)); \
+    if (!gl.name) { why = "missing gl" #name; return false; }
+    GL_FUNCS(X)
+#undef X
+    return true;
+}
+
+// BT.601 limited range, as the i.MX VPU output is decoded on the machine
+void i420_to_rgba(const u8* src, u32 w, u32 h, std::vector<u8>& out) {
+    out.resize(size_t(w) * h * 4);
+    const u8* Y = src;
+    const u8* U = src + size_t(w) * h;
+    const u8* V = U + size_t(w / 2) * (h / 2);
+    auto clamp = [](int v) { return u8(v < 0 ? 0 : v > 255 ? 255 : v); };
+    for (u32 y = 0; y < h; y++) {
+        u8* o = out.data() + size_t(y) * w * 4;
+        for (u32 x = 0; x < w; x++) {
+            const int c = 298 * (Y[size_t(y) * w + x] - 16);
+            const int d = U[size_t(y / 2) * (w / 2) + x / 2] - 128;
+            const int e = V[size_t(y / 2) * (w / 2) + x / 2] - 128;
+            o[0] = clamp((c + 409 * e + 128) >> 8);
+            o[1] = clamp((c - 100 * d - 208 * e + 128) >> 8);
+            o[2] = clamp((c + 516 * d + 128) >> 8);
+            o[3] = 255;
+            o += 4;
+        }
+    }
+}
+
+// ------------------------------------------------------------------ S3TC (DXT)
+// The machine's Vivante GPU takes DXT textures of any size; ANGLE (as D3D11)
+// refuses a level whose width or height is not a multiple of 4 (518x660,
+// 1954x836...), the texture stays empty, and GL ES samples an empty texture as
+// opaque black - whole panels and backgrounds went black. Those textures are
+// decoded here, once, and uploaded as RGBA at their exact size.
+constexpr u32 DXT1_RGB = 0x83F0, DXT1_RGBA = 0x83F1, DXT3 = 0x83F2, DXT5 = 0x83F3;
+bool is_dxt(u32 fmt) { return fmt >= DXT1_RGB && fmt <= DXT5; }
+u32 dxt_bytes(u32 fmt, u32 w, u32 h) {
+    return ((w + 3) / 4) * ((h + 3) / 4) * (fmt <= DXT1_RGBA ? 8 : 16);
+}
+
+// one 4x4 block into out (RGBA rows of `pitch` pixels), clipped to cw x ch
+void dxt_block(u32 fmt, const u8* b, u8* out, u32 pitch, u32 cw, u32 ch) {
+    u8 alpha[16];
+    for (u8& a : alpha) a = 255;
+    if (fmt == DXT3) {
+        for (int i = 0; i < 16; i++) alpha[i] = u8(((b[i / 2] >> ((i & 1) * 4)) & 15) * 17);
+        b += 8;
+    } else if (fmt == DXT5) {
+        u32 a[8] = {b[0], b[1]};
+        if (a[0] > a[1]) for (int i = 1; i < 7; i++) a[i + 1] = ((7 - i) * a[0] + i * a[1]) / 7;
+        else {
+            for (int i = 1; i < 5; i++) a[i + 1] = ((5 - i) * a[0] + i * a[1]) / 5;
+            a[6] = 0;
+            a[7] = 255;
+        }
+        u64 bits = 0;
+        for (int i = 0; i < 6; i++) bits |= u64(b[2 + i]) << (8 * i);
+        for (int i = 0; i < 16; i++) alpha[i] = u8(a[(bits >> (3 * i)) & 7]);
+        b += 8;
+    }
+    const u32 c0 = b[0] | b[1] << 8, c1 = b[2] | b[3] << 8;
+    u8 pal[4][4];
+    auto rgb = [](u32 c, u8* o) {
+        o[0] = u8((c >> 11) * 255 / 31);
+        o[1] = u8(((c >> 5) & 63) * 255 / 63);
+        o[2] = u8((c & 31) * 255 / 31);
+        o[3] = 255;
+    };
+    rgb(c0, pal[0]);
+    rgb(c1, pal[1]);
+    const bool four = c0 > c1 || fmt >= DXT3;
+    for (int k = 0; k < 3; k++) {
+        pal[2][k] = u8(four ? (2 * pal[0][k] + pal[1][k]) / 3 : (pal[0][k] + pal[1][k]) / 2);
+        pal[3][k] = u8(four ? (pal[0][k] + 2 * pal[1][k]) / 3 : 0);
+    }
+    pal[2][3] = 255;
+    pal[3][3] = (four || fmt == DXT1_RGB) ? 255 : 0;  // DXT1's transparent black
+    const u32 idx = b[4] | b[5] << 8 | b[6] << 16 | u32(b[7]) << 24;
+    for (u32 y = 0; y < ch; y++)
+        for (u32 x = 0; x < cw; x++) {
+            const int i = int(y * 4 + x);
+            u8* o = out + (size_t(y) * pitch + x) * 4;
+            memcpy(o, pal[(idx >> (2 * i)) & 3], 4);
+            if (fmt >= DXT3) o[3] = alpha[i];
+        }
+}
+
+// a whole w x h DXT image into RGBA; false if the data is short
+bool dxt_decode(u32 fmt, const u8* src, u32 n, u32 w, u32 h, std::vector<u8>& out) {
+    if (!is_dxt(fmt) || n < dxt_bytes(fmt, w, h)) return false;
+    out.resize(size_t(w) * h * 4);
+    const u32 bs = fmt <= DXT1_RGBA ? 8 : 16;
+    for (u32 by = 0; by < h; by += 4)
+        for (u32 bx = 0; bx < w; bx += 4, src += bs)
+            dxt_block(fmt, src, out.data() + (size_t(by) * w + bx) * 4, w, std::min(4u, w - bx), std::min(4u, h - by));
+    return true;
+}
+
+// ----------------------------------------------------------------------- HUD
+// The stats panel in the screen's top-left corner: frame rate, host CPU, RAM.
+// Drawn with GDI into a small bitmap twice a second, uploaded to a texture
+// and blitted over each presented frame (no shader, no blending: an opaque
+// panel). F1 shows or hides it.
+std::atomic<bool> g_hud_on{true};
+
+struct Hud {
+    static constexpr int W = 330, H = 66;
+    HDC dc = nullptr;
+    HBITMAP bmp = nullptr;
+    u32* bits = nullptr;
+    HFONT font = nullptr;
+    unsigned tex = 0, fbo = 0;
+    u64 t_last = 0, frames_last = 0;
+    ULONGLONG cpu_last = 0;
+    bool ready = false;
+    std::vector<u32> rgba = std::vector<u32>(W * H);
+
+    void init() {
+        BITMAPINFO bi{};
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = W;
+        bi.bmiHeader.biHeight = -H;  // top-down
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        dc = CreateCompatibleDC(nullptr);
+        bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, reinterpret_cast<void**>(&bits), nullptr, 0);
+        SelectObject(dc, bmp);
+        font = CreateFontW(-15, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, NONANTIALIASED_QUALITY,
+                           FIXED_PITCH, L"Consolas");
+        SelectObject(dc, font);
+        SetBkMode(dc, TRANSPARENT);
+        int bound = 0, active = 0;
+        gl.GetIntegerv(0x84E0, &active);
+        gl.ActiveTexture(0x84C0);
+        gl.GetIntegerv(0x8069, &bound);
+        gl.GenTextures(1, &tex);
+        gl.BindTexture(0x0DE1, tex);
+        gl.TexImage2D(0x0DE1, 0, 0x1908, W, H, 0, 0x1908, 0x1401, nullptr);
+        gl.TexParameteri(0x0DE1, 0x2801, 0x2600);  // NEAREST
+        gl.TexParameteri(0x0DE1, 0x2800, 0x2600);
+        gl.BindTexture(0x0DE1, unsigned(bound));
+        gl.ActiveTexture(unsigned(active));
+        gl.GenFramebuffers(1, &fbo);
+        gl.BindFramebuffer(0x8D40, fbo);
+        gl.FramebufferTexture2D(0x8D40, 0x8CE0, 0x0DE1, tex, 0);
+        ready = bits != nullptr;
+    }
+
+    static ULONGLONG ft(const FILETIME& f) { return ULONGLONG(f.dwHighDateTime) << 32 | f.dwLowDateTime; }
+
+    // refresh the panel's numbers (twice a second); the caller restores GL state
+    void update(u64 now, u64 frames) {
+        if (t_last && now - t_last < 500000000ULL) return;
+        const double dt = t_last ? (now - t_last) / 1e9 : 0;
+        FILETIME c, e, k, u;
+        GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+        const ULONGLONG cpu = ft(k) + ft(u);
+        const double fps = dt > 0 ? (frames - frames_last) / dt : 0;
+        const double cores = dt > 0 ? (cpu - cpu_last) / 1e7 / dt : 0;
+        static const DWORD ncpu = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+        PROCESS_MEMORY_COUNTERS_EX pm{};
+        pm.cb = sizeof pm;
+        GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof pm);
+        t_last = now;
+        frames_last = frames;
+        cpu_last = cpu;
+
+        RECT r{0, 0, W, H};
+        HBRUSH bg = CreateSolidBrush(RGB(16, 16, 24));
+        FillRect(dc, &r, bg);
+        DeleteObject(bg);
+        wchar_t l1[64], l2[64], l3[64];
+        swprintf(l1, 64, L"FPS  %5.1f", fps);
+        swprintf(l2, 64, L"CPU  %4.2f cores  %3.0f%%", cores, ncpu ? cores * 100.0 / ncpu : 0.0);
+        // private = memory UnSpike committed (guest RAM, JIT, GL); the working set
+        // also counts the card image's pages read through its file mapping
+        swprintf(l3, 64, L"RAM  %.2f GB  (working set %.2f GB)", pm.PrivateUsage / 1073741824.0,
+                 pm.WorkingSetSize / 1073741824.0);
+        const COLORREF fc = fps >= 27 ? RGB(110, 240, 120) : fps >= 15 ? RGB(250, 210, 80) : RGB(250, 90, 80);
+        SetTextColor(dc, fc);
+        TextOutW(dc, 8, 4, l1, int(wcslen(l1)));
+        SetTextColor(dc, RGB(230, 230, 230));
+        TextOutW(dc, 8, 24, l2, int(wcslen(l2)));
+        TextOutW(dc, 8, 44, l3, int(wcslen(l3)));
+        GdiFlush();
+        for (int i = 0; i < W * H; i++) {  // GDI's BGRx -> RGBA, opaque
+            const u32 p = bits[i];
+            rgba[i] = ((p >> 16) & 0xff) | (p & 0xff00) | ((p & 0xff) << 16) | 0xff000000u;
+        }
+        int bound = 0, active = 0, align = 0, rowlen = 0, unpack_buf = 0;
+        gl.GetIntegerv(0x84E0, &active);      // ACTIVE_TEXTURE
+        gl.ActiveTexture(0x84C0);             // TEXTURE0
+        gl.GetIntegerv(0x8069, &bound);       // TEXTURE_BINDING_2D
+        gl.GetIntegerv(0x0CF5, &align);       // UNPACK_ALIGNMENT (not changed: 4 suits RGBA)
+        gl.GetIntegerv(0x0CF2, &rowlen);      // UNPACK_ROW_LENGTH
+        gl.GetIntegerv(0x88EF, &unpack_buf);  // PIXEL_UNPACK_BUFFER_BINDING
+        (void)align;
+        if (unpack_buf) gl.BindBuffer(0x88EC, 0);
+        if (rowlen) gl.PixelStorei(0x0CF2, 0);
+        gl.BindTexture(0x0DE1, tex);
+        gl.TexSubImage2D(0x0DE1, 0, 0, 0, W, H, 0x1908, 0x1401, rgba.data());
+        gl.BindTexture(0x0DE1, unsigned(bound));
+        if (rowlen) gl.PixelStorei(0x0CF2, rowlen);
+        if (unpack_buf) gl.BindBuffer(0x88EC, unsigned(unpack_buf));
+        gl.ActiveTexture(unsigned(active));
+    }
+};
+
+// ------------------------------------------------------------------ renderer
+struct Renderer {
+    PadglHdr* hdr = nullptr;
+    u8* ring = nullptr;
+    u32 ring_bytes = 0;
+    int fb_w, fb_h;
+    HWND wnd = nullptr;
+    EGLDisplay dpy = nullptr;
+    EGLSurface surf = nullptr;
+    bool closing = false;
+
+    // guest name -> host object
+    std::vector<unsigned> map_tex = std::vector<unsigned>(MAXNAME), map_buf = std::vector<unsigned>(MAXNAME),
+                          map_obj = std::vector<unsigned>(MAXNAME), map_vao = std::vector<unsigned>(MAXVAO),
+                          map_fbo = std::vector<unsigned>(MAXFBO);
+    std::vector<std::string> shader_src = std::vector<std::string>(MAXNAME);
+    int uni_loc[MAXPROG][MAXUNI];
+    char uni_name[MAXPROG][MAXUNI][40] = {};
+    int attr_loc[MAXPROG][ATTR_PER_PROG];
+    std::vector<u16> min_filter = std::vector<u16>(MAXNAME);
+    std::vector<u8> tex_stored = std::vector<u8>(MAXNAME);
+    std::vector<u8> tex_mips = std::vector<u8>(MAXNAME);  // a level above 0 was uploaded
+    std::vector<u8> tex_said = std::vector<u8>(MAXNAME);
+    std::vector<u8> tex_rgba = std::vector<u8>(MAXNAME);  // a DXT texture kept as decoded RGBA
+    int rgba_said = 0;
+    u64 swaps = 0, trace_at = getenv("UNSPIKE_GL_TRACE_AT") ? _strtoui64(getenv("UNSPIKE_GL_TRACE_AT"), nullptr, 0) : 0;
+    int trace_left = 0;
+    std::vector<u16> vao_on = std::vector<u16>(MAXVAO), vao_backed = std::vector<u16>(MAXVAO);
+    std::vector<u8> vao_elem = std::vector<u8>(MAXVAO);
+    u32 cur_vao = 0, cur_tex = 0, cur_guest_fbo = 0, cur_array_buf = 0;
+    int cur_tgt = 0;
+    unsigned fbo_screen = 0, tex_screen = 0, fbo_screen2 = 0, tex_screen2 = 0;
+    u64 frames = 0, unknown_ops = 0, skipped_draws = 0;
+    std::vector<u8> rgba_tmp;
+    Hud hud;
+
+    Renderer(int w, int h) : fb_w(w), fb_h(h) {
+        memset(uni_loc, -1, sizeof uni_loc);
+        memset(attr_loc, -1, sizeof attr_loc);
+    }
+
+    int attr_resolve(u32 tok) const {
+        if (tok < ATTR_TOKEN_BASE) return int(tok);
+        tok -= ATTR_TOKEN_BASE;
+        const u32 g = tok / ATTR_PER_PROG, slot = tok % ATTR_PER_PROG;
+        return g < MAXPROG ? attr_loc[g][slot] : -1;
+    }
+    // A mipmapped MIN_FILTER on a texture that only has level 0 makes it
+    // incomplete, and GL ES samples an incomplete texture as opaque black;
+    // the machine's Vivante driver shows level 0 instead. So does this.
+    void fix_min_filter() {
+        if (cur_tex >= MAXNAME) return;
+        const u16 mf = min_filter[cur_tex];
+        if (tex_mips[cur_tex]) {  // real mip levels: the game's own filter
+            if (mf) gl.TexParameteri(0x0DE1, 0x2801, mf);
+            return;
+        }
+        if (!mf) { default_filters(); return; }
+        if (mf >= 0x2700 && mf <= 0x2703) {  // *_MIPMAP_*: NEAREST for 0x2700/0x2702, LINEAR for 0x2701/0x2703
+            gl.TexParameteri(0x0DE1, 0x2801, (mf & 1) ? 0x2601 : 0x2600);
+            static int said;
+            if (said < 5) {
+                said++;
+                logf("[display] texture %u: mipmap filter 0x%x without mip levels, level 0 shown\n", cur_tex, mf);
+            }
+        }
+    }
+    void default_filters() {  // a level-0-only texture is incomplete under the default MIN_FILTER
+        gl.TexParameteri(0x0DE1, 0x2801, 0x2601);
+        gl.TexParameteri(0x0DE1, 0x2800, 0x2601);
+        gl.TexParameteri(0x0DE1, 0x2802, 0x812F);
+        gl.TexParameteri(0x0DE1, 0x2803, 0x812F);
+    }
+    unsigned make_target(unsigned& tex) {
+        unsigned fbo;
+        gl.GenTextures(1, &tex);
+        gl.BindTexture(0x0DE1, tex);
+        gl.TexImage2D(0x0DE1, 0, 0x1908, fb_w, fb_h, 0, 0x1908, 0x1401, nullptr);
+        default_filters();
+        gl.GenFramebuffers(1, &fbo);
+        gl.BindFramebuffer(0x8D40, fbo);
+        gl.FramebufferTexture2D(0x8D40, 0x8CE0, 0x0DE1, tex, 0);
+        gl.BindTexture(0x0DE1, 0);
+        return fbo;
+    }
+
+    // guest FBO 0 is an offscreen texture of the game's size; the window gets
+    // it scaled to fit, letterboxed, at every swap
+    void present() {
+        frames++;
+        RECT rc;
+        GetClientRect(wnd, &rc);
+        const int ww = rc.right, wh = rc.bottom;
+        if (ww <= 0 || wh <= 0) return;
+        int dw = ww, dh = int(s64(ww) * fb_h / fb_w);
+        if (dh > wh) { dh = wh; dw = int(s64(wh) * fb_w / fb_h); }
+        const int dx = (ww - dw) / 2, dy = (wh - dh) / 2;
+        float cc[4];
+        unsigned char cm[4];
+        gl.GetFloatv(0x0C22, cc);    // COLOR_CLEAR_VALUE
+        gl.GetBooleanv(0x0C23, cm);  // COLOR_WRITEMASK
+        const bool scis = gl.IsEnabled(0x0C11);
+        if (scis) gl.Disable(0x0C11);
+        gl.ColorMask(1, 1, 1, 1);
+        gl.BindFramebuffer(0x8D40, 0);
+        gl.ClearColor(0, 0, 0, 1);
+        gl.Clear(0x4000);
+        gl.BindFramebuffer(0x8CA8, fbo_screen);  // READ
+        gl.BlitFramebuffer(0, 0, fb_w, fb_h, dx, dy, dx + dw, dy + dh, 0x4000, 0x2601);
+        if (g_hud_on) {
+            if (!hud.ready && !hud.dc) hud.init();
+            if (hud.ready) {
+                hud.update(mono_ns(), frames);
+                gl.BindFramebuffer(0x8D40, 0);
+                gl.BindFramebuffer(0x8CA8, hud.fbo);
+                // the bitmap is top-down, GL is bottom-up: flip, top-left corner of the window
+                const int x0 = 8, y0 = wh - 8;
+                gl.BlitFramebuffer(0, 0, Hud::W, Hud::H, x0, y0, x0 + Hud::W, y0 - Hud::H, 0x4000, 0x2600);
+            }
+        }
+        egl.SwapBuffers(dpy, surf);
+        gl.BindFramebuffer(0x8D40, map_fbo[cur_guest_fbo < MAXFBO ? cur_guest_fbo : 0]);
+        gl.ClearColor(cc[0], cc[1], cc[2], cc[3]);
+        gl.ColorMask(cm[0], cm[1], cm[2], cm[3]);
+        if (scis) gl.Enable(0x0C11);
+    }
+
+    void dispatch(u32 op, const u8* pl, u32 len) {
+        const u32* u = reinterpret_cast<const u32*>(pl);
+        const float* fv = reinterpret_cast<const float*>(pl);
+        if (trace_left) {  // UNSPIKE_GL_TRACE_AT=<frame>: every op of that frame, in the log
+            char t[200];
+            int n = snprintf(t, sizeof t, "[gltrace] op %u len %u fbo %u tex %u (st %u mf %x):", op, len, cur_guest_fbo,
+                             cur_tex, cur_tex < MAXNAME ? tex_stored[cur_tex] : 9, cur_tex < MAXNAME ? min_filter[cur_tex] : 0);
+            for (u32 i = 0; i < std::min<u32>(len / 4, 8) && n < 180; i++) n += snprintf(t + n, sizeof t - n, " %x", u[i]);
+            logf("%s\n", t);
+            if (op == OP_SWAP) trace_left--;
+        }
+        switch (op) {
+        case OP_SWAP:
+            if (++swaps == trace_at) trace_left = 1;
+            if (cur_tgt == 0) present();
+            hdr->frame_ack++;
+            break;
+        case OP_TARGET:  // a second display (not on this title): rendered offscreen, not shown
+            cur_tgt = int(u[0]);
+            if (cur_tgt && !fbo_screen2) {
+                fbo_screen2 = make_target(tex_screen2);
+                logf("[display] the game also draws to display %d - not shown\n", cur_tgt);
+            }
+            map_fbo[0] = cur_tgt ? fbo_screen2 : fbo_screen;
+            if (cur_guest_fbo == 0) gl.BindFramebuffer(0x8D40, map_fbo[0]);
+            break;
+        case OP_VIEWPORT: gl.Viewport(int(u[0]), int(u[1]), int(u[2]), int(u[3])); break;
+        case OP_SCISSOR: gl.Scissor(int(u[0]), int(u[1]), int(u[2]), int(u[3])); break;
+        case OP_CLEARCOLOR: gl.ClearColor(fv[0], fv[1], fv[2], fv[3]); break;
+        case OP_CLEAR: gl.Clear(u[0]); break;
+        case OP_ENABLE: gl.Enable(u[0]); break;
+        case OP_DISABLE: gl.Disable(u[0]); break;
+        case OP_BLENDFUNC: gl.BlendFunc(u[0], u[1]); break;
+        case OP_BLENDFUNCSEP: gl.BlendFuncSeparate(u[0], u[1], u[2], u[3]); break;
+        case OP_BLENDEQ: gl.BlendEquation(u[0]); break;
+        case OP_BLENDEQSEP: gl.BlendEquationSeparate(u[0], u[1]); break;
+
+        case OP_GENTEX:
+            if (u[0] < MAXNAME) {
+                gl.GenTextures(1, &map_tex[u[0]]);
+                tex_stored[u[0]] = 0;
+                tex_mips[u[0]] = 0;
+                min_filter[u[0]] = 0;
+            }
+            break;
+        case OP_DELTEX:
+            if (u[0] < MAXNAME && map_tex[u[0]]) {
+                gl.DeleteTextures(1, &map_tex[u[0]]);
+                map_tex[u[0]] = 0;
+            }
+            break;
+        case OP_BINDTEX:
+            cur_tex = u[1];
+            gl.BindTexture(u[0], u[1] < MAXNAME ? map_tex[u[1]] : 0);
+            break;
+        case OP_ACTIVETEX: gl.ActiveTexture(u[0]); break;
+        case OP_TEXPARAM:
+            if (u[1] == 0x2801 && cur_tex < MAXNAME) min_filter[cur_tex] = u16(u[2]);
+            gl.TexParameteri(u[0], u[1], int(u[2]));
+            if (u[0] == 0x0DE1 && u[1] == 0x2801 && cur_tex < MAXNAME && tex_stored[cur_tex]) fix_min_filter();
+            break;
+        case OP_TEXIMAGE:
+            gl.TexImage2D(0x0DE1, int(u[0]), int(u[1]), int(u[2]), int(u[3]), 0, u[4], u[5], u[6] ? pl + 28 : nullptr);
+            if (cur_tex < MAXNAME) {
+                if (u[0]) tex_mips[cur_tex] = 1;
+                else tex_stored[cur_tex] = 1;
+                fix_min_filter();
+            }
+            break;
+        case OP_TEXDIRECT: {  // Vivante direct texture: video (I420) or plain RGBA
+            const u32 w = u[0], h = u[1], fmt = u[2], src = u[3];
+            if (len < 24 || !w || !h) break;
+            const u8* px = nullptr;
+            if (src == SRC_INLINE && len >= 24 + u[5]) px = pl + 24;
+            if (src == SRC_VIDSHM && video_ring() && u64(u[4]) + u[5] <= video_ring_bytes())
+                px = video_ring() + u[4];  // a frame the video decoder put in the padvid ring
+            if (getenv("UNSPIKE_VIDEO_LOG") && cur_tex < MAXNAME && !tex_said[cur_tex]) {
+                tex_said[cur_tex] = 1;
+                logf("[display] direct texture %u: %ux%u fmt 0x%x src %u off %u bytes %u%s\n", cur_tex, w, h, fmt, src,
+                     u[4], u[5], px ? "" : " (no pixels)");
+            }
+            if (!px) {
+                static bool said;
+                if (!said) { said = true; logf("[display] a video frame outside any ring: skipped\n"); }
+                break;
+            }
+            if (fmt == VIV_I420) {
+                i420_to_rgba(px, w, h, rgba_tmp);
+                px = rgba_tmp.data();
+            } else if (fmt != 0x1908) {
+                static bool said;
+                if (!said) { said = true; logf("[display] direct texture format 0x%x not supported\n", fmt); }
+                break;
+            }
+            gl.TexImage2D(0x0DE1, 0, 0x1908, int(w), int(h), 0, 0x1908, 0x1401, px);
+            if (cur_tex < MAXNAME) {
+                tex_stored[cur_tex] = 3;  // (1 image, 2 compressed, 3 direct, 4 FBO default: for the trace)
+                const u16 mf = min_filter[cur_tex];
+                if (!mf) default_filters();
+                else if (mf >= 0x2700 && mf <= 0x2703) gl.TexParameteri(0x0DE1, 0x2801, 0x2601);  // no mip chain
+            }
+            break;
+        }
+        case OP_TEXSUBIMAGE:
+            gl.TexSubImage2D(0x0DE1, int(u[0]), int(u[1]), int(u[2]), int(u[3]), int(u[4]), u[5], u[6],
+                             u[7] ? pl + 32 : nullptr);
+            break;
+        case OP_TEXCOMPRESSED: {
+            const u32 lvl = u[0], fmt = u[1], w = u[2], h = u[3], n = u[4];
+            const bool ours = cur_tex < MAXNAME;
+            if (ours && lvl == 0) tex_rgba[cur_tex] = is_dxt(fmt) && ((w | h) & 3);  // ANGLE would refuse it
+            if (ours && tex_rgba[cur_tex] && n && dxt_decode(fmt, pl + 20, std::min(n, len - 20), w, h, rgba_tmp)) {
+                gl.TexImage2D(0x0DE1, int(lvl), 0x1908, int(w), int(h), 0, 0x1908, 0x1401, rgba_tmp.data());
+                if (lvl == 0 && rgba_said < 3) {
+                    rgba_said++;
+                    logf("[display] DXT texture %ux%u (not a multiple of 4) decoded to RGBA\n", w, h);
+                }
+            } else {
+                gl.CompressedTexImage2D(0x0DE1, int(lvl), fmt, int(w), int(h), 0, int(n), n ? pl + 20 : nullptr);
+            }
+            if (cur_tex < MAXNAME) {
+                if (u[0]) tex_mips[cur_tex] = 1;
+                else tex_stored[cur_tex] = 2;
+                fix_min_filter();
+            }
+            {  // anything ANGLE still refuses leaves the texture black: say so
+                static int refused;
+                const unsigned err = gl.GetError();
+                if (err && refused < 10) {
+                    refused++;
+                    logf("[display] compressed texture %ux%u format 0x%x refused (GL error 0x%x): it will be black\n",
+                         w, h, fmt, err);
+                }
+            }
+            break;
+        }
+        case OP_TEXCOMPRESSEDSUB: {
+            const u32 lvl = u[0], x = u[1], y = u[2], w = u[3], h = u[4], fmt = u[5], n = u[6];
+            if (!n) break;
+            if (cur_tex < MAXNAME && tex_rgba[cur_tex]) {  // a texture decoded to RGBA takes RGBA updates
+                if (dxt_decode(fmt, pl + 28, std::min(n, len - 28), w, h, rgba_tmp))
+                    gl.TexSubImage2D(0x0DE1, int(lvl), int(x), int(y), int(w), int(h), 0x1908, 0x1401, rgba_tmp.data());
+            } else {
+                gl.CompressedTexSubImage2D(0x0DE1, int(lvl), int(x), int(y), int(w), int(h), fmt, int(n), pl + 28);
+            }
+            break;
+        }
+
+        case OP_GENBUF: if (u[0] < MAXNAME) gl.GenBuffers(1, &map_buf[u[0]]); break;
+        case OP_DELBUF:
+            if (u[0] < MAXNAME && map_buf[u[0]]) {
+                gl.DeleteBuffers(1, &map_buf[u[0]]);
+                map_buf[u[0]] = 0;
+            }
+            break;
+        case OP_BINDBUF: {
+            const unsigned host = u[1] < MAXNAME ? map_buf[u[1]] : 0;
+            if (u[0] == 0x8892) cur_array_buf = host;
+            else if (u[0] == 0x8893) vao_elem[cur_vao] = host ? 1 : 0;
+            gl.BindBuffer(u[0], host);
+            break;
+        }
+        case OP_BUFDATA: gl.BufferData(u[0], intptr_t(u[2]), len > 12 ? pl + 12 : nullptr, u[1]); break;
+        case OP_BUFSUBDATA: gl.BufferSubData(u[0], intptr_t(u[1]), intptr_t(u[2]), len > 12 ? pl + 12 : nullptr); break;
+
+        case OP_GENVAO:
+            if (u[0] < MAXVAO) {
+                gl.GenVertexArrays(1, &map_vao[u[0]]);
+                vao_on[u[0]] = vao_backed[u[0]] = 0;
+                vao_elem[u[0]] = 0;
+            }
+            break;
+        case OP_BINDVAO:
+            cur_vao = u[0] < MAXVAO ? u[0] : 0;
+            gl.BindVertexArray(map_vao[cur_vao]);
+            break;
+        case OP_VERTEXATTRIB: {
+            const int idx = attr_resolve(u[0]);
+            if (idx < 0) break;
+            if (idx < 16) {
+                if (cur_array_buf) vao_backed[cur_vao] |= u16(1u << idx);
+                else vao_backed[cur_vao] &= u16(~(1u << idx));
+            }
+            gl.VertexAttribPointer(unsigned(idx), int(u[1]), u[2], u8(u[3]), int(u[4]),
+                                   reinterpret_cast<const void*>(uintptr_t(u[5])));
+            break;
+        }
+        case OP_ENABLEATTRIB: {
+            const int idx = attr_resolve(u[0]);
+            if (idx < 0) break;
+            if (idx < 16) vao_on[cur_vao] |= u16(1u << idx);
+            gl.EnableVertexAttribArray(unsigned(idx));
+            break;
+        }
+        case OP_DISABLEATTRIB: {
+            const int idx = attr_resolve(u[0]);
+            if (idx < 0) break;
+            if (idx < 16) vao_on[cur_vao] &= u16(~(1u << idx));
+            gl.DisableVertexAttribArray(unsigned(idx));
+            break;
+        }
+        case OP_REGATTRIB: {
+            const u32 g = u[0], slot = u[1];
+            if (g >= MAXPROG || slot >= ATTR_PER_PROG) break;
+            const std::string name(reinterpret_cast<const char*>(pl + 8), len > 8 ? std::min<u32>(len - 8, 39) : 0);
+            attr_loc[g][slot] = gl.GetAttribLocation(map_obj[g], name.c_str());
+            break;
+        }
+
+        case OP_CREATESHADER:
+            if (u[0] < MAXNAME) {
+                map_obj[u[0]] = gl.CreateShader(u[1]);
+                shader_src[u[0]].clear();
+            }
+            break;
+        case OP_CREATEPROGRAM: if (u[0] < MAXNAME) map_obj[u[0]] = gl.CreateProgram(); break;
+        case OP_SHADERSOURCE:
+            if (u[0] < MAXNAME && len >= 8 + u[1]) shader_src[u[0]].append(reinterpret_cast<const char*>(pl + 8), u[1]);
+            break;
+        case OP_COMPILESHADER:
+            if (u[0] < MAXNAME) {
+                const char* s = shader_src[u[0]].c_str();
+                gl.ShaderSource(map_obj[u[0]], 1, &s, nullptr);
+                gl.CompileShader(map_obj[u[0]]);
+                int ok = 0;
+                gl.GetShaderiv(map_obj[u[0]], 0x8B81, &ok);
+                if (!ok) {
+                    char log[2048] = {};
+                    gl.GetShaderInfoLog(map_obj[u[0]], sizeof log, nullptr, log);
+                    logf("[display] shader %u failed to compile:\n%s\n", u[0], log);
+                }
+            }
+            break;
+        case OP_ATTACHSHADER:
+            if (u[0] < MAXNAME && u[1] < MAXNAME) gl.AttachShader(map_obj[u[0]], map_obj[u[1]]);
+            break;
+        case OP_BINDATTRIBLOC: {
+            const std::string name(reinterpret_cast<const char*>(pl + 8), len > 8 ? std::min<u32>(len - 8, 63) : 0);
+            if (u[0] < MAXNAME) gl.BindAttribLocation(map_obj[u[0]], u[1], name.c_str());
+            break;
+        }
+        case OP_LINKPROGRAM: {
+            const u32 g = u[0];
+            if (g >= MAXNAME) break;
+            gl.LinkProgram(map_obj[g]);
+            int ok = 0;
+            gl.GetProgramiv(map_obj[g], 0x8B82, &ok);
+            if (!ok) {
+                char log[2048] = {};
+                gl.GetProgramInfoLog(map_obj[g], sizeof log, nullptr, log);
+                logf("[display] program %u failed to link:\n%s\n", g, log);
+            }
+            if (g < MAXPROG)  // uniform names registered before the link resolve only now
+                for (u32 k = 0; k < MAXUNI; k++)
+                    if (uni_name[g][k][0]) uni_loc[g][k] = gl.GetUniformLocation(map_obj[g], uni_name[g][k]);
+            break;
+        }
+        case OP_USEPROGRAM: if (u[0] < MAXNAME) gl.UseProgram(map_obj[u[0]]); break;
+        case OP_REGUNIFORM: {
+            const u32 g = u[0], slot = u[1], n = len > 8 ? std::min<u32>(len - 8, 39) : 0;
+            if (g >= MAXPROG || slot >= MAXUNI) break;
+            memcpy(uni_name[g][slot], pl + 8, n);
+            uni_name[g][slot][n] = 0;
+            uni_loc[g][slot] = gl.GetUniformLocation(map_obj[g], uni_name[g][slot]);
+            break;
+        }
+        case OP_UNIFORM: {
+            const u32 g = u[0], slot = u[1], kind = u[2];
+            if (g >= MAXPROG || slot >= MAXUNI) break;
+            const int loc = uni_loc[g][slot];
+            const float* f = reinterpret_cast<const float*>(pl + 12);
+            if (loc < 0) break;
+            switch (kind) {
+            case U1F: gl.Uniform1f(loc, f[0]); break;
+            case U2F: gl.Uniform2f(loc, f[0], f[1]); break;
+            case U3F: gl.Uniform3f(loc, f[0], f[1], f[2]); break;
+            case U4F: gl.Uniform4f(loc, f[0], f[1], f[2], f[3]); break;
+            case U4FV: gl.Uniform4fv(loc, 1, f); break;
+            case UM4FV: gl.UniformMatrix4fv(loc, 1, 0, f); break;
+            case U1I: gl.Uniform1i(loc, *reinterpret_cast<const int*>(f)); break;
+            }
+            break;
+        }
+
+        case OP_GENFBO: if (u[0] && u[0] < MAXFBO) gl.GenFramebuffers(1, &map_fbo[u[0]]); break;
+        case OP_BINDFBO:
+            if (u[0] == 0x8D40 || u[0] == 0x8CA9) cur_guest_fbo = u[1];
+            gl.BindFramebuffer(u[0], u[1] < MAXFBO ? map_fbo[u[1]] : 0);
+            break;
+        case OP_FBOTEX: {
+            const u32 g = u[3];
+            if (g < MAXNAME && !map_tex[g]) gl.GenTextures(1, &map_tex[g]);
+            if (g < MAXNAME && !tex_stored[g]) {  // an attachment with no storage: give it fb-sized RGBA
+                int prev = 0;
+                gl.GetIntegerv(0x8069, &prev);
+                gl.BindTexture(0x0DE1, map_tex[g]);
+                gl.TexImage2D(0x0DE1, 0, 0x1908, fb_w, fb_h, 0, 0x1908, 0x1401, nullptr);
+                gl.TexParameteri(0x0DE1, 0x2801, 0x2601);
+                gl.TexParameteri(0x0DE1, 0x2800, 0x2601);
+                gl.BindTexture(0x0DE1, unsigned(prev));
+                tex_stored[g] = 4;
+            }
+            gl.FramebufferTexture2D(u[0], u[1], u[2], g < MAXNAME ? map_tex[g] : 0, int(u[4]));
+            break;
+        }
+
+        // the draw guard: an enabled attribute with no buffer would make GL read client memory
+        case OP_DRAWARRAYS:
+            if (vao_on[cur_vao] & u16(~vao_backed[cur_vao])) { skipped_draws++; break; }
+            gl.DrawArrays(u[0], int(u[1]), int(u[2]));
+            break;
+        case OP_DRAWELEMENTS:
+            if ((vao_on[cur_vao] & u16(~vao_backed[cur_vao])) || !vao_elem[cur_vao]) { skipped_draws++; break; }
+            gl.DrawElements(u[0], int(u[1]), u[2], reinterpret_cast<const void*>(uintptr_t(u[3])));
+            break;
+        case OP_NOP: break;
+        default:
+            if (++unknown_ops < 8) logf("[display] unknown GL op %u (len %u) - the picture will be wrong\n", op, len);
+        }
+    }
+
+    void ring_get(u64 at, void* dst, u32 n) const {
+        const u32 off = u32(at % ring_bytes), first = ring_bytes - off;
+        if (n <= first) memcpy(dst, ring + off, n);
+        else {
+            memcpy(dst, ring + off, first);
+            memcpy(static_cast<u8*>(dst) + first, ring, n - first);
+        }
+    }
+
+    bool pump() {
+        MSG m;
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+            if (m.message == WM_QUIT) return false;
+            TranslateMessage(&m);
+            DispatchMessageW(&m);
+        }
+        return !closing;
+    }
+
+    static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
+        if (m == WM_CLOSE) {
+            // closing the screen stops the emulator, as closing the cabinet would
+            logf("[display] window closed - stopping\n");
+            ExitProcess(0);
+        }
+        if (m == WM_KEYDOWN && w == VK_F1 && !(l & (1 << 30))) {  // F1: stats panel on/off
+            g_hud_on = !g_hud_on;
+            return 0;
+        }
+        // the cabinet's buttons (input.cpp); auto-repeat is not a new press
+        if (m == WM_KEYDOWN || m == WM_SYSKEYDOWN || m == WM_KEYUP || m == WM_SYSKEYUP) {
+            const bool down = m == WM_KEYDOWN || m == WM_SYSKEYDOWN;
+            if (down && (l & (1 << 30))) return 0;
+            if (input_key(key_from_msg(w, l), down)) return 0;
+        }
+        if (m == WM_KILLFOCUS) input_release_all();
+        return DefWindowProcW(h, m, w, l);
+    }
+
+    bool open_window(std::string& why) {
+        WNDCLASSW wc{};
+        wc.lpfnWndProc = wndproc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        wc.hIcon = LoadIconW(wc.hInstance, MAKEINTRESOURCEW(1));
+        wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+        wc.lpszClassName = L"unspike-display";
+        RegisterClassW(&wc);
+        // the game's size, shrunk to fit the work area
+        RECT wa;
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        int cw = fb_w, ch = fb_h;
+        const int maxw = (wa.right - wa.left) * 9 / 10, maxh = (wa.bottom - wa.top) * 9 / 10;
+        if (cw > maxw) { ch = ch * maxw / cw; cw = maxw; }
+        if (ch > maxh) { cw = cw * maxh / ch; ch = maxh; }
+        RECT r{0, 0, cw, ch};
+        AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+        wnd = CreateWindowExW(0, wc.lpszClassName, UNSPIKE_WNAME L" - Screen (F1: stats)", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+                              r.right - r.left, r.bottom - r.top, nullptr, nullptr, wc.hInstance, nullptr);
+        if (!wnd) { why = "CreateWindow failed"; return false; }
+        // twice: the first ShowWindow of a process follows its STARTUPINFO, and
+        // the launcher starts unspike hidden (it has no console to show).
+        // --no-activate (a run Visual Pinball started): shown without taking the
+        // keyboard from the table
+        const int how = g_display_noactivate ? SW_SHOWNOACTIVATE : SW_SHOWNORMAL;
+        ShowWindow(wnd, how);
+        ShowWindow(wnd, how);
+
+        dpy = egl.GetDisplay(nullptr);  // EGL_DEFAULT_DISPLAY: ANGLE on Direct3D 11
+        EGLint maj = 0, min = 0;
+        if (!dpy || !egl.Initialize(dpy, &maj, &min)) { why = "eglInitialize failed"; return false; }
+        egl.BindAPI(0x30A0);  // EGL_OPENGL_ES_API
+        const EGLint cfg_attr[] = {0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8,  // R G B A
+                                   0x3040, 0x40,                               // RENDERABLE_TYPE: ES3
+                                   0x3033, 0x4,                                // SURFACE_TYPE: WINDOW
+                                   0x3038};
+        EGLConfig cfg = nullptr;
+        EGLint n = 0;
+        if (!egl.ChooseConfig(dpy, cfg_attr, &cfg, 1, &n) || n < 1) { why = "no GLES 3 config"; return false; }
+        surf = egl.CreateWindowSurface(dpy, cfg, wnd, nullptr);
+        const EGLint ctx_attr[] = {0x3098, 3, 0x3038};  // CONTEXT_CLIENT_VERSION 3
+        EGLContext ctx = egl.CreateContext(dpy, cfg, nullptr, ctx_attr);
+        if (!surf || !ctx || !egl.MakeCurrent(dpy, surf, surf, ctx)) {
+            char b[64];
+            snprintf(b, sizeof b, "EGL surface/context failed (0x%x)", egl.GetError());
+            why = b;
+            return false;
+        }
+        egl.SwapInterval(dpy, 0);  // the game paces itself; never block the ring on vsync
+        logf("[display] %s / %s\n", reinterpret_cast<const char*>(gl.GetString(0x1F01)),
+             reinterpret_cast<const char*>(gl.GetString(0x1F02)));
+        fbo_screen = make_target(tex_screen);
+        map_fbo[0] = fbo_screen;
+        gl.BindFramebuffer(0x8D40, fbo_screen);
+        return true;
+    }
+
+    void run() {
+        std::string why;
+        if (!load_gl(why) || !open_window(why)) {
+            logf("[display] no screen: %s\n", why.c_str());
+            hdr->host_error = 1;
+            if (wnd) DestroyWindow(wnd);
+            return;
+        }
+        hdr->host_ready = 1;
+        std::vector<u8> payload(ring_bytes / 2 + 64);
+        int idle = 0;
+        u64 last_frames = 0;
+        u64 last_report = mono_ns();
+        for (;;) {
+            const u64 head = hdr->head, tail = hdr->tail;
+            if (head < tail || head - tail > ring_bytes) {
+                logf("[display] ring counters out of order (head %llu tail %llu): resync\n", head, tail);
+                hdr->tail = head;
+                continue;
+            }
+            struct { u32 op, len; } c;
+            if (head - tail < sizeof c) {
+                if (!pump()) return;
+                sleep_ns(++idle > 16 ? 2000000 : 200000);
+                continue;
+            }
+            ring_get(tail, &c, sizeof c);
+            if (c.op >= OP_MAX || c.len > ring_bytes / 2) {
+                logf("[display] impossible command (op %u len %u): resync\n", c.op, c.len);
+                hdr->tail = head;
+                continue;
+            }
+            const u32 adv = u32(sizeof c) + ((c.len + 7u) & ~7u);
+            if (head - tail < adv) { sleep_ns(200000); continue; }
+            idle = 0;
+            if (c.len) ring_get(tail + sizeof c, payload.data(), c.len);
+            dispatch(c.op, payload.data(), c.len);
+            hdr->tail = tail + adv;
+            if (c.op == OP_SWAP) {
+                if (!pump()) return;
+                const u64 now = mono_ns();
+                if (now - last_report >= 10000000000ULL) {
+                    if (g_verbose)
+                        logf("[display] %.1f fps (%llu frames)%s\n", (frames - last_frames) * 1e9 / double(now - last_report),
+                             frames, skipped_draws ? " - some draws skipped (attribute without a buffer)" : "");
+                    last_frames = frames;
+                    last_report = now;
+                }
+            }
+        }
+    }
+};
+}  // namespace
+
+// Create the ring file in the writable layer and start the screen thread.
+bool start_display(const std::wstring& ring_path, int fb_w, int fb_h, u32 ring_mb) {
+    const u64 total = PADGL_HDR_BYTES + (u64(ring_mb) << 20);
+    HANDLE f = CreateFileW(ring_path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+        logf("[display] cannot create the GL ring (%lu)\n", GetLastError());
+        return false;
+    }
+    LARGE_INTEGER sz;
+    sz.QuadPart = s64(total);
+    SetFilePointerEx(f, sz, nullptr, FILE_BEGIN);
+    SetEndOfFile(f);
+    HANDLE m = CreateFileMappingW(f, nullptr, PAGE_READWRITE, 0, 0, nullptr);
+    void* v = m ? MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, 0) : nullptr;
+    if (m) CloseHandle(m);
+    CloseHandle(f);
+    if (!v) {
+        logf("[display] cannot map the GL ring (%lu)\n", GetLastError());
+        return false;
+    }
+    auto* r = new Renderer(fb_w, fb_h);
+    r->hdr = static_cast<PadglHdr*>(v);
+    r->ring = static_cast<u8*>(v) + PADGL_HDR_BYTES;
+    r->ring_bytes = ring_mb << 20;
+    memset(v, 0, sizeof(PadglHdr));
+    r->hdr->ring_bytes = r->ring_bytes;
+    r->hdr->fb_w = u32(fb_w);
+    r->hdr->fb_h = u32(fb_h);
+    r->hdr->version = PADGL_VERSION;
+    MemoryBarrier();
+    r->hdr->magic = PADGL_MAGIC;
+    std::thread([r] { r->run(); }).detach();
+    return true;
+}
+}  // namespace unspike
