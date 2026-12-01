@@ -854,7 +854,8 @@ struct Renderer {
         if (ch > maxh) { cw = cw * maxh / ch; ch = maxh; }
         RECT r{0, 0, cw, ch};
         AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-        wnd = CreateWindowExW(0, wc.lpszClassName, UNSPIKE_WNAME L" - Screen (F1: stats)", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+        // always on top: the game's screen stays over the Visual Pinball table (or any other window)
+        wnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, UNSPIKE_WNAME L" - Screen (F1: stats)", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                               r.right - r.left, r.bottom - r.top, nullptr, nullptr, wc.hInstance, nullptr);
         if (!wnd) { why = "CreateWindow failed"; return false; }
         // twice: the first ShowWindow of a process follows its STARTUPINFO, and
