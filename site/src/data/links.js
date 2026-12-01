@@ -1,7 +1,7 @@
 // Links used on several pages.
 
 // TODO: the repository's real GitHub URL (placeholder until it is published).
-export const GITHUB = 'https://github.com/OWNER/unspike';
+export const GITHUB = 'https://github.com/mGGk-fr/unspike-emulator';
 export const DISCORD = 'https://discord.gg/XrZ72e62NZ';
 export const DISCORD_CHANNEL = '#unspike-emulator';
 

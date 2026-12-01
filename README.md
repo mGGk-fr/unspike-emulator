@@ -3,8 +3,7 @@
 </p>
 
 <p align="center">
-  <!-- TODO: replace OWNER/unspike with the repository's real GitHub path -->
-  <a href="https://github.com/OWNER/unspike"><img src="https://img.shields.io/badge/GitHub-unspike-181717?logo=github&logoColor=white" alt="UnSpike on GitHub"></a>
+  <a href="https://github.com/mGGk-fr/unspike-emulator"><img src="https://img.shields.io/badge/GitHub-unspike-181717?logo=github&logoColor=white" alt="UnSpike on GitHub"></a>
   <a href="https://discord.gg/XrZ72e62NZ"><img src="https://img.shields.io/badge/Discord-%23unspike--emulator-5865F2?logo=discord&logoColor=white" alt="Ballzy Discord, #unspike-emulator"></a>
 </p>
 
@@ -308,7 +307,7 @@ A scripted tribute's map (`*.shadow.json`) goes through `src/vpx/patch_shadow.cp
 
 Development is followed and discussed on the **Ballzy Discord**, in the **#unspike-emulator** channel: progress, test builds, new tables, bug reports and questions. Join with [discord.gg/XrZ72e62NZ](https://discord.gg/XrZ72e62NZ).
 
-The source code is on [GitHub](https://github.com/OWNER/unspike). Issues and pull requests are welcome; read the rules below first.
+The source code is on [GitHub](https://github.com/mGGk-fr/unspike-emulator). Issues and pull requests are welcome; read the rules below first.
 
 ## Rules for contributors
 
