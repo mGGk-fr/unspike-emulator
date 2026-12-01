@@ -63,13 +63,14 @@ Version **0.1.0**. These card images are known (`compat/roms.ini`). A card is re
 |---|---|---|
 | **Godzilla** (Limited Edition) — runs | `godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `e5a13f9507237eeb774a59ab64199931` | [*Godzilla Limited Edition* v2.6](https://vpuniverse.com/files/file/8449-godzilla-limited-edition/) by marty02 (VPUniverse), tested |
 | **Batman 66** — runs | `batman-1_14_0.Release.8G.sdcard.raw`<br>v1.14.0, MD5 `4b448cd37e796c187db6285dcfd062c8` | [*Batman 66* 1.1.0](https://vpuniverse.com/files/file/6868-batman-66-stern-tribute/) by Daphishbowl and Mr H. (VPUniverse), tested |
+| **JAWS** (Limited Edition) — runs | `jaws_le-1_02_0.Release.16G.sdcard.raw`<br>v1.02.0, MD5 `a1b1af33768975dc7a53d6e23e8af39b` | [*JAWS 50th Anniversary* 3.2](https://vpuniverse.com/files/file/25943-jaws_50th_anniversary/) by JPSalas & marty (VPUniverse) |
 | **Venom** (Pro) — known card | `venom_pro-1_07_0.Release.8G.sdcard.raw`<br>v1.07.0, MD5 `d8fc6a20b1a176ab4a3f435db6b65678` | — |
 
-The file name is only a hint: UnSpike matches the image by size (7,861,174,272 bytes for these 8 GB cards) and MD5. The tables belong to their authors; UnSpike ships none.
+The file name is only a hint: UnSpike matches the image by size (7,861,174,272 bytes for the 8 GB cards, 15,494,807,552 for the 16 GB JAWS card) and MD5. The tables belong to their authors; UnSpike ships none.
 
 SPIKE 3 cards are not supported: their partitions are encrypted with a key kept inside the machine.
 
-**Tables.** The patcher has all 30 table maps of spike2-vpx 0.5.1 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out. A title plays once its card image is in `compat/roms.ini` too. Today that is Godzilla and Batman 66; the other titles need a card entry first.
+**Tables.** The patcher has all 30 table maps of spike2-vpx 0.5.1 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out. A title plays once its card image is in `compat/roms.ini` too. Today that is Godzilla, Batman 66 and JAWS; the other titles need a card entry first.
 
 | Stern game | Table release | Kind |
 |---|---|---|
@@ -96,7 +97,7 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 A *ROM table* was built for another machine's ROM and is rewired to the SPIKE 2 game. A *tribute* is a scripted table: its script stays as a shadow game while the real game plays. spike2-vpx's [Supported Tables](https://github.com/ajbergh/spike2-vpx/blob/main/Docs/Supported-Tables.md) page has the download links.
 
 Not done yet:
-- card entries for the titles beyond Godzilla, Batman 66 and Venom;
+- card entries for the titles beyond Godzilla, Batman 66, JAWS and Venom;
 - scores and game state for outside clients;
 - CPU cost tuning.
 
@@ -112,7 +113,7 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Installation | A folder to unzip; it can be moved or copied | A Windows installer; separate folders for the WSL runtime and the card cache |
 | Card image | Read in place from `roms\`; recognised by size and MD5 | Imported into a card cache (raw images or ZIP); option to get the image from Stern |
 | Visual Pinball X connector | `UnSpike.Controller` | `Spike2Vpx.Controller` |
-| Tables mapped | 19 titles (30 maps), the same as spike2-vpx 0.5.1; a title plays once its card is known (3 cards today) | 19 titles (30 maps) |
+| Tables mapped | 19 titles (30 maps), the same as spike2-vpx 0.5.1; a title plays once its card is known (4 cards today) | 19 titles (30 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
 | VR | — | VPX OpenGL build, Stern LCD in the VR backbox |
 | Cabinet lighting | — | Expression lighting (blades, speakers, topper) |
@@ -141,7 +142,7 @@ licenses\                     component licences
 ```
 
 1. Copy your card image (`.raw` or `.img`) into `roms\`.
-2. Start `unspike-launcher.exe`, choose **Test**, select a game marked *compatible* and press **Start**. The first MD5 check of an 8 GB image takes a few seconds; the result is cached.
+2. Start `unspike-launcher.exe`, choose **Test**, select a game marked *compatible* and press **Start**. The first MD5 check of an image takes a few seconds (a little longer for a 16 GB card); the result is cached.
 3. Default keys follow Visual Pinball's layout. You can change them under **Config › Cabinet keys**.
 
    | Key | Function |

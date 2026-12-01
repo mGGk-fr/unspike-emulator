@@ -42,6 +42,25 @@ export const games = [
     },
   },
   {
+    name: 'JAWS',
+    edition: 'Limited Edition',
+    status: 'runs',
+    image: {
+      file: 'jaws_le-1_02_0.Release.16G.sdcard.raw',
+      version: '1.02.0',
+      md5: 'a1b1af33768975dc7a53d6e23e8af39b',
+      size: '15,494,807,552',
+    },
+    table: {
+      title: 'JAWS 50th Anniversary',
+      version: '3.2',
+      authors: 'JPSalas & marty',
+      site: 'VPUniverse',
+      url: 'https://vpuniverse.com/files/file/25943-jaws_50th_anniversary/',
+      kind: 'Scripted tribute, kept as a shadow game',
+    },
+  },
+  {
     name: 'Venom',
     edition: 'Pro',
     status: 'known',
@@ -54,5 +73,5 @@ export const games = [
   },
 ];
 
-// All the images above are 8 GB cards of this exact size.
+// The 8 GB cards above are all of this exact size (an image with its own `size` differs).
 export const IMAGE_SIZE = '7,861,174,272';

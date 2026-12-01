@@ -15,21 +15,27 @@ Getting started
    card) into the roms\ folder. The file name does not matter: the image is
    recognised by its size and MD5.
 2. Start unspike-launcher.exe. The roms\ folder is scanned (the first MD5
-   check of an 8 GB card takes a few seconds; the result is then cached).
+   check of a card takes a few seconds, a little longer for a 16 GB one; the
+   result is then cached).
 3. In the main menu, choose Test, select a game marked "compatible" and click
    Start (or double-click it). The game's screen opens in its own window.
 
 Visual Pinball X tables
 -----------------------
 UnSpike can drive a Visual Pinball X table instead of Visual PinMAME: the
-SPIKE 2 game runs in UnSpike, the table is its playfield. Supported tables,
-each with its card image in roms\:
+SPIKE 2 game runs in UnSpike, the table is its playfield. Tables that play
+today, each with its card image in roms\:
   - marty02's "Godzilla Limited Edition" v2.6 (VPUniverse)
       card: Godzilla (Limited Edition) 1.16.0
   - Daphishbowl and Mr H.'s "Batman 66" 1.1.0 (VPUniverse)
-      card: Batman 66 1.14.0. The table's own script stays as the "shadow
-      game" (mechanisms, animations, playfield sounds); the real game runs
-      the rules, the lights, the coils and the sound.
+      card: Batman 66 1.14.0
+  - JPSalas & marty's "JAWS 50th Anniversary" 3.2 (VPUniverse)
+      card: JAWS (Limited Edition) 1.02.0 (a 16 GB card)
+Batman 66 and JAWS are scripted tributes: the table's own script stays as
+the "shadow game" (mechanisms, animations, playfield sounds); the real game
+runs the rules, the lights, the coils and the sound. The patcher knows the
+tables of 16 more Stern games (see UnSpike's README); they play once their
+card is supported too.
 1. In the launcher, open Config and press "Prepare table", then pick your copy
    of one of these tables. It is only read: UnSpike recognises it, writes a
    rewired copy ("... (UnSpike).vpx") into the vpx\ folder, and registers
