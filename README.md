@@ -175,7 +175,7 @@ unspike (--tar <guest.tar> | --card <card.raw> --root-part N [--boot-part N])
 The connector takes the place of [Visual PinMAME](https://github.com/vpinball/pinmame): the SPIKE 2 game runs in UnSpike, the table is its playfield.
 
 1. In the launcher, open **Config › Prepare table** and pick your copy of a supported table. The original is only read.
-2. UnSpike recognises the table and checks its release and its signature (the MAC that Visual Pinball verifies). It then writes a rewired copy, `vpx\<name> (UnSpike).vpx`, signs that copy again, and registers `unspike-vpx.dll` for the current Windows user (HKCU; no administrator needed).
+2. UnSpike recognises the table and checks its release and its signature (the MAC that Visual Pinball verifies). It then writes a rewired copy, `vpx\<name> (UnSpike).vpx`, signs that copy again, and registers `unspike-vpx.dll` for the current Windows user (HKCU; no administrator needed). `register-vpx.cmd` in the program folder does the same registration on its own: run it after moving or copying the folder (`register-vpx.cmd /u` unregisters).
 3. Open the copy in [Visual Pinball X](https://github.com/vpinball/vpinball) (64-bit). The game starts with the table, and its screen opens in a window of its own. Closing the table stops the game.
 
 There are two kinds of table, and each has its own patcher. Both are ported from spike2-vpx's Python tools.

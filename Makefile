@@ -44,7 +44,8 @@ MSVC = MSYS2_ARG_CONV_EXCL='*' cmd.exe /c "tools\\msvc-build.cmd $(BUILD) $(DYNA
 all: exe
 	@mkdir -p $(DIST)
 	cp $(BUILD)/unspike.exe $(BUILD)/unspike-launcher.exe $(BUILD)/unspike-vpx.dll $(DIST)/
-	@echo "dist updated: $(DIST)/unspike.exe, unspike-launcher.exe, unspike-vpx.dll"
+	cp tools/register-vpx.cmd $(DIST)/
+	@echo "dist updated: $(DIST)/unspike.exe, unspike-launcher.exe, unspike-vpx.dll, register-vpx.cmd"
 
 # an exe in use cannot be replaced: the game and the launcher must be closed
 check-idle:

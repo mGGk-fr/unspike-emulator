@@ -41,6 +41,7 @@ done
 cp "$HERE/licenses/ANGLE.txt" "$L/ANGLE.txt"
 [ -f "$HERE/LICENSE" ] && cp "$HERE/LICENSE" "$L/UnSpike.txt"
 cp "$HERE/tools/dist-README.txt" "$OUT/README.txt"
+cp "$HERE/tools/register-vpx.cmd" "$OUT/"
 
 echo "UnSpike folder: $OUT"
 ( cd "$OUT" && find . -maxdepth 3 -not -path "./roms/*" -not -path "./nvram/*" | sort )

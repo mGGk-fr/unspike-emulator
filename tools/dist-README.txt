@@ -34,7 +34,8 @@ each with its card image in roms\:
    of one of these tables. It is only read: UnSpike recognises it, writes a
    rewired copy ("... (UnSpike).vpx") into the vpx\ folder, and registers
    unspike-vpx.dll (UnSpike.Controller) for your Windows user (no
-   administrator needed).
+   administrator needed). After moving or copying the folder, run
+   register-vpx.cmd once to register the DLL at its new place.
 2. Open that copy in Visual Pinball X 64-bit and play. The game starts with
    the table; its screen opens in a window of its own. Closing the table
    stops the game.
@@ -44,6 +45,8 @@ The folder
   unspike.exe                 the emulator (command line)
   unspike-launcher.exe        the launcher
   unspike-vpx.dll             the Visual Pinball connector (UnSpike.Controller)
+  register-vpx.cmd            registers unspike-vpx.dll for your Windows user
+                              ("register-vpx.cmd /u" unregisters it)
   libEGL.dll, libGLESv2.dll   ANGLE: OpenGL ES rendering on Direct3D 11
   runtime\guest\              UnSpike's ARM libraries, loaded by the game
   roms\                       YOUR card images (never shipped with UnSpike)
