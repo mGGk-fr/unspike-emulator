@@ -39,7 +39,7 @@ add_executable(unspike
     src/unspike.rc
 )
 target_include_directories(unspike PRIVATE src)
-target_link_libraries(unspike PRIVATE dynarmic Synchronization dbghelp onecore mfplat mfreadwrite mfuuid shlwapi propsys ole32)
+target_link_libraries(unspike PRIVATE dynarmic Synchronization dbghelp onecore mfplat mfreadwrite mfuuid shlwapi propsys ole32 windowscodecs)
 if(MSVC)
     target_compile_options(unspike PRIVATE /W3 /EHsc /permissive- /utf-8)
     target_compile_definitions(unspike PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
@@ -85,9 +85,21 @@ target_link_libraries(unspike-launcher PRIVATE unspike-vpxpatch comctl32 comdlg3
 
 # unspike-vpx.dll - the Visual Pinball connector: the COM object UnSpike.Controller
 # a table script drives as it would drive VPinMAME.Controller
-add_library(unspike-vpx SHARED src/vpx/controller.cpp src/vpx/controller.def)
-target_include_directories(unspike-vpx PRIVATE ${CMAKE_BINARY_DIR}/generated)
+add_library(unspike-vpx SHARED src/vpx/controller.cpp src/vpx/controller.def src/version.rc)
+target_include_directories(unspike-vpx PRIVATE src ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(unspike-vpx PRIVATE ole32 oleaut32 advapi32)
+
+# register-vpx.exe - register / update / uninstall UnSpike.Controller (HKCU);
+# register_vpx.rc embeds requireAdministrator (UAC) + Common Controls v6
+add_executable(register-vpx WIN32 src/vpx/register_vpx.cpp src/unspike.rc src/version.rc
+               src/vpx/register_vpx.rc)
+target_include_directories(register-vpx PRIVATE src)
+target_link_libraries(register-vpx PRIVATE comctl32 version advapi32 shell32)
+# Use only the RT_MANIFEST from register_vpx.rc (requireAdministrator); do not
+# let the linker/mt invent a second asInvoker manifest on top.
+if(MSVC)
+    target_link_options(register-vpx PRIVATE "/MANIFEST:NO")
+endif()
 
 # unspike-vpxtool - the patcher from a console (verify / script / patch), for development
 add_executable(unspike-vpxtool src/vpx/vpxtool.cpp)
@@ -95,7 +107,7 @@ target_include_directories(unspike-vpxtool PRIVATE ${CMAKE_BINARY_DIR}/generated
 target_link_libraries(unspike-vpxtool PRIVATE unspike-vpxpatch ole32)
 
 if(MSVC)
-    foreach(t unspike-launcher unspike-vpxpatch unspike-vpx unspike-vpxtool)
+    foreach(t unspike-launcher unspike-vpxpatch unspike-vpx register-vpx unspike-vpxtool)
         target_compile_options(${t} PRIVATE /W3 /EHsc /permissive- /utf-8)
         target_compile_definitions(${t} PRIVATE NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
     endforeach()

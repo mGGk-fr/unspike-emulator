@@ -31,17 +31,36 @@ today, each with its card image in roms\:
       card: Batman 66 1.14.0
   - JPSalas & marty's "JAWS 50th Anniversary" 3.2 (VPUniverse)
       card: JAWS (Limited Edition) 1.02.0 (a 16 GB card)
-Batman 66 and JAWS are scripted tributes: the table's own script stays as
-the "shadow game" (mechanisms, animations, playfield sounds); the real game
-runs the rules, the lights, the coils and the sound. The patcher knows the
-tables of 16 more Stern games (see UnSpike's README); they play once their
-card is supported too.
+  - jpsalas's "JP's Foo Fighters" 0.5.0 (VPForums)
+      card: Foo Fighters (Limited Edition) 1.05.0 (a 16 GB card)
+  - marty & jpsalas's "The Mandalorian" script v4.0 (VPUniverse)
+      card: The Mandalorian (Limited Edition) 1.45.0
+  - Allknowing2012's "Aerosmith (Original 2021)" 1.01
+      card: Aerosmith (Pro) 1.16.0
+  - jpsalas's "JP's Deadpool" 6.1.0 (VPForums)
+      card: Deadpool (Pro) 1.16.0
+  - Pincredibles' "Guardians of the Galaxy" 2.1.1 (VPUniverse)
+      card: Guardians of the Galaxy (Pro / LE) 1.15.0
+  - Team Hackjob + VPW's "Iron Maiden Legacy of the Beast" 1.0.12 (VPUniverse)
+      card: Iron Maiden: Legacy of the Beast (Limited Edition) 1.18.0
+  - marty & jpsalas's "BOND" 4.3 (VPUniverse)
+      card: James Bond 007 (Pro) 1.06.0 (a 16 GB card)
+  - Vinch52 / Meakin68's "Black Knight Sword Of Rage LE" (VPUniverse)
+      card: Black Knight: Sword of Rage (Limited Edition) 1.19.0
+Most of these (except Godzilla) are scripted tributes: the
+table's own script stays as the "shadow game" (mechanisms, animations,
+playfield sounds); the real game runs the rules, the lights, the coils and
+the sound. The patcher knows the tables of 8 more Stern games (see
+UnSpike's README); they play once their card is supported too.
 1. In the launcher, open Config and press "Prepare table", then pick your copy
    of one of these tables. It is only read: UnSpike recognises it, writes a
    rewired copy ("... (UnSpike).vpx") into the vpx\ folder, and registers
    unspike-vpx.dll (UnSpike.Controller) for your Windows user (no
-   administrator needed). After moving or copying the folder, run
-   register-vpx.cmd once to register the DLL at its new place.
+   administrator needed for Prepare table). After moving or copying the
+   folder, run register-vpx.exe once (it asks for administrator elevation):
+   it shows the registered version and offers Install, Update, Reinstall
+   or Uninstall. ("register-vpx.exe /u" uninstalls without asking;
+   /install and /status are also available.)
 2. Open that copy in Visual Pinball X 64-bit and play. The game starts with
    the table; its screen opens in a window of its own. Closing the table
    stops the game.
@@ -51,8 +70,8 @@ The folder
   unspike.exe                 the emulator (command line)
   unspike-launcher.exe        the launcher
   unspike-vpx.dll             the Visual Pinball connector (UnSpike.Controller)
-  register-vpx.cmd            registers unspike-vpx.dll for your Windows user
-                              ("register-vpx.cmd /u" unregisters it)
+  register-vpx.exe            registers unspike-vpx.dll for your Windows user
+                              (runs as administrator; /u uninstalls)
   libEGL.dll, libGLESv2.dll   ANGLE: OpenGL ES rendering on Direct3D 11
   runtime\guest\              UnSpike's ARM libraries, loaded by the game
   roms\                       YOUR card images (never shipped with UnSpike)

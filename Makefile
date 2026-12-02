@@ -1,6 +1,7 @@
 # Makefile - build UnSpike into dist/ (GNU make, from Git Bash or MSYS2).
 #
-#   make            build unspike.exe, unspike-launcher.exe and unspike-vpx.dll, copy them into dist/
+#   make            build unspike.exe, unspike-launcher.exe, unspike-vpx.dll and
+#                   register-vpx.exe, copy them into dist/
 #   make guest      rebuild the ARM guest libraries (hwshim, GL bridge) into dist/
 #   make full       everything: exes, guest libraries, licences, README
 #                   (tools/make-dist.sh; dist's roms, nvram, config and logs are kept)
@@ -43,9 +44,8 @@ MSVC = MSYS2_ARG_CONV_EXCL='*' cmd.exe /c "tools\\msvc-build.cmd $(BUILD) $(DYNA
 
 all: exe
 	@mkdir -p $(DIST)
-	cp $(BUILD)/unspike.exe $(BUILD)/unspike-launcher.exe $(BUILD)/unspike-vpx.dll $(DIST)/
-	cp tools/register-vpx.cmd $(DIST)/
-	@echo "dist updated: $(DIST)/unspike.exe, unspike-launcher.exe, unspike-vpx.dll, register-vpx.cmd"
+	cp $(BUILD)/unspike.exe $(BUILD)/unspike-launcher.exe $(BUILD)/unspike-vpx.dll $(BUILD)/register-vpx.exe $(DIST)/
+	@echo "dist updated: $(DIST)/unspike.exe, unspike-launcher.exe, unspike-vpx.dll, register-vpx.exe"
 
 # an exe in use cannot be replaced: the game and the launcher must be closed
 check-idle:

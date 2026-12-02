@@ -16,8 +16,10 @@
 // on Direct3D 11). The game's own `#version 300 es` shaders are forwarded
 // verbatim, as padglhost does.
 #include <windows.h>
+#include <windowsx.h>
 
 #include <psapi.h>
+#include <wincodec.h>
 
 #include <atomic>
 #include <cstdio>
@@ -31,6 +33,7 @@
 
 namespace unspike {
 bool g_display_noactivate = false;  // --no-activate: the window opens without the keyboard
+bool g_display_splash = false;      // --splash: Powered by UnSpike, then fade into game frames
 bool input_key(unsigned vk, bool down);
 void input_release_all();
 const u8* video_ring();  // video.cpp
@@ -243,8 +246,8 @@ bool dxt_decode(u32 fmt, const u8* src, u32 n, u32 w, u32 h, std::vector<u8>& ou
 // The stats panel in the screen's top-left corner: frame rate, host CPU, RAM.
 // Drawn with GDI into a small bitmap twice a second, uploaded to a texture
 // and blitted over each presented frame (no shader, no blending: an opaque
-// panel). F1 shows or hides it.
-std::atomic<bool> g_hud_on{true};
+// panel). Hidden until F1; F1 toggles it.
+std::atomic<bool> g_hud_on{false};
 
 struct Hud {
     static constexpr int W = 330, H = 66;
@@ -349,6 +352,287 @@ struct Hud {
     }
 };
 
+// ----------------------------------------------------------- splash ("Powered by")
+// Brief hold, then a fade over the live game frames. The GL ring is drained the
+// whole time so emulation runs in the background under the splash.
+constexpr u64 SPLASH_HOLD_NS = 1000000000ULL;  // fully opaque
+constexpr u64 SPLASH_FADE_NS = 800000000ULL;   // fade out over the game
+constexpr int SPLASH_LOGO_ID = 101;            // unspike.rc RCDATA
+
+bool load_png_resource(int id, std::vector<u32>& rgba, int& w, int& h) {
+    HMODULE inst = GetModuleHandleW(nullptr);
+    HRSRC res = FindResourceW(inst, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));  // RT_RCDATA
+    if (!res) return false;
+    HGLOBAL hg = LoadResource(inst, res);
+    void* data = hg ? LockResource(hg) : nullptr;
+    const DWORD nbytes = SizeofResource(inst, res);
+    if (!data || !nbytes) return false;
+
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    IWICImagingFactory* factory = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))))
+        return false;
+    IWICStream* stream = nullptr;
+    IWICBitmapDecoder* decoder = nullptr;
+    IWICBitmapFrameDecode* frame = nullptr;
+    IWICFormatConverter* conv = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(factory->CreateStream(&stream)) &&
+        SUCCEEDED(stream->InitializeFromMemory(static_cast<BYTE*>(data), nbytes)) &&
+        SUCCEEDED(factory->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnLoad, &decoder)) &&
+        SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(factory->CreateFormatConverter(&conv)) &&
+        SUCCEEDED(conv->Initialize(frame, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0,
+                                   WICBitmapPaletteTypeCustom))) {
+        UINT cw = 0, ch = 0;
+        if (SUCCEEDED(conv->GetSize(&cw, &ch)) && cw && ch) {
+            rgba.resize(size_t(cw) * ch);
+            if (SUCCEEDED(conv->CopyPixels(nullptr, cw * 4, UINT(rgba.size() * 4),
+                                           reinterpret_cast<BYTE*>(rgba.data())))) {
+                w = int(cw);
+                h = int(ch);
+                ok = true;
+            }
+        }
+    }
+    if (conv) conv->Release();
+    if (frame) frame->Release();
+    if (decoder) decoder->Release();
+    if (stream) stream->Release();
+    factory->Release();
+    return ok;
+}
+
+struct Splash {
+    int W = 0, H = 0;
+    unsigned tex = 0, fbo = 0, prog = 0, vao = 0, vbo = 0;
+    int loc_tex = -1, loc_alpha = -1;
+    bool ready = false;
+
+    static unsigned compile(unsigned type, const char* src) {
+        unsigned s = gl.CreateShader(type);
+        gl.ShaderSource(s, 1, &src, nullptr);
+        gl.CompileShader(s);
+        int ok = 0;
+        gl.GetShaderiv(s, 0x8B81, &ok);  // COMPILE_STATUS
+        if (!ok) {
+            char log[256];
+            gl.GetShaderInfoLog(s, 256, nullptr, log);
+            logf("[display] splash shader: %s\n", log);
+        }
+        return s;
+    }
+
+    bool init_fade_prog() {
+        static const char* vs =
+            "#version 300 es\n"
+            "layout(location=0) in vec2 a_pos;\n"
+            "layout(location=1) in vec2 a_uv;\n"
+            "out vec2 v_uv;\n"
+            "void main(){ v_uv=a_uv; gl_Position=vec4(a_pos,0.0,1.0); }\n";
+        static const char* fs =
+            "#version 300 es\n"
+            "precision mediump float;\n"
+            "in vec2 v_uv;\n"
+            "uniform sampler2D u_tex;\n"
+            "uniform float u_alpha;\n"
+            "out vec4 o;\n"
+            "void main(){ vec4 c=texture(u_tex,v_uv); o=vec4(c.rgb,c.a*u_alpha); }\n";
+        unsigned v = compile(0x8B31, vs), f = compile(0x8B30, fs);  // VERTEX, FRAGMENT
+        prog = gl.CreateProgram();
+        gl.AttachShader(prog, v);
+        gl.AttachShader(prog, f);
+        gl.BindAttribLocation(prog, 0, "a_pos");
+        gl.BindAttribLocation(prog, 1, "a_uv");
+        gl.LinkProgram(prog);
+        int ok = 0;
+        gl.GetProgramiv(prog, 0x8B82, &ok);  // LINK_STATUS
+        if (!ok) {
+            char log[256];
+            gl.GetProgramInfoLog(prog, 256, nullptr, log);
+            logf("[display] splash program: %s\n", log);
+            return false;
+        }
+        loc_tex = gl.GetUniformLocation(prog, "u_tex");
+        loc_alpha = gl.GetUniformLocation(prog, "u_alpha");
+        gl.GenVertexArrays(1, &vao);
+        gl.GenBuffers(1, &vbo);
+        gl.BindVertexArray(vao);
+        gl.BindBuffer(0x8892, vbo);  // ARRAY_BUFFER
+        gl.BufferData(0x8892, 4 * 4 * sizeof(float), nullptr, 0x88E8);  // DYNAMIC_DRAW
+        gl.VertexAttribPointer(0, 2, 0x1406, 0, 16, nullptr);
+        gl.EnableVertexAttribArray(0);
+        gl.VertexAttribPointer(1, 2, 0x1406, 0, 16, reinterpret_cast<void*>(8));
+        gl.EnableVertexAttribArray(1);
+        gl.BindVertexArray(0);
+        gl.BindBuffer(0x8892, 0);
+        return true;
+    }
+
+    bool init(int fb_w, int fb_h) {
+        W = fb_w > 0 ? fb_w : 1360;
+        H = fb_h > 0 ? fb_h : 768;
+        std::vector<u32> logo;
+        int lw = 0, lh = 0;
+        const bool have_logo = load_png_resource(SPLASH_LOGO_ID, logo, lw, lh);
+
+        std::vector<u32> rgba(size_t(W) * H, 0xff000000u);  // opaque black
+        // "Powered by" via GDI into a small strip, then composite
+        const int text_h = std::max(28, H / 18);
+        BITMAPINFO bi{};
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = W;
+        bi.bmiHeader.biHeight = -text_h;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        u32* bits = nullptr;
+        HDC dc = CreateCompatibleDC(nullptr);
+        HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, reinterpret_cast<void**>(&bits), nullptr, 0);
+        HFONT font = CreateFontW(-text_h * 3 / 4, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
+                                 CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+        if (dc && bmp && bits && font) {
+            SelectObject(dc, bmp);
+            SelectObject(dc, font);
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, RGB(220, 220, 220));
+            RECT tr{0, 0, W, text_h};
+            FillRect(dc, &tr, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            DrawTextW(dc, L"Powered by", -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            GdiFlush();
+            const int text_y = H * 22 / 100;
+            for (int y = 0; y < text_h; y++) {
+                for (int x = 0; x < W; x++) {
+                    const u32 p = bits[y * W + x];
+                    if ((p & 0x00ffffff) == 0) continue;  // keep black
+                    rgba[size_t(text_y + y) * W + x] =
+                        ((p >> 16) & 0xff) | (p & 0xff00) | ((p & 0xff) << 16) | 0xff000000u;
+                }
+            }
+        }
+        if (font) DeleteObject(font);
+        if (bmp) DeleteObject(bmp);
+        if (dc) DeleteDC(dc);
+
+        if (have_logo && lw > 0 && lh > 0) {
+            // fit the logo under the tagline, letterboxed into ~half the height
+            const int max_w = W * 55 / 100, max_h = H * 48 / 100;
+            int dw = max_w, dh = int(s64(max_w) * lh / lw);
+            if (dh > max_h) { dh = max_h; dw = int(s64(max_h) * lw / lh); }
+            const int dx = (W - dw) / 2, dy = H * 22 / 100 + text_h + H * 4 / 100;
+            for (int y = 0; y < dh; y++) {
+                const int sy = y * lh / dh;
+                for (int x = 0; x < dw; x++) {
+                    const int sx = x * lw / dw;
+                    const u32 p = logo[size_t(sy) * lw + sx];
+                    // skip near-black logo pixels so the canvas stays flat black
+                    const u32 r = p & 0xff, g = (p >> 8) & 0xff, b = (p >> 16) & 0xff, a = (p >> 24) & 0xff;
+                    if (a < 16 || (r + g + b) < 24) continue;
+                    rgba[size_t(dy + y) * W + (dx + x)] = p;
+                }
+            }
+        }
+
+        int bound = 0, active = 0;
+        gl.GetIntegerv(0x84E0, &active);
+        gl.ActiveTexture(0x84C0);
+        gl.GetIntegerv(0x8069, &bound);
+        gl.GenTextures(1, &tex);
+        gl.BindTexture(0x0DE1, tex);
+        gl.TexImage2D(0x0DE1, 0, 0x1908, W, H, 0, 0x1908, 0x1401, rgba.data());
+        gl.TexParameteri(0x0DE1, 0x2801, 0x2601);
+        gl.TexParameteri(0x0DE1, 0x2800, 0x2601);
+        gl.BindTexture(0x0DE1, unsigned(bound));
+        gl.ActiveTexture(unsigned(active));
+        gl.GenFramebuffers(1, &fbo);
+        gl.BindFramebuffer(0x8D40, fbo);
+        gl.FramebufferTexture2D(0x8D40, 0x8CE0, 0x0DE1, tex, 0);
+        if (!init_fade_prog()) return false;
+        ready = true;
+        return true;
+    }
+
+    // alpha 1 = opaque splash; during fade (<1) the game FBO is drawn underneath
+    void draw(HWND wnd, EGLDisplay dpy, EGLSurface surf, float alpha, unsigned game_fbo, int game_w, int game_h) {
+        if (!ready || alpha <= 0.f) return;
+        RECT rc;
+        GetClientRect(wnd, &rc);
+        const int ww = rc.right, wh = rc.bottom;
+        if (ww <= 0 || wh <= 0) return;
+
+        auto letterbox = [](int ww, int wh, int iw, int ih, int& dx, int& dy, int& dw, int& dh) {
+            dw = ww;
+            dh = int(s64(ww) * ih / iw);
+            if (dh > wh) { dh = wh; dw = int(s64(wh) * iw / ih); }
+            dx = (ww - dw) / 2;
+            dy = (wh - dh) / 2;
+        };
+        int gdx = 0, gdy = 0, gdw = 0, gdh = 0, sdx = 0, sdy = 0, sdw = 0, sdh = 0;
+        letterbox(ww, wh, game_w, game_h, gdx, gdy, gdw, gdh);
+        letterbox(ww, wh, W, H, sdx, sdy, sdw, sdh);
+
+        float cc[4];
+        unsigned char cm[4];
+        gl.GetFloatv(0x0C22, cc);
+        gl.GetBooleanv(0x0C23, cm);
+        const bool scis = gl.IsEnabled(0x0C11);
+        const bool blend = gl.IsEnabled(0x0BE2);
+        int prev_prog = 0, prev_vao = 0, prev_buf = 0, prev_active = 0, prev_tex = 0, prev_vp[4] = {};
+        gl.GetIntegerv(0x8B8D, &prev_prog);   // CURRENT_PROGRAM
+        gl.GetIntegerv(0x85B5, &prev_vao);    // VERTEX_ARRAY_BINDING
+        gl.GetIntegerv(0x8894, &prev_buf);    // ARRAY_BUFFER_BINDING
+        gl.GetIntegerv(0x84E0, &prev_active); // ACTIVE_TEXTURE
+        gl.ActiveTexture(0x84C0);
+        gl.GetIntegerv(0x8069, &prev_tex);    // TEXTURE_BINDING_2D
+        gl.GetIntegerv(0x0BA2, prev_vp);      // VIEWPORT
+        if (scis) gl.Disable(0x0C11);
+        gl.ColorMask(1, 1, 1, 1);
+        gl.BindFramebuffer(0x8D40, 0);
+        gl.ClearColor(0, 0, 0, 1);
+        gl.Clear(0x4000);
+
+        // live game under the fade (emulation already ran into fbo_screen)
+        if (alpha < 0.999f && game_fbo) {
+            gl.BindFramebuffer(0x8CA8, game_fbo);
+            gl.BlitFramebuffer(0, 0, game_w, game_h, gdx, gdy, gdx + gdw, gdy + gdh, 0x4000, 0x2601);
+        }
+
+        if (alpha >= 0.999f) {
+            gl.BindFramebuffer(0x8CA8, fbo);
+            gl.BlitFramebuffer(0, 0, W, H, sdx, sdy + sdh, sdx + sdw, sdy, 0x4000, 0x2601);
+        } else {
+            // textured quad with alpha; TexImage first row is GL t=0 (bottom), so flip V
+            const float x0 = 2.f * sdx / ww - 1.f, x1 = 2.f * (sdx + sdw) / ww - 1.f;
+            const float y0 = 2.f * sdy / wh - 1.f, y1 = 2.f * (sdy + sdh) / wh - 1.f;
+            const float verts[] = {
+                x0, y0, 0.f, 1.f, x1, y0, 1.f, 1.f, x0, y1, 0.f, 0.f, x1, y1, 1.f, 0.f,
+            };
+            gl.Viewport(0, 0, ww, wh);
+            gl.Enable(0x0BE2);  // BLEND
+            gl.BlendFunc(0x0302, 0x0303);  // SRC_ALPHA, ONE_MINUS_SRC_ALPHA
+            gl.UseProgram(prog);
+            gl.Uniform1i(loc_tex, 0);
+            gl.Uniform1f(loc_alpha, alpha);
+            gl.ActiveTexture(0x84C0);
+            gl.BindTexture(0x0DE1, tex);
+            gl.BindVertexArray(vao);
+            gl.BindBuffer(0x8892, vbo);
+            gl.BufferData(0x8892, sizeof verts, verts, 0x88E8);
+            gl.DrawArrays(0x0005, 0, 4);  // TRIANGLE_STRIP
+            if (!blend) gl.Disable(0x0BE2);
+            gl.UseProgram(unsigned(prev_prog));
+            gl.BindVertexArray(unsigned(prev_vao));
+            gl.BindBuffer(0x8892, unsigned(prev_buf));
+            gl.BindTexture(0x0DE1, unsigned(prev_tex));
+            gl.ActiveTexture(unsigned(prev_active));
+            gl.Viewport(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
+        }
+
+        egl.SwapBuffers(dpy, surf);
+        gl.ClearColor(cc[0], cc[1], cc[2], cc[3]);
+        gl.ColorMask(cm[0], cm[1], cm[2], cm[3]);
+        if (scis) gl.Enable(0x0C11);
+    }
+};
+
 // ------------------------------------------------------------------ renderer
 struct Renderer {
     PadglHdr* hdr = nullptr;
@@ -384,6 +668,9 @@ struct Renderer {
     u64 frames = 0, unknown_ops = 0, skipped_draws = 0;
     std::vector<u8> rgba_tmp;
     Hud hud;
+    Splash splash;
+    u64 splash_hold_until = 0;  // opaque until this time
+    u64 splash_until = 0;       // fully gone after this; 0 = inactive
 
     Renderer(int w, int h) : fb_w(w), fb_h(h) {
         memset(uni_loc, -1, sizeof uni_loc);
@@ -435,10 +722,34 @@ struct Renderer {
         return fbo;
     }
 
+    bool splash_active() const { return splash_until != 0 && mono_ns() < splash_until; }
+
+    // 1 = opaque splash, 0 = gone; smoothstep during the fade
+    float splash_alpha() const {
+        if (splash_until == 0) return 0.f;
+        const u64 now = mono_ns();
+        if (now < splash_hold_until) return 1.f;
+        if (now >= splash_until) return 0.f;
+        float t = float(now - splash_hold_until) / float(SPLASH_FADE_NS);
+        t = t * t * (3.f - 2.f * t);
+        return 1.f - t;
+    }
+
+    void show_splash(float alpha) {
+        splash.draw(wnd, dpy, surf, alpha, fbo_screen, fb_w, fb_h);
+        gl.BindFramebuffer(0x8D40, map_fbo[cur_guest_fbo < MAXFBO ? cur_guest_fbo : 0]);
+    }
+
     // guest FBO 0 is an offscreen texture of the game's size; the window gets
     // it scaled to fit, letterboxed, at every swap
     void present() {
         frames++;
+        if (const float a = splash_alpha(); a > 0.f) {
+            show_splash(a);
+            return;
+        }
+        splash_until = 0;
+        splash_hold_until = 0;
         RECT rc;
         GetClientRect(wnd, &rc);
         const int ww = rc.right, wh = rc.bottom;
@@ -816,14 +1127,46 @@ struct Renderer {
         return !closing;
     }
 
+    // borderless chrome: WS_THICKFRAME keeps system resize, WM_NCCALCSIZE eats the
+    // frame visually, WM_NCHITTEST makes the whole surface draggable and the edges
+    // still resize (also when there is no visible border).
+    static constexpr int kResizeBorder = 8;
+    static constexpr DWORD kWndStyle = WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_SYSMENU;
+    static constexpr DWORD kWndExStyle = WS_EX_TOPMOST | WS_EX_APPWINDOW;
+
     static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (m == WM_CLOSE) {
             // closing the screen stops the emulator, as closing the cabinet would
             logf("[display] window closed - stopping\n");
             ExitProcess(0);
         }
+        if (m == WM_NCCALCSIZE && w) return 0;  // client area = whole window (no caption/frame)
+        if (m == WM_NCHITTEST) {
+            if (IsZoomed(h)) return HTCAPTION;  // maximized: drag/double-click to restore, no edge resize
+            POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+            RECT wr;
+            GetWindowRect(h, &wr);
+            const int x = pt.x - wr.left, y = pt.y - wr.top;
+            const int ww = wr.right - wr.left, wh = wr.bottom - wr.top;
+            const int b = kResizeBorder;
+            const bool left = x < b, right = x >= ww - b, top = y < b, bottom = y >= wh - b;
+            if (top && left) return HTTOPLEFT;
+            if (top && right) return HTTOPRIGHT;
+            if (bottom && left) return HTBOTTOMLEFT;
+            if (bottom && right) return HTBOTTOMRIGHT;
+            if (left) return HTLEFT;
+            if (right) return HTRIGHT;
+            if (top) return HTTOP;
+            if (bottom) return HTBOTTOM;
+            return HTCAPTION;  // drag from anywhere in the content
+        }
         if (m == WM_KEYDOWN && w == VK_F1 && !(l & (1 << 30))) {  // F1: stats panel on/off
             g_hud_on = !g_hud_on;
+            return 0;
+        }
+        // Test mode (not --no-activate / VPX): Escape closes the screen and stops the run
+        if (m == WM_KEYDOWN && w == VK_ESCAPE && !(l & (1 << 30)) && !g_display_noactivate) {
+            PostMessageW(h, WM_CLOSE, 0, 0);
             return 0;
         }
         // the cabinet's buttons (input.cpp); auto-repeat is not a new press
@@ -845,18 +1188,16 @@ struct Renderer {
         wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
         wc.lpszClassName = L"unspike-display";
         RegisterClassW(&wc);
-        // the game's size, shrunk to fit the work area
+        // the game's size, shrunk to fit the work area (borderless: size = client size)
         RECT wa;
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
         int cw = fb_w, ch = fb_h;
         const int maxw = (wa.right - wa.left) * 9 / 10, maxh = (wa.bottom - wa.top) * 9 / 10;
         if (cw > maxw) { ch = ch * maxw / cw; cw = maxw; }
         if (ch > maxh) { cw = cw * maxh / ch; ch = maxh; }
-        RECT r{0, 0, cw, ch};
-        AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
         // always on top: the game's screen stays over the Visual Pinball table (or any other window)
-        wnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, UNSPIKE_WNAME L" - Screen (F1: stats)", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
-                              r.right - r.left, r.bottom - r.top, nullptr, nullptr, wc.hInstance, nullptr);
+        wnd = CreateWindowExW(kWndExStyle, wc.lpszClassName, UNSPIKE_WNAME L" - Screen (F1: stats)", kWndStyle,
+                              CW_USEDEFAULT, CW_USEDEFAULT, cw, ch, nullptr, nullptr, wc.hInstance, nullptr);
         if (!wnd) { why = "CreateWindow failed"; return false; }
         // twice: the first ShowWindow of a process follows its STARTUPINFO, and
         // the launcher starts unspike hidden (it has no console to show).
@@ -904,10 +1245,18 @@ struct Renderer {
             return;
         }
         hdr->host_ready = 1;
+        if (g_display_splash && splash.init(fb_w, fb_h)) {
+            const u64 t0 = mono_ns();
+            splash_hold_until = t0 + SPLASH_HOLD_NS;
+            splash_until = splash_hold_until + SPLASH_FADE_NS;
+            show_splash(1.f);
+            logf("[display] splash %.1fs hold + %.1fs fade\n", SPLASH_HOLD_NS / 1e9, SPLASH_FADE_NS / 1e9);
+        }
         std::vector<u8> payload(ring_bytes / 2 + 64);
         int idle = 0;
         u64 last_frames = 0;
         u64 last_report = mono_ns();
+        u64 last_splash = 0;
         for (;;) {
             const u64 head = hdr->head, tail = hdr->tail;
             if (head < tail || head - tail > ring_bytes) {
@@ -918,6 +1267,17 @@ struct Renderer {
             struct { u32 op, len; } c;
             if (head - tail < sizeof c) {
                 if (!pump()) return;
+                if (splash_active()) {
+                    const u64 now = mono_ns();
+                    // ~30 Hz during fade so the dissolve stays smooth while waiting on the ring
+                    if (now - last_splash >= 33000000ULL) {
+                        show_splash(splash_alpha());
+                        last_splash = now;
+                    }
+                } else if (splash_until) {
+                    splash_until = 0;
+                    splash_hold_until = 0;
+                }
                 sleep_ns(++idle > 16 ? 2000000 : 200000);
                 continue;
             }

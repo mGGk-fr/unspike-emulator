@@ -37,7 +37,7 @@ export const rows = [
   },
   {
     topic: 'Tables mapped',
-    unspike: '19 titles (30 maps), the same as spike2-vpx 0.5.1; a title plays once its card is known (4 cards today)',
+    unspike: '19 titles (30 maps), the same as spike2-vpx 0.5.1; a title plays once its card is known (16 cards today)',
     spike2vpx: '19 titles (30 maps)',
   },
   {

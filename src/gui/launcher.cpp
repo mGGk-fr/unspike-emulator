@@ -67,7 +67,7 @@ enum : int {
     ID_MENU_TEST, ID_MENU_CONFIG, ID_MENU_ABOUT, ID_MENU_EXIT, ID_BACK,
     ID_OPEN_ROOT, ID_OPEN_LOGS, ID_OPEN_LICENSES,
     ID_KEYLIST, ID_KEY_CHANGE, ID_KEY_CLEAR, ID_KEY_RESET,
-    ID_VPX_PREPARE, ID_OPEN_VPX,
+    ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH,
 };
 constexpr const wchar_t* kVersion = UNSPIKE_W(UNSPIKE_VERSION);
 enum Page { PAGE_MENU, PAGE_TEST, PAGE_CONFIG, PAGE_ABOUT };
@@ -367,7 +367,7 @@ void start_scan() {
 
 // --- window state ----------------------------------------------------------------
 HINSTANCE g_inst;
-HWND g_list, g_log, g_status, g_filter, g_display, g_verbose, g_strace, g_hz, g_extra;
+HWND g_list, g_log, g_status, g_filter, g_display, g_splash, g_verbose, g_strace, g_hz, g_extra;
 HWND g_start, g_stop, g_rescan, g_open_roms, g_open_nvram, g_clear, g_info;
 namespace ui {  // the toggles (Config page), drawn by the window
 bool on(HWND h);
@@ -460,6 +460,7 @@ void update_buttons() {
 // --- settings --------------------------------------------------------------------
 void load_settings() {
     ui::set_on(g_display, cfg_get(L"display", L"1") == L"1");
+    ui::set_on(g_splash, cfg_get(L"splash", L"1") == L"1");  // on by default
     ui::set_on(g_verbose, cfg_get(L"verbose", L"0") == L"1");
     ui::set_on(g_strace, cfg_get(L"strace", L"0") == L"1");
     ui::set_on(g_hz, cfg_get(L"hz", L"60") == L"50");
@@ -467,6 +468,7 @@ void load_settings() {
 }
 void save_settings() {
     cfg_set(L"display", ui::on(g_display) ? L"1" : L"0");
+    cfg_set(L"splash", ui::on(g_splash) ? L"1" : L"0");
     cfg_set(L"verbose", ui::on(g_verbose) ? L"1" : L"0");
     cfg_set(L"strace", ui::on(g_strace) ? L"1" : L"0");
     cfg_set(L"hz", ui::on(g_hz) ? L"50" : L"60");
@@ -571,6 +573,7 @@ std::wstring build_command(const Rom& r) {
     } else if (ui::on(g_display)) {
         append_arg(cmd, L"--display");
     }
+    if ((g_vpx || ui::on(g_display)) && opt(g_splash, L"splash", L"1", L"1")) append_arg(cmd, L"--splash");
     if (opt(g_strace, L"strace", L"1", L"0")) append_arg(cmd, L"--strace");
     if (opt(g_verbose, L"verbose", L"1", L"0")) append_arg(cmd, L"-v");
     append_arg(cmd, L"--");
@@ -1492,7 +1495,7 @@ void layout() {
         in_card(g_log, y, std::max(S(60), H - M - y), S(8), S(6), M, W - M);
     } else if (g_page == PAGE_CONFIG) {
         section(y, L"OPTIONS  \x00B7  USED AT THE NEXT START");
-        for (HWND t : {g_display, g_verbose, g_strace, g_hz}) {
+        for (HWND t : {g_display, g_splash, g_verbose, g_strace, g_hz}) {
             place(t, M, y, cw, S(40));
             y += S(44);
         }
@@ -1625,6 +1628,7 @@ void create_controls() {
 
     // Config
     g_display = toggle(L"Game screen", L"Show the game in its own window", ID_DISPLAY);
+    g_splash = toggle(L"Splash screen", L"Powered by UnSpike, then fades into the game", ID_SPLASH);
     g_verbose = toggle(L"Verbose log", L"More detail in the log (-v)", ID_VERBOSE);
     g_strace = toggle(L"Trace system calls", L"strace in the log: very slow", ID_STRACE);
     g_hz = toggle(L"50 Hz mains", L"Off: a 60 Hz cabinet (North America)", ID_HZ);
@@ -1658,8 +1662,8 @@ void create_controls() {
 
     g_pages[PAGE_MENU] = {g_menu_btn[0], g_menu_btn[1], g_menu_btn[2], g_menu_btn[3]};
     g_pages[PAGE_TEST] = {g_list, g_start, g_stop, g_rescan, g_open_nvram, g_status, g_filter, g_clear, g_log};
-    g_pages[PAGE_CONFIG] = {g_display, g_verbose, g_strace, g_hz, g_extra, g_open_root, g_open_roms, g_open_logs,
-                            g_vpx_prepare, g_open_vpx, g_keylist, g_key_change, g_key_clear, g_key_reset};
+    g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_hz, g_extra, g_open_root, g_open_roms,
+                            g_open_logs, g_vpx_prepare, g_open_vpx, g_keylist, g_key_change, g_key_clear, g_key_reset};
     g_pages[PAGE_ABOUT] = {g_about_text, g_open_licenses};
 }
 
@@ -1846,7 +1850,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 open_folder(in_root(L"nvram\\") + g_compat[r.compat].id);
             }
             return 0;
-        case ID_DISPLAY: case ID_VERBOSE: case ID_STRACE: case ID_HZ:
+        case ID_DISPLAY: case ID_SPLASH: case ID_VERBOSE: case ID_STRACE: case ID_HZ:
             if (HIWORD(w) == BN_CLICKED) save_settings();
             return 0;
         case ID_EXTRA:

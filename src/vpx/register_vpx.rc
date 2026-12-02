@@ -1,0 +1,3 @@
+// register_vpx.rc - requireAdministrator + Common Controls v6 for register-vpx.exe.
+// 1 / RT_MANIFEST (24)
+1 24 "register_vpx.manifest"

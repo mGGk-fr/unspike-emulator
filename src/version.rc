@@ -1,0 +1,33 @@
+// version.rc - PE VERSIONINFO for unspike-vpx.dll and register-vpx.exe.
+// FileVersion / ProductVersion match UNSPIKE_VERSION in version.h.
+#include <winver.h>
+#include "version.h"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION    UNSPIKE_VERSION_MAJOR, UNSPIKE_VERSION_MINOR, UNSPIKE_VERSION_PATCH, 0
+PRODUCTVERSION UNSPIKE_VERSION_MAJOR, UNSPIKE_VERSION_MINOR, UNSPIKE_VERSION_PATCH, 0
+FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+FILEFLAGS      0
+FILEOS         VOS_NT_WINDOWS32
+FILETYPE       VFT_UNKNOWN
+FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      UNSPIKE_AUTHOR
+            VALUE "FileDescription",  "UnSpike"
+            VALUE "FileVersion",      UNSPIKE_VERSION
+            VALUE "InternalName",     "UnSpike"
+            VALUE "LegalCopyright",   UNSPIKE_COPYRIGHT
+            VALUE "OriginalFilename", "unspike-vpx.dll"
+            VALUE "ProductName",      "UnSpike"
+            VALUE "ProductVersion",   UNSPIKE_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

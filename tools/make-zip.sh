@@ -19,7 +19,8 @@ VER=$(sed -n 's/^#define UNSPIKE_VERSION "\([^"]*\)".*/\1/p' "$HERE/src/version.
 [ -n "$VER" ] || { echo "no UNSPIKE_VERSION in src/version.h" >&2; exit 1; }
 NAME=UnSpike-$VER
 
-for f in "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$DIST/libEGL.dll" "$DIST/libGLESv2.dll" \
+for f in "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/register-vpx.exe" \
+         "$DIST/libEGL.dll" "$DIST/libGLESv2.dll" \
          "$DIST/runtime/guest/lib/hwshim.so" "$DIST/runtime/guest/gl/libGLESv2.so.2" "$DIST/licenses/ANGLE.txt" \
          "$DIST/licenses/spike2-vpx.txt" "$DIST/licenses/dynarmic.txt"; do
     [ -f "$f" ] || { echo "missing $f (run make full first)" >&2; exit 1; }
@@ -29,7 +30,8 @@ STAGE="$BUILD/zip-stage"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/$NAME/roms" "$OUT"
 S="$STAGE/$NAME"
-cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$DIST/libEGL.dll" "$DIST/libGLESv2.dll" "$S/"
+cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/register-vpx.exe" \
+   "$DIST/libEGL.dll" "$DIST/libGLESv2.dll" "$S/"
 cp "$HERE/tools/dist-README.txt" "$S/README.txt"
 mkdir -p "$S/runtime"
 cp -r "$DIST/runtime/guest" "$S/runtime/"

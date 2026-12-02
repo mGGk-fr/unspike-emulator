@@ -982,7 +982,8 @@ extern "C" HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID riid, void
 extern "C" HRESULT __stdcall DllCanUnloadNow() { return g_objects == 0 && g_locks == 0 ? S_OK : S_FALSE; }
 
 // For the current user only (HKCU\Software\Classes): no administrator needed.
-// unspike-launcher registers it whenever it prepares a table; regsvr32 works too.
+// unspike-launcher registers it whenever it prepares a table; register-vpx.exe
+// does the same (and can uninstall / update).
 extern "C" HRESULT __stdcall DllRegisterServer() {
     wchar_t path[MAX_PATH];
     GetModuleFileNameW(g_mod, path, MAX_PATH);

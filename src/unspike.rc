@@ -1,4 +1,6 @@
 // unspike.rc - the UnSpike icon, for unspike.exe and unspike-launcher.exe.
 // Resource 1 is the exe's icon in Explorer, and both windows load it (LoadIconW(inst, MAKEINTRESOURCEW(1))).
 // assets/unspike.ico is made from assets/icon.png by tools/make-icon.py.
+// Resource 101 is the logo PNG shown on the display splash ("Powered by").
 1 ICON "../assets/unspike.ico"
+101 RCDATA "../assets/logo.png"

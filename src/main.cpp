@@ -10,6 +10,8 @@
 //         [--null-dev <guest path>]...             extra inert /dev nodes
 //         [--display]                              the screen: a window replaying the game's GL
 //                                                  (guest libGLESv2 = spike2-vpx's glbridge)
+//         [--splash]                               with --display: "Powered by" UnSpike, then a
+//                                                  short fade into the live game frames
 //         [--switches <function>=<ids>,...]        the cabinet's buttons on the keyboard: which of the
 //                                                  title's switch ids each function is (compat/roms.ini)
 //         [--keys <function>=<vk>,...]             which key presses it (default: keys.h)
@@ -31,6 +33,7 @@ void install_proc(Process& p, const std::vector<std::string>& argv);
 bool prepare_volatile(const std::wstring& dir, int mains_hz, bool own_dir);
 bool start_display(const std::wstring& ring_path, int fb_w, int fb_h, u32 ring_mb);
 extern bool g_display_noactivate;  // display.cpp: --no-activate
+extern bool g_display_splash;      // display.cpp: --splash
 bool start_input(const std::wstring& padsw_path, const std::string& switches, const std::string& keys);
 void start_audio(Vfs& vfs, const std::wstring& fmt_host_path);
 bool start_video(const std::wstring& host_path, std::function<FilePtr(const std::string&)> open_clip);
@@ -74,7 +77,7 @@ static void usage() {
             UNSPIKE_NAME "\n"
             "usage: unspike (--tar <guest.tar> | --card <card.raw> --root-part N [--boot-part N])\n"
             "             [--part N:<dir>:<guest path>]... [--overlay <host dir>:<guest path>]...\n"
-            "             [--upper <dir>] [--volatile <dir>] [--null-dev <path>]... [--display [--no-activate]]\n"
+            "             [--upper <dir>] [--volatile <dir>] [--null-dev <path>]... [--display [--no-activate] [--splash]]\n"
             "             [--switches <fn>=<ids>,...] [--keys <fn>=<vk>,...]\n"
             "             [--strace] [-v] [--cwd <dir>] [--env K=V]... [--clearenv] -- <guest program> [args...]\n");
     exit(2);
@@ -113,6 +116,7 @@ int main(int argc, char** argv) {
         else if (a == "--strace") strace = true;
         else if (a == "--display") display = true;
         else if (a == "--no-activate") g_display_noactivate = true;
+        else if (a == "--splash") g_display_splash = true;
         else if (a == "--switches" && i + 1 < argc) switches = argv[++i];
         else if (a == "--keys" && i + 1 < argc) keys = argv[++i];
         else if (a == "--mains-hz" && i + 1 < argc) mains_hz = atoi(argv[++i]) == 50 ? 50 : 60;

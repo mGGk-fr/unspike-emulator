@@ -64,13 +64,25 @@ Version **0.1.0**. These card images are known (`compat/roms.ini`). A card is re
 | **Godzilla** (Limited Edition) — runs | `godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `e5a13f9507237eeb774a59ab64199931` | [*Godzilla Limited Edition* v2.6](https://vpuniverse.com/files/file/8449-godzilla-limited-edition/) by marty02 (VPUniverse), tested |
 | **Batman 66** — runs | `batman-1_14_0.Release.8G.sdcard.raw`<br>v1.14.0, MD5 `4b448cd37e796c187db6285dcfd062c8` | [*Batman 66* 1.1.0](https://vpuniverse.com/files/file/6868-batman-66-stern-tribute/) by Daphishbowl and Mr H. (VPUniverse), tested |
 | **JAWS** (Limited Edition) — runs | `jaws_le-1_02_0.Release.16G.sdcard.raw`<br>v1.02.0, MD5 `a1b1af33768975dc7a53d6e23e8af39b` | [*JAWS 50th Anniversary* 3.2](https://vpuniverse.com/files/file/25943-jaws_50th_anniversary/) by JPSalas & marty (VPUniverse) |
+| **Foo Fighters** (Limited Edition) — runs | `foo_fighters_le-1_05_0_spike2.Release.16G.sdcard.raw`<br>v1.05.0, MD5 `c54e35b04917c533970cb354ed36f80d` | [*JP's Foo Fighters* 0.5.0](https://www.vpforums.org/index.php?app=downloads&showfile=19519) by jpsalas (VPForums) |
+| **The Mandalorian** (Limited Edition) — runs | `mando_le-1_45_0.Release.8G.sdcard.raw`<br>v1.45.0, MD5 `c84b5b6c191c7531c4a612a031e4aac9` | [*The Mandalorian* script v4.0](https://vpuniverse.com/files/file/16087-the-mandalorian/) by marty & jpsalas (VPUniverse) |
+| **Aerosmith** (Pro) — runs | `aerosmith-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `3ddd330d45894b848f2c606a715e7e80` | — (Allknowing2012's *Aerosmith (Original 2021)* 1.01) |
+| **Deadpool** (Pro) — runs | `deadpool_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `da6bad2e4d08330250667eb1cf94fae8` | [*JP's Deadpool* 6.1.0](https://www.vpforums.org/index.php?app=downloads&showfile=15967) by jpsalas (VPForums) |
+| **Guardians of the Galaxy** (Pro) — runs | `guardians-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `f0e93edbd011bd500e646cdbfea5e29b` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
+| **Guardians of the Galaxy** (Limited Edition) — runs | `guardians_le-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `e2c5a1439dfe370c660869ccd54931b6` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
+| **Iron Maiden: Legacy of the Beast** (Limited Edition) — runs | `iron_maiden_le-1_18_0.Release.8G.sdcard.raw`<br>v1.18.0, MD5 `257fa083df8f7888fa0a11e1c12c43aa` | [*Iron Maiden Legacy of the Beast* VPW 1.0.12](https://vpuniverse.com/files/file/12603-iron-maiden-legacy-of-the-beast-original-2022-vpw/) by Team Hackjob + VPW (VPUniverse) |
+| **James Bond 007** (Pro) — runs | `james_bond_pro-1_06_0.Release.16G.sdcard.raw`<br>v1.06.0, MD5 `29479077e980afd8d9835f815ff60fd8` | [*BOND* 4.3](https://vpuniverse.com/files/file/11827-bond-60-th/) by marty & jpsalas (VPUniverse) |
+| **Rush** (Limited Edition) — known card | `rush_le-1_19_0.Release.16G.sdcard.raw`<br>v1.19.0, MD5 `82bdd6df8cc2fc2fd2eb6da0e4c3ac45` | — |
+| **Star Wars** (Pro) — known card | `star_wars_pro-1_31_0.Release.8G.sdcard.raw`<br>v1.31.0, MD5 `1a69b9a395307a44e35af4c9ec7a279c` | — |
+| **Stranger Things** (Limited Edition) — known card | `stranger_things_le-1_13_0.Release.8G.sdcard.raw`<br>v1.13.0, MD5 `3329984fbdb04e58fa120024f7ca1873` | — |
+| **Black Knight: Sword of Rage** (Limited Edition) — runs | `sword_of_rage_le-1_19_0.Release.8G.sdcard.raw`<br>v1.19.0, MD5 `4ef63fee7791d9fb9dc5fb5a9917f98e` | [*Black Knight Sword Of Rage LE*](https://vpuniverse.com/files/file/32118-black-knight-sword-of-rage-stern-2019/) by Vinch52 / Meakin68 (VPUniverse) |
 | **Venom** (Pro) — known card | `venom_pro-1_07_0.Release.8G.sdcard.raw`<br>v1.07.0, MD5 `d8fc6a20b1a176ab4a3f435db6b65678` | — |
 
-The file name is only a hint: UnSpike matches the image by size (7,861,174,272 bytes for the 8 GB cards, 15,494,807,552 for the 16 GB JAWS card) and MD5. The tables belong to their authors; UnSpike ships none.
+The file name is only a hint: UnSpike matches the image by size (7,861,174,272 bytes for the 8 GB cards, 15,494,807,552 for the 16 GB JAWS, Foo Fighters, James Bond and Rush cards) and MD5. The tables belong to their authors; UnSpike ships none.
 
 SPIKE 3 cards are not supported: their partitions are encrypted with a key kept inside the machine.
 
-**Tables.** The patcher has all 30 table maps of spike2-vpx 0.5.1 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out. A title plays once its card image is in `compat/roms.ini` too. Today that is Godzilla, Batman 66 and JAWS; the other titles need a card entry first.
+**Tables.** The patcher has all 30 table maps of spike2-vpx 0.5.1 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out. A title plays once its card image is in `compat/roms.ini` too. Today that is Godzilla, Batman 66, JAWS, Foo Fighters, The Mandalorian, Aerosmith, Deadpool, Guardians of the Galaxy, Iron Maiden, James Bond and Black Knight: Sword of Rage; Rush, Star Wars and Stranger Things are recognised but not yet running to attract.
 
 | Stern game | Table release | Kind |
 |---|---|---|
@@ -97,7 +109,7 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 A *ROM table* was built for another machine's ROM and is rewired to the SPIKE 2 game. A *tribute* is a scripted table: its script stays as a shadow game while the real game plays. spike2-vpx's [Supported Tables](https://github.com/ajbergh/spike2-vpx/blob/main/Docs/Supported-Tables.md) page has the download links.
 
 Not done yet:
-- card entries for the titles beyond Godzilla, Batman 66, JAWS and Venom;
+- card entries that reach attract for Rush, Star Wars and Stranger Things (flipper/trough ids for Stranger Things need a table map); remaining titles without a card;
 - scores and game state for outside clients;
 - CPU cost tuning.
 
@@ -113,7 +125,7 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Installation | A folder to unzip; it can be moved or copied | A Windows installer; separate folders for the WSL runtime and the card cache |
 | Card image | Read in place from `roms\`; recognised by size and MD5 | Imported into a card cache (raw images or ZIP); option to get the image from Stern |
 | Visual Pinball X connector | `UnSpike.Controller` | `Spike2Vpx.Controller` |
-| Tables mapped | 19 titles (30 maps), the same as spike2-vpx 0.5.1; a title plays once its card is known (4 cards today) | 19 titles (30 maps) |
+| Tables mapped | 19 titles (30 maps), the same as spike2-vpx 0.5.1; a title plays once its card is known (16 cards today) | 19 titles (30 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
 | VR | — | VPX OpenGL build, Stern LCD in the VR backbox |
 | Cabinet lighting | — | Expression lighting (blades, speakers, topper) |
@@ -129,7 +141,7 @@ From each project's documentation, spike2-vpx v0.5.1 and UnSpike 0.1.0.
 The program folder (`dist\`, or the release zip) is self-contained and portable:
 
 ```
-unspike.exe, unspike-launcher.exe, unspike-vpx.dll
+unspike.exe, unspike-launcher.exe, unspike-vpx.dll, register-vpx.exe
 libEGL.dll, libGLESv2.dll     ANGLE
 runtime\guest\                UnSpike's ARM libraries (hwshim, GL bridge)
 roms\                         your card images (raw copies of the whole SD card)
@@ -176,7 +188,7 @@ unspike (--tar <guest.tar> | --card <card.raw> --root-part N [--boot-part N])
 The connector takes the place of [Visual PinMAME](https://github.com/vpinball/pinmame): the SPIKE 2 game runs in UnSpike, the table is its playfield.
 
 1. In the launcher, open **Config › Prepare table** and pick your copy of a supported table. The original is only read.
-2. UnSpike recognises the table and checks its release and its signature (the MAC that Visual Pinball verifies). It then writes a rewired copy, `vpx\<name> (UnSpike).vpx`, signs that copy again, and registers `unspike-vpx.dll` for the current Windows user (HKCU; no administrator needed). `register-vpx.cmd` in the program folder does the same registration on its own: run it after moving or copying the folder (`register-vpx.cmd /u` unregisters).
+2. UnSpike recognises the table and checks its release and its signature (the MAC that Visual Pinball verifies). It then writes a rewired copy, `vpx\<name> (UnSpike).vpx`, signs that copy again, and registers `unspike-vpx.dll` for the current Windows user (HKCU; no administrator needed). `register-vpx.exe` in the program folder does the same on its own (it asks for administrator elevation): it detects whether `UnSpike.Controller` is already registered and whether that DLL is outdated, then offers Install, Update, Reinstall or Uninstall. Run it after moving or copying the folder (`register-vpx.exe /u` uninstalls without asking; `/install` and `/status` are also available).
 3. Open the copy in [Visual Pinball X](https://github.com/vpinball/vpinball) (64-bit). The game starts with the table, and its screen opens in a window of its own. Closing the table stops the game.
 
 There are two kinds of table, and each has its own patcher. Both are ported from spike2-vpx's Python tools.
@@ -241,7 +253,7 @@ Then:
 
 | Command | What it does |
 |---|---|
-| `make` | builds `unspike.exe`, `unspike-launcher.exe`, `unspike-vpx.dll` and `unspike-vpxtool.exe`, and copies the first three into `dist/` |
+| `make` | builds `unspike.exe`, `unspike-launcher.exe`, `unspike-vpx.dll`, `register-vpx.exe` and `unspike-vpxtool.exe`, and copies the first four into `dist/` |
 | `make guest` | rebuilds the ARM guest libraries into `dist/` |
 | `make full` | builds everything: exes, guest libraries, licences, README (`dist/`'s roms, nvram, config and logs are kept) |
 | `make zip` | packs the program into `release/UnSpike-<version>.zip` |
@@ -258,6 +270,7 @@ src/            unspike.exe: CPU, loader, syscalls, filesystems, screen, video, 
 src/gui/        unspike-launcher.exe
 src/vpx/        the Visual Pinball connector and table patchers
   controller.cpp    UnSpike.Controller (COM, in-process): switches in, lamps and coils out
+  register_vpx.cpp  register-vpx.exe: install / update / uninstall UnSpike.Controller
   vpxfile.cpp       read, patch and re-sign a .vpx (OLE storage, MD2 MAC)
   patch_godzilla.cpp, patch_shadow.cpp, patch_table.cpp, maps.h
 guest/          small ARM sources added to the guest GL bridge
