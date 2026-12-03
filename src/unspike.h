@@ -223,6 +223,9 @@ public:
     // threads
     std::mutex thr_mu;
     std::map<u32, Thread*> threads;
+    // threads that ended, kept with their jit (and its compiled code) for the
+    // next clone: guarded by thr_mu, as threads is
+    std::vector<Thread*> thread_pool;
     std::atomic<u32> next_tid{1000};
     std::atomic<bool> exiting{false};
     std::atomic<int> exit_code{0};
@@ -281,6 +284,7 @@ public:
     void run();          // run until this thread exits
     void halt();         // stop the jit after the current block
     void start_host_thread();
+    void reset_for_reuse();  // a pooled thread, before the next clone takes it
     struct Impl;
     std::unique_ptr<Impl> impl;
 };

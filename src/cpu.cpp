@@ -220,10 +220,43 @@ Process::Process() {
 
 Process::~Process() = default;
 
+// A thread that ended is kept, jit included, and the next clone takes it: its
+// code cache is already compiled. Games that start a short thread at every
+// expiry of a SIGEV_THREAD timer (dozens a second) would otherwise compile the
+// same code again for each one. The Thread object itself is reused, not only
+// its jit: the compiled code holds pointers into it (the TLS registers).
+static constexpr size_t THREAD_POOL_MAX = 32;
+
+void Thread::reset_for_reuse() {
+    tls = tls_rw = 0;
+    clear_child_tid = robust_list = 0;
+    sigmask = 0;
+    {
+        std::lock_guard lk(sig_mu);
+        pending.clear();
+    }
+    waiting_set = 0;
+    halt_req = false;
+    exited = false;
+    impl->jit->Reset();
+    impl->jit->ClearExclusiveState();
+}
+
 Thread* Process::new_thread() {
-    Thread* t = new Thread(*this, alloc_cpu());
+    std::unique_lock lk(thr_mu);
+    Thread* t;
+    if (!thread_pool.empty()) {
+        // in one hold of thr_mu, from the pool to threads: no code invalidation
+        // can miss its jit in between
+        t = thread_pool.back();
+        thread_pool.pop_back();
+        t->reset_for_reuse();
+    } else {
+        lk.unlock();
+        t = new Thread(*this, alloc_cpu());
+        lk.lock();
+    }
     t->tid = next_tid++;
-    std::lock_guard lk(thr_mu);
     threads[t->tid] = t;
     live_threads++;
     return t;
@@ -232,18 +265,26 @@ Thread* Process::new_thread() {
 void Process::invalidate_code(u32 a, u32 l) {
     std::lock_guard lk(thr_mu);
     for (auto& [tid, t] : threads) t->impl->jit->InvalidateCacheRange(a, l);
+    for (Thread* t : thread_pool) t->impl->jit->InvalidateCacheRange(a, l);
 }
 
 void Thread::start_host_thread() {
     std::thread([this] {
         run();
         Process& p = proc;
+        bool kept = false;
         {
             std::lock_guard lk(p.thr_mu);
             p.threads.erase(tid);
+            if (p.thread_pool.size() < THREAD_POOL_MAX) {
+                p.thread_pool.push_back(this);  // from here on, another clone may take it
+                kept = true;
+            }
         }
-        free_cpu(cpu_id);
-        delete this;
+        if (!kept) {
+            free_cpu(cpu_id);
+            delete this;
+        }
         if (--p.live_threads == 0 && !p.exiting) {
             p.exiting = true;
             fflush(stdout);
