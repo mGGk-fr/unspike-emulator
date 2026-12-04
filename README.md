@@ -24,6 +24,7 @@
 - [How it works](#how-it-works)
 - [Status](#status)
 - [UnSpike and spike2-vpx](#unspike-and-spike2-vpx)
+- [Installation](#installation)
 - [Using UnSpike](#using-unspike)
 - [Visual Pinball X](#visual-pinball-x)
 - [Building](#building)
@@ -135,6 +136,10 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Licence | MIT | MIT |
 
 From each project's documentation, spike2-vpx v0.5.1 and UnSpike 0.1.0.
+
+## Installation
+
+End users: download the release zip, put your card images in `roms\`, and start the launcher. Step-by-step instructions, Visual Pinball setup, updates and troubleshooting are in **[docs/installation.md](docs/installation.md)**.
 
 ## Using UnSpike
 
