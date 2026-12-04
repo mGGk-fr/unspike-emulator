@@ -11,7 +11,7 @@ UnSpike is a portable Windows program: unzip it, put your own SPIKE 2 card image
 | OS | 64-bit Windows 10 or 11 |
 | Rights | No administrator needed to run a game |
 | Card images | Raw copies of SPIKE 2 SD cards you own (`.raw` / `.img`) |
-| Videos | Windows Media Foundation H.264. On Windows **N** editions, install Microsoft's [Media Feature Feature Pack](https://support.microsoft.com/topic/media-feature-pack-list-for-windows-n-editions); without it games still run, without video |
+| Videos | Windows Media Foundation H.264. On Windows **N** editions, install Microsoft's [Media Feature Pack](https://support.microsoft.com/topic/media-feature-pack-list-for-windows-n-editions); without it games still run, without video |
 | Optional | [Visual Pinball X](https://github.com/vpinball/vpinball) 64-bit, for tables instead of the standalone screen |
 
 ## 1. Download

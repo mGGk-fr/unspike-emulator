@@ -1,0 +1,91 @@
+---
+import Base from '../layouts/Base.astro';
+import { SPIKE2VPX, VPX, PINMAME, DYNARMIC, ANGLE } from '../data/links.js';
+
+const ext = { target: '_blank', rel: 'noopener' };
+---
+<Base
+  page="how"
+  title="How it works · UnSpike"
+  description="How UnSpike runs a Stern SPIKE 2 card's ARM Linux game inside one Windows process, drives Visual Pinball X tables, and how to build it."
+>
+
+<section class="pagehead">
+  <div class="wrap">
+    <p class="crumb"><a href="index.html">UnSpike</a> &rsaquo; How it works</p>
+    <h1>How it works</h1>
+    <p class="intro">A SPIKE&nbsp;2 game is a 32-bit ARM Linux program spread over three partitions of the machine's SD card. UnSpike runs it unchanged, in user mode, and gives it what it expects to find around it.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <h2>The layers</h2>
+    <div class="layers">
+      <div><span>CPU</span><p>ARMv7 code (ARM, Thumb, VFP, NEON) recompiled to x64 on the fly by <a href={DYNARMIC} {...ext}>dynarmic</a>.</p></div>
+      <div><span>Linux</span><p>The card's own loader and libc, with Linux system calls translated to Win32: files, memory, threads, clocks, signals, sockets.</p></div>
+      <div><span>Files</span><p>The card's ext4 and FAT partitions read straight from the image, its big files mapped in place; writes go to the machine's own folder.</p></div>
+      <div><span>Hardware</span><p>The display processor, NVRAM and node-board bus simulated by <a href={SPIKE2VPX} {...ext}>spike2-vpx</a>'s hardware shim.</p></div>
+      <div><span>Screen</span><p>The game's OpenGL ES drawn in a Windows window through <a href={ANGLE} {...ext}>ANGLE</a>, on Direct3D&nbsp;11.</p></div>
+      <div><span>Video &amp; sound</span><p>H.264 clips decoded by Windows' Media Foundation; the game's sound played through WASAPI.</p></div>
+      <div><span>Cabinet</span><p>Keyboard keys become flippers, start, coins and the coin door's service buttons.</p></div>
+    </div>
+  </div>
+</section>
+<section id="vpx" class="alt">
+  <div class="wrap two">
+    <div>
+      <h2>Visual Pinball X</h2>
+      <p>UnSpike's connector takes the place of <a href={PINMAME} {...ext}>Visual PinMAME</a>. The SPIKE&nbsp;2 game runs in UnSpike and the table becomes its playfield: switches go in, lamps and coils come out.</p>
+      <ol class="small-steps">
+        <li>Download a <a href="compatibility.html">supported table</a> from its author. <b>Add game</b> or <b>Config &rsaquo; Prepare table</b> reads it, never changes it.</li>
+        <li>UnSpike recognises it, writes a rewired and re-signed copy into <code>vpx\</code>, and registers its connector for your Windows user.</li>
+        <li>Open the copy in <a href={VPX} {...ext}>Visual Pinball X</a> 64-bit. The game starts with the table; closing the table stops it.</li>
+      </ol>
+    </div>
+    <div class="cards">
+      <article>
+        <h3>ROM tables</h3>
+        <p>Tables written for a PinMAME ROM are rewired: switch numbers, coils and lamps follow the SPIKE&nbsp;2 machine, and missing inserts are added.</p>
+      </article>
+      <article>
+        <h3>Scripted tributes</h3>
+        <p>A table with its own rules keeps its script as a <em>shadow game</em> for mechanisms, animations and playfield sounds; the real game decides everything else.</p>
+      </article>
+    </div>
+  </div>
+</section>
+<section id="build">
+  <div class="wrap">
+    <h2>Build from source</h2>
+    <p class="intro"><a href="https://visualstudio.microsoft.com" {...ext}>Visual Studio 2022</a> with CMake and Ninja, GNU make from <a href="https://gitforwindows.org" {...ext}>Git Bash</a> or <a href="https://www.msys2.org" {...ext}>MSYS2</a>, and <a href="https://llvm.org" {...ext}>LLVM</a> for the small ARM guest libraries. No GCC, no WSL.</p>
+<pre><code>{`# local.mk: where the dependencies are on this machine
+BUILD           = C:/work/build/unspike
+DYNARMIC        = C:/work/ext/dynarmic
+DYNARMIC_AZAHAR = C:/work/ext/dynarmic-azahar   # optional: unspike-azahar.exe
+BOOST           = C:/work/ext/boost_1_86_0
+VPX             = C:/work/ext/spike2-vpx
+LLVM            = C:/work/ext/LLVM
+SYSROOT         = C:/work/guest/sysroot
+
+make                     # the exes and unspike-vpx.dll into dist/
+make full zip            # plus guest libraries and licences: release/UnSpike-<version>.zip
+tools/release.sh 0.2.0   # bump, build, tag and publish a GitHub release`}</code></pre>
+    <p class="note">The repository's README has the details: every dependency, the repository layout, and how to add a card or a table.</p>
+  </div>
+</section>
+<section class="alt legal">
+  <div class="wrap two">
+    <div>
+      <h2>No Stern code inside</h2>
+      <p>UnSpike contains no Stern Pinball code, images or data, and ships none. It runs the software of an SD card you own, as it is, on your own PC. Use only images of cards you own.</p>
+      <p>Visual Pinball tables belong to their authors: UnSpike only patches your own copy and ships no tables.</p>
+    </div>
+    <div>
+      <h2>Why not a virtual machine</h2>
+      <p>A VM or WSL&nbsp;2 would run the card's whole Linux system, at the cost of hardware virtualization, administrator rights and an installer. UnSpike only runs the game's own programs and answers their system calls itself, so it stays one portable folder that any Windows user can start.</p>
+    </div>
+  </div>
+</section>
+
+</Base>

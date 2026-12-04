@@ -1,0 +1,76 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { games } from '../data/games.js';
+import { GITHUB, DISCORD, DISCORD_CHANNEL, SPIKE2VPX, DECRYPTOR, VPX, PINMAME, DYNARMIC, DYNARMIC_AZAHAR, ANGLE } from '../data/links.js';
+
+const ext = { target: '_blank', rel: 'noopener' };
+// one credit per table release (Guardians Pro and LE share theirs)
+const credited = [];
+for (const g of games) {
+  for (const t of [g.table, g.table?.alt]) {
+    if (t && !credited.some((c) => c.title === t.title)) credited.push(t);
+  }
+}
+---
+<Base
+  page="community"
+  title="Community · UnSpike"
+  description="Follow UnSpike's development on the Ballzy Discord, contribute on GitHub, and the projects UnSpike builds on."
+>
+
+<section class="pagehead">
+  <div class="wrap">
+    <p class="crumb"><a href="index.html">UnSpike</a> &rsaquo; Community</p>
+    <h1>Community</h1>
+    <p class="intro">UnSpike is built in the open, with the help of the people who test it on their own cards and tables.</p>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap community">
+    <div class="discord-mark"><Icon name="discord" size={64} /></div>
+    <div>
+      <h2>Follow the development</h2>
+      <p>UnSpike is built in the open. Progress, test builds, new tables and questions are discussed on the Ballzy Discord, in the <b>{DISCORD_CHANNEL}</b> channel.</p>
+      <p class="cta left">
+        <a class="btn primary icon" href={DISCORD} {...ext}><Icon name="discord" /> Join {DISCORD_CHANNEL}</a>
+        <a class="btn icon" href={GITHUB} {...ext}><Icon name="github" /> Source on GitHub</a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap grid3">
+    <article class="info">
+      <h3>Report a card</h3>
+      <p>Your card image is not recognised, or a game stops before attract? Post its file name, size and MD5 and the game's log (<code>logs\&lt;id&gt;.log</code>) in <b>{DISCORD_CHANNEL}</b>. Never share the image itself.</p>
+    </article>
+    <article class="info">
+      <h3>Report a table</h3>
+      <p>A supported table misbehaves? Say which release it is, what you did and what happened, with <code>logs\vpx.log</code>. New table maps come from <a href={SPIKE2VPX} {...ext}>spike2-vpx</a>.</p>
+    </article>
+    <article class="info">
+      <h3>Contribute</h3>
+      <p>The source, the issues and the build instructions are on <a href={GITHUB} {...ext}>GitHub</a>. The README explains how to add a card or a table.</p>
+    </article>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+      <h2>Credits</h2>
+      <ul class="credits">
+        <li><b><a href={SPIKE2VPX} {...ext}>spike2-vpx</a></b> (MIT, A.&nbsp;J. Bergh), after <b><a href={DECRYPTOR} {...ext}>pinball-asset-decryptor</a></b> (MIT, D.&nbsp;Vanderburgh): hardware shim, GL bridge, controller design, table patchers and maps.</li>
+        <li><b><a href={DYNARMIC} {...ext}>dynarmic</a></b> (0BSD; Vita3K's and <a href={DYNARMIC_AZAHAR} {...ext}>Azahar's</a> forks) and its dependencies: <a href="https://github.com/fmtlib/fmt" {...ext}>fmt</a>, <a href="https://github.com/merryhime/mcl" {...ext}>mcl</a>, <a href="https://github.com/Tessil/robin-map" {...ext}>robin-map</a>, <a href="https://github.com/herumi/xbyak" {...ext}>xbyak</a>, <a href="https://github.com/zyantific/zycore-c" {...ext}>zycore</a>, <a href="https://github.com/zyantific/zydis" {...ext}>zydis</a>.</li>
+        <li><b><a href={ANGLE} {...ext}>ANGLE</a></b> (BSD-3-Clause) &middot; <b><a href="https://www.boost.org" {...ext}>Boost</a></b> (BSL-1.0).</li>
+        <li><b><a href={VPX} {...ext}>Visual Pinball X</a></b> and <b><a href={PINMAME} {...ext}>PinMAME</a></b>: the table player, and the ROM emulator whose controller interface the connector follows.</li>
+        <li>Tables: {credited.map((t, i) => (
+          <>{i > 0 && (i === credited.length - 1 ? ' and ' : ', ')}{t.authors}'s {t.url ? <a href={t.url} {...ext}><i>{t.title}</i></a> : <i>{t.title}</i>} ({t.site})</>
+        ))}.</li>
+      </ul>
+  </div>
+</section>
+
+</Base>

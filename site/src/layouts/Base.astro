@@ -3,27 +3,24 @@
 // Pages are flat (index.html, compatibility.html, comparison.html), so every
 // link is relative and the site works under any base path and from the disk.
 import Icon from '../components/Icon.astro';
-import { GITHUB, DISCORD, DISCORD_CHANNEL } from '../data/links.js';
+import { GITHUB, DISCORD, DISCORD_CHANNEL, RELEASES } from '../data/links.js';
 // The stylesheet is public/style.css, linked relatively: a CSS import would be
 // bundled under an absolute /_astro/ path. No <style> blocks in components either.
 
 interface Props {
   title: string;
   description: string;
-  page: 'home' | 'compatibility' | 'comparison';
+  page: 'home' | 'how' | 'install' | 'compatibility' | 'comparison' | 'community';
 }
 const { title, description, page } = Astro.props;
 
-// Sections of the home page: plain anchors there, index.html#... elsewhere.
-const home = page === 'home' ? '' : 'index.html';
+// One page per entry: no anchors into the home page.
 const nav = [
-  { href: `${home}#how`, label: 'How it works' },
+  { href: 'how-it-works.html', label: 'How it works', page: 'how' },
+  { href: 'install.html', label: 'Install', page: 'install' },
   { href: 'compatibility.html', label: 'Compatibility', page: 'compatibility' },
   { href: 'comparison.html', label: 'vs spike2-vpx', page: 'comparison' },
-  { href: `${home}#start`, label: 'Get started' },
-  { href: `${home}#vpx`, label: 'Visual Pinball' },
-  { href: `${home}#build`, label: 'Build' },
-  { href: `${home}#community`, label: 'Community' },
+  { href: 'community.html', label: 'Community', page: 'community' },
 ];
 const discordLabel = `Ballzy Discord, ${DISCORD_CHANNEL}`;
 ---
@@ -56,6 +53,7 @@ const discordLabel = `Ballzy Discord, ${DISCORD_CHANNEL}`;
     <div class="social">
       <a href={GITHUB} target="_blank" rel="noopener" aria-label="UnSpike on GitHub" title="UnSpike on GitHub"><Icon name="github" /></a>
       <a href={DISCORD} target="_blank" rel="noopener" aria-label={discordLabel} title={discordLabel}><Icon name="discord" /></a>
+      <a class="btn primary small icon" href={RELEASES} target="_blank" rel="noopener"><Icon name="download" size={16} /> Download</a>
     </div>
   </nav>
 </header>
@@ -72,8 +70,7 @@ const discordLabel = `Ballzy Discord, ${DISCORD_CHANNEL}`;
     </p>
     <p class="footlinks">
       <a href={page === 'home' ? '#' : 'index.html'}>Home</a> &middot;
-      <a href="compatibility.html">Compatibility</a> &middot;
-      <a href="comparison.html">UnSpike and spike2-vpx</a>
+      {nav.map((n, i) => <>{i > 0 && ' · '}<a href={n.href}>{n.label}</a></>)}
     </p>
     <p>UnSpike by mGGk &middot; MIT licence</p>
     <p class="fine">Stern and SPIKE are trademarks of Stern Pinball, Inc. UnSpike is not affiliated with or endorsed by Stern Pinball.</p>

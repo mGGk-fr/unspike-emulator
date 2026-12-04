@@ -42,6 +42,13 @@ const ext = { target: '_blank', rel: 'noopener' };
                   <>
                     <a href={g.table.url} {...ext}><i>{g.table.title}</i> {g.table.version}</a>
                     <span class="md5">by {g.table.authors} &middot; {g.table.site}</span>
+                    {g.table.alt && (
+                      <>
+                        <span class="or">or</span>
+                        <a href={g.table.alt.url} {...ext}><i>{g.table.alt.title}</i> {g.table.alt.version}</a>
+                        <span class="md5">by {g.table.alt.authors} &middot; {g.table.alt.site}</span>
+                      </>
+                    )}
                     <span class="kind">{g.table.kind}</span>
                   </>
                 ) : (

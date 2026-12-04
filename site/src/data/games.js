@@ -131,6 +131,13 @@ export const games = [
       site: 'VPForums',
       url: 'https://www.vpforums.org/index.php?app=downloads&showfile=15967',
       kind: 'Scripted tribute, kept as a shadow game',
+      alt: {
+        title: 'Deadpool v610 nfozzy Color Rush',
+        version: '1.0.0',
+        authors: 'masonm',
+        site: 'VPUniverse',
+        url: 'https://vpuniverse.com/files/file/28212-deadpool-v610-nfozzy-color-rush/',
+      },
     },
   },
   {

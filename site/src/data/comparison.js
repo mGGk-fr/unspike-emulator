@@ -2,7 +2,7 @@
 // Facts only: one row per topic, '' where a project has no such feature.
 // Cells are HTML.
 
-export const SPIKE2VPX_VERSION = '0.5.1';
+export const SPIKE2VPX_VERSION = '0.6.1';
 
 export const rows = [
   {
@@ -11,13 +11,18 @@ export const rows = [
     spike2vpx: "A Linux runtime in WSL&nbsp;2; the card's ARM programs run inside a chroot",
   },
   {
+    topic: 'CPU engine',
+    unspike: 'dynarmic: Vita3K’s fork by default, Azahar’s as a launcher option',
+    spike2vpx: 'The Linux runtime in WSL&nbsp;2',
+  },
+  {
     topic: 'Windows requirements',
     unspike: 'Windows 10/11 64-bit',
-    spike2vpx: 'Windows 10 build 19044+ x64, WSL&nbsp;2, hardware virtualization',
+    spike2vpx: 'Windows 10 build 19044+ x64, WSL&nbsp;2, hardware virtualization; VPX 10.8 or later',
   },
   {
     topic: 'Administrator rights',
-    unspike: 'Not used; the VPX connector is registered for the current user',
+    unspike: 'Not needed to play; the VPX connector is registered for the current user',
     spike2vpx: 'Requested at setup (Virtual Machine Platform, WSL, controller registration)',
   },
   {
@@ -27,7 +32,7 @@ export const rows = [
   },
   {
     topic: 'Card image',
-    unspike: 'Read in place from <code>roms\\</code>; recognised by size and MD5',
+    unspike: 'Read in place from <code>roms\\</code>, recognised by size and MD5. The <b>Add game</b> wizard extracts Stern’s download into it and checks it',
     spike2vpx: 'Imported into a card cache (raw images or ZIP); option to get the image from Stern',
   },
   {
@@ -37,8 +42,8 @@ export const rows = [
   },
   {
     topic: 'Tables mapped',
-    unspike: '19 titles (30 maps), the same as spike2-vpx 0.5.1; a title plays once its card is known (16 cards today)',
-    spike2vpx: '19 titles (30 maps)',
+    unspike: '19 titles (31 maps), the same as spike2-vpx 0.6.1; a title plays once its card is known (16 cards today)',
+    spike2vpx: '19 titles (31 maps)',
   },
   {
     topic: 'Without Visual Pinball',
@@ -53,7 +58,7 @@ export const rows = [
   {
     topic: 'Cabinet lighting',
     unspike: '',
-    spike2vpx: 'Expression lighting (blades, speakers, topper)',
+    spike2vpx: 'Expression lighting through DOF (blades, speakers, topper), up to 24 segments per side',
   },
   {
     topic: 'Front ends',

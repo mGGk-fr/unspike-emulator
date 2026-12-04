@@ -5,7 +5,7 @@
 // kind: 'rom' (a table built for another ROM, rewired to the SPIKE 2 machine) or
 // 'tribute' (a scripted table, kept as a shadow game while the machine plays).
 
-export const SPIKE2VPX_MAPS = '0.5.1';
+export const SPIKE2VPX_MAPS = '0.6.1';
 
 export const tables = [
   { game: 'Aerosmith', editions: 'Pro', kind: 'tribute',
@@ -17,7 +17,10 @@ export const tables = [
   { game: 'Black Knight: Sword of Rage', editions: 'LE', kind: 'tribute',
     releases: [{ title: 'Black Knight Sword Of Rage LE', url: 'https://vpuniverse.com/files/file/32118-black-knight-sword-of-rage-stern-2019/' }] },
   { game: 'Deadpool', editions: 'Pro', kind: 'tribute',
-    releases: [{ title: 'JP’s Deadpool 7.0.0 or 6.1.0', url: 'https://www.vpforums.org/index.php?app=downloads&showfile=15967' }] },
+    releases: [
+      { title: 'JP’s Deadpool 7.0.0 or 6.1.0', url: 'https://www.vpforums.org/index.php?app=downloads&showfile=15967' },
+      { title: 'Deadpool v610 nfozzy Color Rush 1.0.0', url: 'https://vpuniverse.com/files/file/28212-deadpool-v610-nfozzy-color-rush/' },
+    ] },
   { game: 'Foo Fighters', editions: 'Pro, LE', kind: 'tribute',
     releases: [{ title: 'JP’s Foo Fighters 0.5.0', url: 'https://www.vpforums.org/index.php?app=downloads&showfile=19519' }] },
   { game: 'Godzilla', editions: 'LE', kind: 'rom',
@@ -57,4 +60,4 @@ export const tables = [
     releases: [{ title: 'TMNT (Stern–Data East mash-up) v2.86d', url: 'https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/' }] },
 ];
 
-export const MAP_COUNT = 30;
+export const MAP_COUNT = 31;
