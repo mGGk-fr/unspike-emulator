@@ -153,7 +153,7 @@ vpx\                          tables prepared for Visual Pinball
 licenses\                     component licences
 ```
 
-1. Copy your card image (`.raw` or `.img`) into `roms\`.
+1. Copy your card image (`.raw` or `.img`) into `roms\`, or let the launcher's **Add game** wizard do it: it links to the download page, extracts the downloaded `.zip` into `roms\` while checking its MD5, then prepares the game's Visual Pinball table, with progress shown at every step.
 2. Start `unspike-launcher.exe`, choose **Test**, select a game marked *compatible* and press **Start**. The first MD5 check of an image takes a few seconds (a little longer for a 16 GB card); the result is cached.
 3. Default keys follow Visual Pinball's layout. You can change them under **Config › Cabinet keys**.
 
@@ -187,7 +187,7 @@ unspike (--tar <guest.tar> | --card <card.raw> --root-part N [--boot-part N])
 
 The connector takes the place of [Visual PinMAME](https://github.com/vpinball/pinmame): the SPIKE 2 game runs in UnSpike, the table is its playfield.
 
-1. In the launcher, open **Config › Prepare table** and pick your copy of a supported table. The original is only read.
+1. In the launcher, open **Config › Prepare table** and pick your copy of a supported table, or use **Add game**, which accepts only the tables made for the chosen card. The original is only read.
 2. UnSpike recognises the table and checks its release and its signature (the MAC that Visual Pinball verifies). It then writes a rewired copy, `vpx\<name> (UnSpike).vpx`, signs that copy again, and registers `unspike-vpx.dll` for the current Windows user (HKCU; no administrator needed). `register-vpx.exe` in the program folder does the same on its own (it asks for administrator elevation): it detects whether `UnSpike.Controller` is already registered and whether that DLL is outdated, then offers Install, Update, Reinstall or Uninstall. Run it after moving or copying the folder (`register-vpx.exe /u` uninstalls without asking; `/install` and `/status` are also available).
 3. Open the copy in [Visual Pinball X](https://github.com/vpinball/vpinball) (64-bit). The game starts with the table, and its screen opens in a window of its own. Closing the table stops the game.
 
@@ -324,6 +324,8 @@ The game list is `site/src/data/games.js` and the comparison table `site/src/dat
 - the build-specific guest variables.
 
 The file's header documents every key. The launcher only starts images whose MD5 is listed.
+
+**The Add game wizard's links.** `compat/wizard.ini` (compiled in as well) gives each card its `rom_url`, the download page of its image (by default `[_common] rom_url`, Stern's [SD card images](https://www.sternpinball.com/support/sd-cards/) page). Optionally, it also gives `tables`, the maps that run it (by default, the maps of its `game`), and `table_url`.
 
 **A table.** The maps come from spike2-vpx. To take a newer release's:
 1. Run `python -I tools/import-vpx-maps.py <spike2-vpx folder>`. It copies every `*.shadow.json` and `*.vpxmap.json` into `compat/vpx/`, adds the MIT credit, renames the output to `… (UnSpike).vpx` and rewrites `src/vpx/maps_list.h`.

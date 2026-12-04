@@ -68,13 +68,53 @@ std::vector<std::string> supported_tables() {
     return out;
 }
 
-bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepared& out, std::string& err) {
+namespace {
+TableInfo info(const BuiltinMap& b, const json::Value& m) {
+    const auto& t = m["table"];
+    return {b.stem, t["name"].str, t["by"].str, t["where"].str, t["url"].str, m["output"].str, describe(m)};
+}
+bool in(const std::vector<std::string>& v, const char* s) {
+    for (auto& x : v)
+        if (x == s) return true;
+    return false;
+}
+}  // namespace
+
+std::vector<TableInfo> tables_for_game(const std::string& game) {
+    std::vector<TableInfo> out;
+    for (auto& b : kMaps) {
+        json::Value m;
+        if (!::vpx::map_json(b, m)) continue;
+        const std::string g = m.get("game") && !m["game"].str.empty() ? m["game"].str : std::string(b.title);
+        if (g == game) out.push_back(info(b, m));
+    }
+    return out;
+}
+
+std::vector<TableInfo> tables_by_stem(const std::vector<std::string>& stems) {
+    std::vector<TableInfo> out;
+    for (auto& s : stems)
+        for (auto& b : kMaps) {
+            json::Value m;
+            if (s == b.stem && ::vpx::map_json(b, m)) out.push_back(info(b, m));
+        }
+    return out;
+}
+
+bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepared& out, std::string& err,
+                   const std::vector<std::string>& only, const Progress& progress) {
+    auto step = [&](int i, const char* what) {
+        if (progress) progress(i, kPrepareSteps, what);
+    };
+    step(1, "Opening the table");
     Table t;
     if (!t.load(src, err)) return false;
+    step(2, "Identifying the table");
     const Bytes script = t.script();
     const BuiltinMap* pick = nullptr;
     json::Value m;
     for (auto& b : kMaps) {
+        if (!only.empty() && !in(only, b.stem)) continue;
         json::Value c;
         if (!::vpx::map_json(b, c)) continue;
         if (!detect(script, c)) continue;
@@ -87,6 +127,17 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
         m = std::move(c);
         break;
     }
+    if (!pick && !only.empty()) {
+        std::string other;  // which table it is, if UnSpike knows it for another card
+        for (auto& b : kMaps) {
+            json::Value c;
+            if (::vpx::map_json(b, c) && detect(script, c)) { other = describe(c); break; }
+        }
+        err = other.empty() ? "this is not a table for this game. The tables it can be:"
+                            : "this is " + other + ", not a table for this game. The tables it can be:";
+        for (auto& ti : tables_by_stem(only)) err += "\n  " + ti.describe;
+        return false;
+    }
     if (!pick) {
         err = "UnSpike has no map for this table. The tables it can prepare:";
         for (auto& s : supported_tables()) err += "\n  " + s;
@@ -98,6 +149,7 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
         err = "that is the prepared table: choose the original";
         return false;
     }
+    step(3, "Checking its signature");
     if (!t.verify()) {
         err = "the table does not verify against its own signature (MAC): it was changed outside "
               "Visual Pinball, or it is a file version this patcher does not know";
@@ -106,10 +158,13 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
     out.report.push_back("table: " + describe(m) + " -> " + pick->title);
     out.report.push_back("source verifies: MAC " + hex(t.mac) + ", file version " + std::to_string(t.version) + ", " +
                          std::to_string(t.items.size()) + " items, " + std::to_string(t.sounds.size()) + " sounds");
+    step(4, "Patching the table");
     Patched p;
     if (!(pick->shadow ? patch_shadow(t, m, p, err) : patch_rom(t, m, p, err))) return false;
+    step(5, "Writing the prepared copy");
     Bytes mac;
     if (!write_patched(t, out.dst, &p.script, p.items, p.streams, mac, err)) return false;
+    step(6, "Checking the copy");
     Table check;
     if (!check.load(out.dst, err)) return false;
     if (!check.verify()) {
@@ -121,6 +176,7 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
                          std::to_string(p.streams.size()) + " sounds muted");
     for (auto& r : p.report) out.report.push_back(r);
     // the new script beside the table, to read (the table carries its own copy)
+    step(7, "Writing its script");
     const std::wstring sp = out.dst.substr(0, out.dst.size() - 4) + L".script.vbs";
     if (FILE* f = _wfopen(sp.c_str(), L"wb")) {
         fwrite(p.script.data(), 1, p.script.size(), f);

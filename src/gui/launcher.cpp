@@ -1,5 +1,6 @@
-// launcher.cpp - unspike-launcher: the main menu (Test, Config, About, Exit); Test picks a game,
-// starts it and watches it.
+// launcher.cpp - unspike-launcher: the main menu (Test, Add game, Config, About, Exit); Test picks
+// a game, starts it and watches it; Add game is a wizard that puts a card image into roms\ and
+// prepares its Visual Pinball table (rom_import.cpp, vpx/patch_table.cpp).
 //
 // UnSpike runs from its own folder and keeps everything in it:
 //
@@ -26,12 +27,14 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <windowsx.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <deque>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -41,6 +44,8 @@
 #include "../keys.h"
 #include "../version.h"
 #include "compat_ini.h"  // kCompatIni: compat/roms.ini, generated at build time
+#include "wizard_ini.h"  // kWizardIni: compat/wizard.ini, the Add game wizard's links
+#include "rom_import.h"
 #include "unspike_vbs.h"  // kUnSpikeVbs: compat/vpx/UnSpike.vbs
 #include "../vpx/patch_table.h"
 
@@ -64,14 +69,17 @@ namespace {
 enum : int {
     ID_LIST = 100, ID_DISPLAY, ID_VERBOSE, ID_STRACE, ID_HZ, ID_EXTRA,
     ID_START, ID_STOP, ID_RESCAN, ID_OPEN_ROMS, ID_OPEN_NVRAM, ID_CLEAR, ID_LOG, ID_STATUS, ID_FILTER,
-    ID_MENU_TEST, ID_MENU_CONFIG, ID_MENU_ABOUT, ID_MENU_EXIT, ID_BACK,
+    ID_MENU_TEST, ID_MENU_ADD, ID_MENU_CONFIG, ID_MENU_ABOUT, ID_MENU_EXIT, ID_BACK,
     ID_OPEN_ROOT, ID_OPEN_LOGS, ID_OPEN_LICENSES,
     ID_KEYLIST, ID_KEY_CHANGE, ID_KEY_CLEAR, ID_KEY_RESET,
     ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH, ID_AZAHAR,
+    ID_WZ_LIST, ID_WZ_TABLES, ID_WZ_LINK, ID_WZ_PICK, ID_WZ_PICK_IMG, ID_WZ_PREV, ID_WZ_NEXT, ID_WZ_CANCEL, ID_WZ_OPEN, ID_WZ_COPY,
+    ID_WZ_REPORT, ID_WZ_PATH,
 };
 constexpr const wchar_t* kVersion = UNSPIKE_W(UNSPIKE_VERSION);
-enum Page { PAGE_MENU, PAGE_TEST, PAGE_CONFIG, PAGE_ABOUT };
-constexpr UINT WM_APP_EXITED = WM_APP + 1, WM_APP_SCANNED = WM_APP + 2;
+enum Page { PAGE_MENU, PAGE_TEST, PAGE_CONFIG, PAGE_ABOUT, PAGE_WIZARD, PAGE_COUNT };
+constexpr int kTiles = 5;  // the menu: Test, Add game, Config, About, Exit
+constexpr UINT WM_APP_EXITED = WM_APP + 1, WM_APP_SCANNED = WM_APP + 2, WM_APP_WIZARD = WM_APP + 3;
 constexpr UINT_PTR TIMER_ID = 1;
 
 // --- strings -----------------------------------------------------------------
@@ -931,9 +939,43 @@ int vpx_main(const std::wstring& game, const std::wstring& handoff) {
     return int(code);
 }
 
-// Config > Prepare table: the user's own copy of the table becomes vpx\<name> (UnSpike).vpx
+// Preparing a table: the user's own copy of the table becomes vpx\<name> (UnSpike).vpx
 // with UnSpike.vbs beside it, and UnSpike.Controller is registered for this user.
-// The source is only read; Visual Pinball opens the copy.
+// The source is only read; Visual Pinball opens the copy. Config > Prepare table
+// and the Add game wizard (on its worker thread, with `progress`) both come here.
+struct PrepResult {
+    bool ok = false, registered = false;
+    unspike::vpx::Prepared prep;
+    std::string err;
+};
+constexpr int kPrepSteps = unspike::vpx::kPrepareSteps + 1;  // + registering UnSpike.Controller
+PrepResult prepare_vpx_core(const std::wstring& src, const std::vector<std::string>& only,
+                            const unspike::vpx::Progress& progress = {}) {
+    PrepResult r;
+    const std::wstring out_dir = in_root(L"vpx");
+    CreateDirectoryW(out_dir.c_str(), nullptr);
+    auto step = [&](int i, int, const char* what) {
+        if (progress) progress(i, kPrepSteps, what);
+    };
+    r.ok = unspike::vpx::prepare_table(src, out_dir, r.prep, r.err, only, step);
+    if (!r.ok) return r;
+    step(kPrepSteps, 0, "Registering UnSpike.Controller");
+    // the system script the table loads from its own folder
+    if (FILE* f = _wfopen((out_dir + L"\\UnSpike.vbs").c_str(), L"wb")) {
+        fwrite(kUnSpikeVbs, 1, sizeof kUnSpikeVbs, f);
+        fclose(f);
+    }
+    // UnSpike.Controller, for this user (HKCU): no administrator needed
+    HRESULT hr = E_FAIL;
+    if (HMODULE dll = LoadLibraryW(in_root(L"unspike-vpx.dll").c_str())) {
+        if (auto reg = reinterpret_cast<HRESULT(__stdcall*)()>(GetProcAddress(dll, "DllRegisterServer"))) hr = reg();
+        FreeLibrary(dll);
+    }
+    r.registered = SUCCEEDED(hr);
+    return r;
+}
+
+// Config > Prepare table: any table UnSpike has a map for
 void prepare_vpx() {
     wchar_t file[MAX_PATH] = L"";
     const std::wstring dir = cfg_get(L"vpx_source_dir", L"");
@@ -948,37 +990,213 @@ void prepare_vpx() {
     if (!GetOpenFileNameW(&of)) return;
     std::wstring src = file;
     cfg_set(L"vpx_source_dir", src.substr(0, src.find_last_of(L"\\/")));
-    const std::wstring out_dir = in_root(L"vpx");
-    CreateDirectoryW(out_dir.c_str(), nullptr);
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
-    unspike::vpx::Prepared prep;
-    std::string err;
-    const bool ok = unspike::vpx::prepare_table(src, out_dir, prep, err);
-    const std::wstring& dst = prep.dst;
-    const std::vector<std::string>& rep = prep.report;
+    const PrepResult r = prepare_vpx_core(src, {});
     std::wstring msg;
-    if (ok) {
-        // the system script the table loads from its own folder
-        if (FILE* f = _wfopen((out_dir + L"\\UnSpike.vbs").c_str(), L"wb")) {
-            fwrite(kUnSpikeVbs, 1, sizeof kUnSpikeVbs, f);
-            fclose(f);
-        }
-        // UnSpike.Controller, for this user (HKCU): no administrator needed
-        HRESULT hr = E_FAIL;
-        if (HMODULE dll = LoadLibraryW(in_root(L"unspike-vpx.dll").c_str())) {
-            if (auto reg = reinterpret_cast<HRESULT(__stdcall*)()>(GetProcAddress(dll, "DllRegisterServer"))) hr = reg();
-            FreeLibrary(dll);
-        }
-        msg = L"Prepared:\n" + dst + L"\n\nOpen it in Visual Pinball X (64-bit) and play: the game starts in UnSpike "
+    if (r.ok) {
+        msg = L"Prepared:\n" + r.prep.dst + L"\n\nOpen it in Visual Pinball X (64-bit) and play: the game starts in UnSpike "
               L"with the table, its screen in a window of its own.\n";
-        if (FAILED(hr)) msg += L"\nWARNING: unspike-vpx.dll could not be registered: the table will not find UnSpike.Controller.\n";
+        if (!r.registered) msg += L"\nWARNING: unspike-vpx.dll could not be registered: the table will not find UnSpike.Controller.\n";
         msg += L"\nDetails:";
-        for (auto& r : rep) msg += L"\n\x2022 " + widen(r);
+        for (auto& line : r.prep.report) msg += L"\n\x2022 " + widen(line);
     } else {
-        msg = L"The table was not prepared:\n" + widen(err);
+        msg = L"The table was not prepared:\n" + widen(r.err);
     }
     SetCursor(old);
-    MessageBoxW(g_wnd, msg.c_str(), L"UnSpike for Visual Pinball", ok ? MB_ICONINFORMATION : MB_ICONERROR);
+    MessageBoxW(g_wnd, msg.c_str(), L"UnSpike for Visual Pinball", r.ok ? MB_ICONINFORMATION : MB_ICONERROR);
+}
+
+// --- the Add game wizard: data and work ------------------------------------------
+// Every known card is offered (roms.ini); compat/wizard.ini adds where to download
+// its image and which table maps run it (by default the maps of its game=).
+// The two long jobs - putting the card image into roms\ (rom_import.cpp) and
+// preparing the table - run on g_wz_thread and report through g_wz_prog, posting
+// WM_APP_WIZARD (wParam 0: progress, at most ~10 times a second; 1: finished).
+struct WzCard {
+    int compat = -1;                                  // index in g_compat
+    std::wstring rom_url, table_url;
+    std::wstring rom_zip;                             // the file to download from rom_url (roms.ini file= + .zip)
+    std::vector<unspike::vpx::TableInfo> tables;      // the tables that run it (may be none)
+};
+std::vector<WzCard> g_wz_cards;
+
+void load_wizard() {
+    g_wz_cards.clear();
+    const auto ini = parse_ini(reinterpret_cast<const char*>(kWizardIni), sizeof kWizardIni);
+    std::wstring common_url;  // [_common] rom_url: Stern's one page of card images
+    for (auto& [sec, kv] : ini)
+        if (sec == L"_common") common_url = ini_get(kv, L"rom_url");
+    for (size_t i = 0; i < g_compat.size(); i++) {
+        WzCard w;
+        w.compat = int(i);
+        w.rom_url = common_url;
+        std::vector<std::string> stems;
+        for (auto& [sec, kv] : ini)
+            if (_wcsicmp(sec.c_str(), g_compat[i].id.c_str()) == 0) {
+                if (const std::wstring u = ini_get(kv, L"rom_url"); !u.empty()) w.rom_url = u;
+                w.table_url = ini_get(kv, L"table_url");
+                w.rom_zip = ini_get(kv, L"rom_zip");
+                for (auto& t : split(ini_get(kv, L"tables"), L',')) {
+                    const std::string st = narrow(t);
+                    const size_t a = st.find_first_not_of(' '), z = st.find_last_not_of(' ');
+                    if (a != std::string::npos) stems.push_back(st.substr(a, z - a + 1));
+                }
+            }
+        if (w.rom_zip.empty()) w.rom_zip = g_compat[i].file + L".zip";  // Stern's name: the image's, zipped
+        w.tables = stems.empty() ? unspike::vpx::tables_for_game(narrow(g_compat[i].game)) : unspike::vpx::tables_by_stem(stems);
+        g_wz_cards.push_back(w);
+    }
+}
+
+struct WzProgress {
+    std::wstring phase;                 // what is going on now
+    unsigned long long done = 0, total = 0;  // bytes; total 0: counted in steps
+    int step = 0, steps = 0;
+    ULONGLONG t0 = 0;                   // when this phase started
+    std::vector<std::wstring> log;      // finished steps, for the report box (drained by the window)
+    bool finished = false, ok = false;
+    std::wstring err, dst;              // the result
+    std::vector<std::wstring> details;  // the table patcher's report
+};
+std::mutex g_wz_mu;
+WzProgress g_wz_prog;                   // under g_wz_mu
+std::thread g_wz_thread;
+std::atomic<bool> g_wz_busy{false}, g_wz_cancel{false};
+ULONGLONG g_wz_posted = 0;              // the worker's last progress post
+bool g_rescan_pending = false;          // a card was installed during a scan: scan again after it
+
+std::wstring fmt_gb(unsigned long long b) {
+    wchar_t s[32];
+    swprintf(s, 32, L"%.2f GB", b / 1e9);
+    return s;
+}
+std::wstring fmt_secs(ULONGLONG s) {
+    wchar_t b[32];
+    if (s >= 3600) swprintf(b, 32, L"%llu h %02llu min", s / 3600, s / 60 % 60);
+    else if (s >= 60) swprintf(b, 32, L"%llu min %02llu s", s / 60, s % 60);
+    else swprintf(b, 32, L"%llu s", s);
+    return b;
+}
+// under g_wz_mu: a new phase
+void wz_phase(const std::wstring& what) {
+    g_wz_prog.phase = what;
+    g_wz_prog.done = g_wz_prog.total = 0;
+    g_wz_prog.t0 = GetTickCount64();
+}
+void wz_post(bool force) {
+    const ULONGLONG now = GetTickCount64();
+    if (!force && now - g_wz_posted < 100) return;
+    g_wz_posted = now;
+    PostMessageW(g_wnd, WM_APP_WIZARD, 0, 0);
+}
+
+// the MD5 cache entry the roms scan would write, so it does not hash the new image again
+void cache_md5(const std::wstring& path, const std::wstring& md5) {
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa)) return;
+    const unsigned long long size = (unsigned long long)(fa.nFileSizeHigh) << 32 | fa.nFileSizeLow;
+    wchar_t st[64];
+    swprintf(st, 64, L"%llu|%08lx%08lx", size, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
+    const std::wstring name = path.substr(path.find_last_of(L"\\/") + 1);
+    WritePrivateProfileStringW(L"md5", name.c_str(), (std::wstring(st) + L"|" + md5).c_str(), in_root(L"config\\romcache.ini").c_str());
+}
+
+void wz_rom_worker(std::wstring src, int ci) {
+    using unspike::rom::Phase;
+    const Compat c = g_compat[ci];
+    const unspike::rom::Card card{c.file, c.md5, c.size};
+    Phase last = Phase::Done;
+    bool first = true;
+    auto report = [&](Phase ph, unsigned long long done, unsigned long long total, const std::wstring& note) {
+        std::lock_guard lk(g_wz_mu);
+        auto& p = g_wz_prog;
+        const bool changed = first || ph != last;
+        first = false;
+        last = ph;
+        if (changed) {
+            switch (ph) {
+            case Phase::Archive: wz_phase(L"Reading the archive's contents"); break;
+            case Phase::Space: wz_phase(L"Checking the free space"); break;
+            case Phase::Extract: wz_phase(L"Extracting the card image into roms\\"); break;
+            case Phase::Copy: wz_phase(L"Copying the card image into roms\\"); break;
+            case Phase::Verify: wz_phase(L"Verifying the image's MD5"); break;
+            case Phase::Done: wz_phase(L"Card image installed"); break;
+            }
+        }
+        p.done = done;
+        p.total = total;
+        bool force = changed;
+        // the finished steps, for the report box
+        if (ph == Phase::Archive && total == 1 && done == 1) { p.log.push_back(L"\x2713 Archive read: it holds " + note); force = true; }
+        if (ph == Phase::Space && done == 1) { p.log.push_back(L"\x2713 Enough free space for " + fmt_gb(c.size)); force = true; }
+        if ((ph == Phase::Extract || ph == Phase::Copy) && total && done == total) {
+            const ULONGLONG ms = std::max<ULONGLONG>(1, GetTickCount64() - p.t0);
+            wchar_t b[160];
+            swprintf(b, 160, L"\x2713 %s %s in %s (%.0f MB/s)", ph == Phase::Extract ? L"Extracted" : L"Copied",
+                     fmt_gb(total).c_str(), fmt_secs(ms / 1000).c_str(), total / 1e3 / ms);
+            p.log.push_back(b);
+            force = true;
+        }
+        if (ph == Phase::Verify && done == 1) { p.log.push_back(L"\x2713 MD5 matches the card: " + note); force = true; }
+        if (ph == Phase::Done) { p.log.push_back(L"\x2713 Installed: " + note); force = true; }
+        wz_post(force);
+    };
+    std::wstring dst, err;
+    const bool ok = unspike::rom::import_card(src, in_root(L"roms"), card, g_wz_cancel, report, dst, err);
+    if (ok) cache_md5(dst, c.md5);
+    {
+        std::lock_guard lk(g_wz_mu);
+        g_wz_prog.finished = true;
+        g_wz_prog.ok = ok;
+        g_wz_prog.err = err;
+        g_wz_prog.dst = dst;
+    }
+    PostMessageW(g_wnd, WM_APP_WIZARD, 1, 0);
+}
+
+void wz_table_worker(std::wstring src, std::vector<std::string> only) {
+    int prev = 0;
+    std::wstring prev_what;
+    auto progress = [&](int step, int steps, const char* what) {
+        std::lock_guard lk(g_wz_mu);
+        if (prev) g_wz_prog.log.push_back(L"\x2713 " + prev_what);
+        prev = step;
+        prev_what = widen(what);
+        wz_phase(prev_what);
+        g_wz_prog.step = step;
+        g_wz_prog.steps = steps;
+        wz_post(true);
+    };
+    const PrepResult r = prepare_vpx_core(src, only, progress);
+    {
+        std::lock_guard lk(g_wz_mu);
+        auto& p = g_wz_prog;
+        if (r.ok && prev) p.log.push_back(L"\x2713 " + prev_what);
+        p.finished = true;
+        p.ok = r.ok;
+        p.dst = r.prep.dst;
+        p.err = widen(r.err);
+        if (r.ok && !r.registered)
+            p.log.push_back(L"! unspike-vpx.dll could not be registered: run register-vpx.exe, or the table will not "
+                            L"find UnSpike.Controller");
+        for (auto& line : r.prep.report) p.details.push_back(widen(line));
+    }
+    PostMessageW(g_wnd, WM_APP_WIZARD, 1, 0);
+}
+
+// starts a job (the window shows its progress)
+template <class F, class... A>
+void wz_start(F f, A... args) {
+    if (g_wz_busy) return;
+    if (g_wz_thread.joinable()) g_wz_thread.join();
+    {
+        std::lock_guard lk(g_wz_mu);
+        g_wz_prog = WzProgress{};
+        g_wz_prog.t0 = GetTickCount64();
+    }
+    g_wz_cancel = false;
+    g_wz_busy = true;
+    g_wz_thread = std::thread(f, args...);
 }
 
 // --- pages -------------------------------------------------------------------------
@@ -990,12 +1208,29 @@ void prepare_vpx() {
 // The window is a narrow column, 300 px wide at 100 % scale: this is a setup
 // tool, the games themselves run in unspike.exe's own window.
 Page g_page = PAGE_MENU;
-HWND g_back, g_menu_btn[4], g_about_text, g_open_licenses;
+HWND g_back, g_menu_btn[kTiles], g_about_text, g_open_licenses;
 HWND g_open_root, g_open_logs;
 HWND g_keylist, g_key_change, g_key_clear, g_key_reset;
 HWND g_vpx_prepare, g_open_vpx;
 int g_capture = -1;  // the keylist row waiting for a key, or -1
-std::vector<HWND> g_pages[4];
+std::vector<HWND> g_pages[PAGE_COUNT];
+
+// the Add game wizard's page: four steps (the game, its card image, its table, done)
+HWND g_wz_list, g_wz_tables, g_wz_link, g_wz_pick, g_wz_pick_img, g_wz_prev, g_wz_next, g_wz_stop, g_wz_open, g_wz_copy;
+HWND g_wz_report, g_wz_path;
+HWND g_wz_title, g_wz_body, g_wz_phase, g_wz_detail;  // never shown: the page paints their text
+enum WzStep { WZ_GAME, WZ_ROM, WZ_TABLE, WZ_DONE };
+enum class Bar { Off, Run, Ok, Fail };
+struct Wz {
+    WzStep step = WZ_GAME;
+    int card = -1;              // index in g_wz_cards
+    bool rom_ok = false, table_ok = false;
+    std::wstring rom_path, vpx_path;
+    enum Job { None, Rom, Table } job = None;
+    Bar bar = Bar::Off;
+    double frac = 0;            // the bar's fill, 0..1
+    RECT bar_rc{}, steps_rc{};  // where layout() put them
+} g_wz;
 
 namespace ui {
 const COLORREF BG_TOP = RGB(0x1A, 0x1D, 0x25), BG_BOTTOM = RGB(0x0D, 0x0F, 0x13);
@@ -1009,7 +1244,7 @@ HFONT* const all_fonts[] = {&logo, &tagline, &tile_title, &tile_desc, &icon, &ch
                             &section, &row_title, &fine, &body, &mono, &btn, &icon_s};
 HBRUSH card_brush;
 HWND hover;      // the owner-drawn button under the mouse
-int outer_w;     // the window's width (300 px of visible frame), for WM_GETMINMAXINFO
+int outer_w;     // the window's narrowest width (300 px of visible frame), for WM_GETMINMAXINFO
 
 // what an owner-drawn button is; its label is its window text
 enum Kind { K_TILE, K_BTN, K_TOGGLE, K_BACK };
@@ -1032,7 +1267,7 @@ struct Label {
 };
 std::vector<Label> labels;
 std::vector<RECT> cards;
-struct Geo { RECT logo, tag, tiles[4], foot; } geo;  // the menu page
+struct Geo { RECT logo, tag, tiles[kTiles], foot; } geo;  // the menu page
 
 int S(int v) { return MulDiv(v, g_wnd ? GetDpiForWindow(g_wnd) : 96, 96); }
 
@@ -1079,14 +1314,21 @@ void make_fonts() {
     if (!card_brush) card_brush = CreateSolidBrush(CARD);
 }
 
-// the window's width: 300 px of visible frame (Windows 11's invisible resize
-// borders come on top), whatever the height
-void fit_width(int height = 0) {
+// Windows 11's invisible resize borders, which come on top of the visible frame
+int frame_extra() {
     RECT wr, fr;
     GetWindowRect(g_wnd, &wr);
-    if (FAILED(DwmGetWindowAttribute(g_wnd, DWMWA_EXTENDED_FRAME_BOUNDS, &fr, sizeof fr))) fr = wr;
-    outer_w = S(300) + (wr.right - wr.left) - (fr.right - fr.left);
-    SetWindowPos(g_wnd, nullptr, 0, 0, outer_w, height ? height : wr.bottom - wr.top,
+    if (FAILED(DwmGetWindowAttribute(g_wnd, DWMWA_EXTENDED_FRAME_BOUNDS, &fr, sizeof fr))) return 0;
+    return (wr.right - wr.left) - (fr.right - fr.left);
+}
+// the narrowest the window goes: 300 px of visible frame
+void update_min_width() { outer_w = S(300) + frame_extra(); }
+// the window's width: w px of visible frame, whatever the height
+void fit_width(int w, int height = 0) {
+    RECT wr;
+    GetWindowRect(g_wnd, &wr);
+    update_min_width();
+    SetWindowPos(g_wnd, nullptr, 0, 0, S(w) + frame_extra(), height ? height : wr.bottom - wr.top,
                  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
@@ -1094,15 +1336,15 @@ void fit_width(int height = 0) {
 void compute(int W, int H) {
     const int colw = W - 2 * S(16), row = S(54), gap = S(8), sep = S(14);
     const int logo_h = S(44), tag_h = S(22), below = S(24);
-    const int total = logo_h + tag_h + below + 4 * row + 3 * gap + sep;
+    const int total = logo_h + tag_h + below + kTiles * row + (kTiles - 1) * gap + sep;
     const int x0 = (W - colw) / 2;
     int y = std::max(S(20), (H - total) / 2 - S(16));
     geo.logo = {x0, y, x0 + colw, y + logo_h};
     y += logo_h;
     geo.tag = {x0 + S(2), y, x0 + colw, y + tag_h};
     y += tag_h + below;
-    for (int i = 0; i < 4; i++) {
-        if (i == 3) y += sep;  // Exit, apart from the rest
+    for (int i = 0; i < kTiles; i++) {
+        if (i == kTiles - 1) y += sep;  // Exit, apart from the rest
         geo.tiles[i] = {x0, y, x0 + colw, y + row};
         y += row + gap;
     }
@@ -1185,11 +1427,12 @@ void draw_tile(HDC dc, int i, int w, int h, Look k) {
         Gdiplus::SolidBrush ab(gc(ACCENT));
         g.FillRectangle(&ab, Gdiplus::REAL(0), Gdiplus::REAL(S(14)), Gdiplus::REAL(S(3)), Gdiplus::REAL(h - 2 * S(14)));
     }
-    static const wchar_t* glyph[4] = {L"\xE768", L"\xE713", L"\xE946", L"\xE7E8"};  // Play, Settings, Info, Power
-    static const wchar_t* title[4] = {L"Test", L"Config", L"About", L"Exit"};
-    static const wchar_t* desc[4] = {nullptr, L"Display, keys and options", L"Version and credits", L"Close UnSpike"};
+    static const wchar_t* glyph[kTiles] = {L"\xE768", L"\xE710", L"\xE713", L"\xE946", L"\xE7E8"};  // Play, Add, Settings, Info, Power
+    static const wchar_t* title[kTiles] = {L"Test", L"Add game", L"Config", L"About", L"Exit"};
+    static const wchar_t* desc[kTiles] = {nullptr, L"Card image and table, step by step", L"Display, keys and options",
+                                          L"Version and credits", L"Close UnSpike"};
     const int pad = S(16), iw = S(22);
-    text(dc, icon, i == 3 ? MUTED : ACCENT, glyph[i], {pad, 0, pad + iw, h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    text(dc, icon, i == kTiles - 1 ? MUTED : ACCENT, glyph[i], {pad, 0, pad + iw, h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     const int tx = pad + iw + S(12), tr = w - pad - S(18);
     text(dc, tile_title, TEXT, title[i], {tx, S(8), tr, h / 2 + S(2)}, DT_LEFT | DT_BOTTOM | DT_SINGLELINE);
     const std::wstring dsc = i == 0 ? test_desc() : desc[i];
@@ -1282,6 +1525,52 @@ void draw_owned(const DRAWITEMSTRUCT* d) {
     DeleteDC(dc);
 }
 
+// the wizard's steps (numbered dots, the current one in the accent colour, the
+// finished ones ticked) and its progress bar
+void wizard_paint(HDC dc) {
+    static const wchar_t* names[4] = {L"Game", L"Card image", L"Table", L"Done"};
+    const RECT& sr = g_wz.steps_rc;
+    const int n = 4, cw = (sr.right - sr.left) / n, d = S(20);
+    Gdiplus::Graphics g(dc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    for (int i = 0; i + 1 < n; i++) {  // the lines between the dots
+        const int x0 = sr.left + cw * i + cw / 2 + d / 2 + S(4), x1 = sr.left + cw * (i + 1) + cw / 2 - d / 2 - S(4);
+        Gdiplus::Pen pen(gc(i < g_wz.step ? mix(GOOD, CARD, 0.3) : BORDER), Gdiplus::REAL(S(2)));
+        g.DrawLine(&pen, x0, int(sr.top + d / 2), x1, int(sr.top + d / 2));
+    }
+    for (int i = 0; i < n; i++) {
+        const int cx = sr.left + cw * i + cw / 2;
+        const Gdiplus::REAL x = Gdiplus::REAL(cx - d / 2), y = Gdiplus::REAL(sr.top);
+        const bool cur = i == g_wz.step, done = i < g_wz.step;
+        if (cur || done) {
+            Gdiplus::SolidBrush br(gc(cur ? ACCENT : mix(GOOD, CARD, 0.15)));
+            g.FillEllipse(&br, x, y, Gdiplus::REAL(d), Gdiplus::REAL(d));
+        } else {
+            Gdiplus::Pen pen(gc(MUTED), Gdiplus::REAL(S(1)) * 1.2f);
+            g.DrawEllipse(&pen, x, y, Gdiplus::REAL(d), Gdiplus::REAL(d));
+        }
+        const std::wstring num = done ? L"\xE73E" : std::to_wstring(i + 1);  // CheckMark
+        text(dc, done ? icon_s : fine, cur || done ? WHITE : MUTED, num.c_str(), {cx - d / 2, sr.top, cx + d / 2, sr.top + d},
+             DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        text(dc, fine, cur ? TEXT : MUTED, names[i], {cx - cw / 2, sr.top + d + S(3), cx + cw / 2, sr.bottom},
+             DT_CENTER | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
+    if (g_wz.bar == Bar::Off) return;
+    const RECT& b = g_wz.bar_rc;
+    const Gdiplus::REAL bw = Gdiplus::REAL(b.right - b.left), bh = Gdiplus::REAL(b.bottom - b.top);
+    Gdiplus::GraphicsPath track;
+    round_rect(track, Gdiplus::REAL(b.left), Gdiplus::REAL(b.top), bw, bh, bh / 2);
+    Gdiplus::SolidBrush tb(gc(CARD_DOWN));
+    g.FillPath(&tb, &track);
+    const double f = g_wz.bar == Bar::Run ? std::clamp(g_wz.frac, 0.0, 1.0) : 1.0;
+    if (f > 0) {
+        Gdiplus::GraphicsPath fill;
+        round_rect(fill, Gdiplus::REAL(b.left), Gdiplus::REAL(b.top), std::max(bh, Gdiplus::REAL(bw * f)), bh, bh / 2);
+        Gdiplus::SolidBrush fb(gc(g_wz.bar == Bar::Ok ? GOOD : g_wz.bar == Bar::Fail ? mix(ACCENT, BLACK, 0.2) : ACCENT));
+        g.FillPath(&fb, &fill);
+    }
+}
+
 // the window's own painting: backdrop, cards, labels (and the menu's logo)
 void paint(HDC target) {
     RECT cr;
@@ -1302,6 +1591,7 @@ void paint(HDC target) {
              geo.foot, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
     for (const RECT& r : cards) card(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, S(8), CARD, 255, BORDER, 1.0f);
+    if (g_page == PAGE_WIZARD) wizard_paint(dc);
     for (const Label& l : labels) {
         wchar_t buf[600];
         const wchar_t* s = l.s;
@@ -1423,6 +1713,8 @@ LRESULT list_draw(NMLVCUSTOMDRAW* cd) {
         }
         cb = status_color(st);
         if (st == St::Missing || st == St::Unknown) ca = MUTED;
+    } else if (h == g_wz_list) {
+        cb = wcscmp(b, L"ready") == 0 ? GOOD : MUTED;
     }
     const int pad = S(12), bw = text_w(dc, body, b);
     text(dc, body, cb, b, {r.right - pad - bw, r.top, r.right - pad, r.bottom}, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
@@ -1438,6 +1730,8 @@ const wchar_t* page_title(Page p) {
     case PAGE_TEST: return L"Test";
     case PAGE_CONFIG: return L"Config";
     case PAGE_ABOUT: return L"About";
+    case PAGE_WIZARD: return L"Add a game";
+    default: break;
     }
     return L"";
 }
@@ -1475,7 +1769,7 @@ void layout() {
 
     if (g_page == PAGE_MENU) {  // the logo is painted, only the tiles are windows
         ui::compute(W, H);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < kTiles; i++) {
             const RECT& r = ui::geo.tiles[i];
             place(g_menu_btn[i], r.left, r.top, r.right - r.left, r.bottom - r.top);
         }
@@ -1535,6 +1829,60 @@ void layout() {
     } else if (g_page == PAGE_ABOUT) {
         in_card(g_about_text, y, std::max(S(80), H - M - BH - G - y), S(12), S(10), M, W - M);
         place(g_open_licenses, M, H - M - BH, cw, BH);
+    } else if (g_page == PAGE_WIZARD) {
+        g_wz.steps_rc = {M, y, W - M, y + S(40)};
+        y += S(46);
+        label(y, S(20), nullptr, &ui::row_title, ui::TEXT, g_wz_title);
+        y += S(22);
+        const int body_h = S(76);  // up to 5 lines
+        label(y, body_h, nullptr, &ui::fine, ui::MUTED, g_wz_body,
+              DT_LEFT | DT_TOP | DT_WORDBREAK | DT_EDITCONTROL);  // EDITCONTROL: a long file name breaks too
+        y += body_h + S(4);
+        const int by = H - M - BH;  // the bottom row: Back / Next, or Cancel while working
+        if (IsWindowVisible(g_wz_stop)) place(g_wz_stop, M, by, cw, BH);
+        else if (IsWindowVisible(g_wz_prev)) row({g_wz_prev, g_wz_next}, by);
+        else place(g_wz_next, M, by, cw, BH);
+        const int bottom = by - G - S(2);
+        // the progress block: bar, what is going on, how far; then the report box
+        auto progress_block = [&](int& yy) {
+            g_wz.bar_rc = {M + S(2), yy + S(2), W - M - S(2), yy + S(8)};
+            yy += S(14);
+            label(yy, S(18), nullptr, &ui::row_title, g_wz.bar == Bar::Fail ? ui::ACCENT : g_wz.bar == Bar::Ok ? ui::GOOD : ui::TEXT,
+                  g_wz_phase);
+            yy += S(19);
+            label(yy, S(16), nullptr, &ui::fine, ui::MUTED, g_wz_detail);
+            yy += S(22);
+            in_card(g_wz_report, yy, std::max(S(56), bottom - yy), S(10), S(6), M, W - M);
+        };
+        if (g_wz.step == WZ_GAME) {
+            in_card(g_wz_list, y, std::max(S(84), bottom - y), S(4), S(4), M, W - M);
+            ListView_SetColumnWidth(g_wz_list, 0, cw - 2 * S(4) - sb);
+            ListView_SetColumnWidth(g_wz_list, 1, 0);
+        } else if (g_wz.step == WZ_ROM || g_wz.step == WZ_TABLE) {
+            if (IsWindowVisible(g_wz_tables)) {
+                const int n = std::min(3, ListView_GetItemCount(g_wz_tables)), lh = n * S(28) + S(10);
+                in_card(g_wz_tables, y, lh, S(4), S(4), M, W - M);
+                ListView_SetColumnWidth(g_wz_tables, 0, cw - 2 * S(4) - (n < ListView_GetItemCount(g_wz_tables) ? sb : 0));
+                ListView_SetColumnWidth(g_wz_tables, 1, 0);
+                y += lh + G;
+            }
+            if (IsWindowVisible(g_wz_link)) {
+                place(g_wz_link, M, y, cw, BH);
+                y += BH + G;
+            }
+            if (IsWindowVisible(g_wz_pick)) {
+                if (IsWindowVisible(g_wz_pick_img)) row({g_wz_pick, g_wz_pick_img}, y);  // the card: a .zip, or an image
+                else place(g_wz_pick, M, y, cw, BH);
+                y += BH + S(12);
+            }
+            progress_block(y);
+        } else {  // done: where the table (or the card image) is
+            in_card(g_wz_path, y, S(64), S(10), S(7), M, W - M);
+            y += S(64) + G;
+            row({g_wz_open, g_wz_copy}, y);
+            y += BH + S(12);
+            in_card(g_wz_report, y, std::max(S(56), bottom - y), S(10), S(6), M, W - M);
+        }
     }
     InvalidateRect(g_wnd, nullptr, FALSE);
 }
@@ -1543,12 +1891,14 @@ void show_page(Page p) {
     if (g_page == PAGE_CONFIG && p != PAGE_CONFIG) save_settings();
     g_page = p;
     ui::hover = nullptr;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < PAGE_COUNT; i++)
         for (HWND h : g_pages[i]) ShowWindow(h, SW_HIDE);
-    for (HWND h : g_pages[p]) ShowWindow(h, SW_SHOW);
+    if (p != PAGE_WIZARD)  // the wizard shows what its step needs (wz_sync)
+        for (HWND h : g_pages[p]) ShowWindow(h, SW_SHOW);
     ShowWindow(g_back, p == PAGE_MENU ? SW_HIDE : SW_SHOW);
     layout();
     if (p == PAGE_TEST) SetFocus(g_list);
+    else if (p == PAGE_WIZARD) {}  // wz_sync sets it
     else if (p == PAGE_MENU) SetFocus(g_menu_btn[0]);
     else SetFocus(g_back);
 }
@@ -1619,8 +1969,9 @@ void create_controls() {
     g_back = ui::owned(mk(L"BUTTON", L"Main menu", WS_TABSTOP | BS_OWNERDRAW, ID_BACK), ui::K_BACK, L"\xE72B");
     // the menu's tiles: the text is what screen readers say; "&" gives each an
     // Alt key: Alt+T, Alt+C, Alt+A, Alt+X
-    const wchar_t* mt[4] = {L"&Test", L"&Config", L"&About", L"E&xit"};
-    for (int i = 0; i < 4; i++)
+    // Alt+D for Add game
+    const wchar_t* mt[kTiles] = {L"&Test", L"A&dd game", L"&Config", L"&About", L"E&xit"};
+    for (int i = 0; i < kTiles; i++)
         g_menu_btn[i] = ui::owned(mk(L"BUTTON", mt[i], WS_TABSTOP | BS_OWNERDRAW, ID_MENU_TEST + i), ui::K_TILE);
     g_info = mk(L"STATIC", L"", 0, -1);  // never shown: the Test page paints its text
 
@@ -1676,7 +2027,25 @@ void create_controls() {
     ui::dark(g_about_text);
     g_open_licenses = button(L"Licenses", ID_OPEN_LICENSES, L"\xE8B7");
 
-    g_pages[PAGE_MENU] = {g_menu_btn[0], g_menu_btn[1], g_menu_btn[2], g_menu_btn[3]};
+    // Add game
+    g_wz_list = list(ID_WZ_LIST, {L"Game", L"Status"});
+    g_wz_tables = list(ID_WZ_TABLES, {L"Table", L""});
+    g_wz_link = button(L"Open the download page", ID_WZ_LINK, L"\xE774");  // Globe
+    g_wz_pick = button(L"Extract a .zip", ID_WZ_PICK, L"\xE8E5", true);  // OpenFile
+    g_wz_pick_img = button(L"Copy an image", ID_WZ_PICK_IMG, L"\xE8C8");     // Copy
+    g_wz_prev = button(L"Back", ID_WZ_PREV, L"\xE72B");
+    g_wz_next = button(L"Next", ID_WZ_NEXT, L"\xE72A", true);
+    g_wz_stop = button(L"Cancel", ID_WZ_CANCEL, L"\xE711");
+    g_wz_open = button(L"Open folder", ID_WZ_OPEN, L"\xE8B7");
+    g_wz_copy = button(L"Copy path", ID_WZ_COPY, L"\xE8C8");
+    g_wz_report = mk(L"EDIT", L"", WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, ID_WZ_REPORT);
+    ui::dark(g_wz_report);
+    g_wz_path = mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY, ID_WZ_PATH);  // selectable, wraps
+    for (HWND* hs : {&g_wz_title, &g_wz_body, &g_wz_phase, &g_wz_detail}) *hs = mk(L"STATIC", L"", 0, -1);
+
+    g_pages[PAGE_MENU] = {g_menu_btn[0], g_menu_btn[1], g_menu_btn[2], g_menu_btn[3], g_menu_btn[4]};
+    g_pages[PAGE_WIZARD] = {g_wz_list, g_wz_tables, g_wz_link, g_wz_pick, g_wz_pick_img, g_wz_prev, g_wz_next, g_wz_stop,
+                            g_wz_open, g_wz_copy, g_wz_report, g_wz_path};
     g_pages[PAGE_TEST] = {g_list, g_start, g_stop, g_rescan, g_open_nvram, g_status, g_filter, g_clear, g_log};
     g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_hz, g_azahar, g_extra, g_open_root, g_open_roms,
                             g_open_logs, g_vpx_prepare, g_open_vpx, g_keylist, g_key_change, g_key_clear, g_key_reset};
@@ -1724,6 +2093,464 @@ void open_folder(const std::wstring& dir) {
     ShellExecuteW(g_wnd, L"open", dir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
+// --- the Add game wizard: the page -------------------------------------------------
+// 1 Game: pick a known card. 2 Card image: its download page, then the downloaded
+// .zip (or the image itself), extracted into roms\ and checked - skipped when the
+// card is already there. 3 Table: the table's download page, then the .vpx,
+// prepared into vpx\ - or skipped. 4 Done: where the table to open in Visual
+// Pinball X is. Each job shows a bar, the phase, the numbers, and a report of
+// the finished steps.
+int g_wz_table_sel = 0;
+
+void set_text(HWND h, const std::wstring& s) {
+    if (get_text(h) != s) SetWindowTextW(h, s.c_str());
+}
+void report_add(const std::wstring& line) {
+    const int len = GetWindowTextLengthW(g_wz_report);
+    SendMessageW(g_wz_report, EM_SETSEL, len, len);
+    SendMessageW(g_wz_report, EM_REPLACESEL, FALSE, LPARAM((len ? L"\r\n" + line : line).c_str()));
+}
+const WzCard* wz_card() { return g_wz.card >= 0 && g_wz.card < int(g_wz_cards.size()) ? &g_wz_cards[g_wz.card] : nullptr; }
+
+// a checked image of card `ci` in roms\ (the last scan's word)
+bool rom_ready(int ci, std::wstring& path) {
+    std::lock_guard lk(g_scan_mu);
+    for (auto& r : g_roms)
+        if (r.st == St::Ok && r.compat == ci) { path = r.path; return true; }
+    return false;
+}
+
+void wz_fill_games() {
+    const int keep = std::max(0, ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED));
+    SendMessageW(g_wz_list, WM_SETREDRAW, FALSE, 0);
+    ListView_DeleteAllItems(g_wz_list);
+    for (int i = 0; i < int(g_wz_cards.size()); i++) {
+        const WzCard& w = g_wz_cards[i];
+        std::wstring title = g_compat[w.compat].title, path;
+        const wchar_t* st = rom_ready(w.compat, path) ? L"ready" : w.tables.empty() ? L"no table" : L"";
+        LVITEMW it{};
+        it.mask = LVIF_TEXT;
+        it.iItem = i;
+        it.pszText = title.data();
+        ListView_InsertItem(g_wz_list, &it);
+        ListView_SetItemText(g_wz_list, i, 1, const_cast<wchar_t*>(st));
+    }
+    if (!g_wz_cards.empty()) {
+        const int sel = std::min(keep, int(g_wz_cards.size()) - 1);
+        ListView_SetItemState(g_wz_list, sel, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        ListView_EnsureVisible(g_wz_list, sel, FALSE);
+    }
+    SendMessageW(g_wz_list, WM_SETREDRAW, TRUE, 0);
+}
+
+std::wstring wz_table_url() {
+    const WzCard* w = wz_card();
+    if (!w || w->tables.empty()) return {};
+    const int i = std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1);
+    if (i == 0 && !w->table_url.empty()) return w->table_url;
+    return widen(w->tables[i].url);
+}
+
+// the step's texts, which controls it shows, which are enabled
+void wz_sync() {
+    const WzCard* w = wz_card();
+    const Compat* c = w ? &g_compat[w->compat] : nullptr;
+    const bool busy = g_wz_busy;
+    std::wstring title, body;
+    bool show_list = false, show_tables = false, show_link = false, show_pick = false, show_progress = false, show_done = false;
+    bool next_ok = false, link_ok = false;
+    const wchar_t* next_label = L"Next";
+    switch (g_wz.step) {
+    case WZ_GAME:
+        title = L"Which game?";
+        body = L"The games UnSpike runs. You need the game's card image (from its download page or your own SD card) "
+               L"and, to play it in Visual Pinball, one of its tables.";
+        show_list = true;
+        next_ok = ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED) >= 0;
+        break;
+    case WZ_ROM:
+        title = c->title;
+        show_progress = true;
+        if (g_wz.rom_ok && g_wz.job == Wz::None && g_wz.bar == Bar::Off) {
+            body = L"This card image is already in roms\\ and checked: nothing to do. Next.";
+        } else {
+            wchar_t b[1024];
+            swprintf(b, 1024, L"1. On %s, download %s (%.1f GB unpacked).\n2. Extract that .zip into roms\\, or copy "
+                              L"an image you already have (.raw / .img). Either way it is checked.",
+                     w->rom_url.empty() ? L"the card's download page" : L"Stern's page", w->rom_zip.c_str(), c->size / 1e9);
+            if (w->rom_url.empty()) wcscat_s(b, L"\nUnSpike has no download link for it yet.");
+            body = b;
+            show_link = show_pick = true;
+            link_ok = !w->rom_url.empty();
+        }
+        next_ok = g_wz.rom_ok;
+        break;
+    case WZ_TABLE:
+        title = L"Its Visual Pinball table";
+        show_progress = !w->tables.empty();
+        if (w->tables.empty()) {
+            body = L"No Visual Pinball table is wired to this game yet: it plays from Test, in its own window.";
+            next_ok = true;
+        } else {
+            const auto& t = w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)];
+            body = L"1. Download " + widen(t.describe) + L".\n2. Choose the .vpx: it is only read; the prepared copy goes in vpx\\.";
+            if (g_wz.table_ok && g_wz.bar == Bar::Off) body = L"Already prepared: " + g_wz.vpx_path + L"\nNext, or choose the .vpx to prepare it again.";
+            show_tables = w->tables.size() > 1;
+            show_link = show_pick = true;
+            link_ok = !wz_table_url().empty();
+            next_ok = true;
+            if (!g_wz.table_ok) next_label = L"Skip";
+        }
+        break;
+    case WZ_DONE:
+        show_done = true;
+        next_label = L"Finish";
+        next_ok = true;
+        if (!g_wz.vpx_path.empty()) {
+            title = L"Ready to play";
+            body = L"Open this table with Visual Pinball X (64-bit): the game starts in UnSpike with it, its screen in "
+                   L"a window of its own.";
+            set_text(g_wz_path, g_wz.vpx_path);
+        } else {
+            title = L"The card image is ready";
+            body = L"No table was prepared. Start the game from Test (main menu); a table can be prepared later from "
+                   L"here or from Config.";
+            set_text(g_wz_path, g_wz.rom_path);
+        }
+        break;
+    }
+    set_text(g_wz_title, title);
+    set_text(g_wz_body, body);
+    set_text(g_wz_next, next_label);
+    set_text(g_wz_pick, g_wz.step == WZ_TABLE ? L"Choose the downloaded .vpx..." : L"Extract a .zip");
+    auto show = [](HWND h, bool v) { ShowWindow(h, v ? SW_SHOW : SW_HIDE); };
+    show(g_wz_list, show_list);
+    show(g_wz_tables, show_tables);
+    show(g_wz_link, show_link);
+    show(g_wz_pick, show_pick);
+    show(g_wz_pick_img, show_pick && g_wz.step == WZ_ROM);
+    show(g_wz_report, show_progress || show_done);
+    show(g_wz_path, show_done);
+    show(g_wz_open, show_done);
+    show(g_wz_copy, show_done);
+    show(g_wz_stop, busy);
+    show(g_wz_prev, !busy && g_wz.step != WZ_GAME);
+    show(g_wz_next, !busy);
+    EnableWindow(g_wz_link, link_ok && !busy);
+    EnableWindow(g_wz_pick, !busy);
+    EnableWindow(g_wz_pick_img, !busy);
+    EnableWindow(g_wz_tables, !busy);
+    EnableWindow(g_wz_next, next_ok);
+    EnableWindow(g_wz_stop, busy && !g_wz_cancel);
+    if (!show_progress) g_wz.bar = Bar::Off;
+    layout();
+    // focus where the user goes next
+    HWND f = GetFocus();
+    if (!f || !IsWindowVisible(f) || !IsWindowEnabled(f) || GetParent(f) != g_wnd) {
+        HWND to = busy ? g_wz_stop : g_wz.step == WZ_GAME ? g_wz_list : next_ok ? g_wz_next : show_pick ? g_wz_pick : g_back;
+        SetFocus(to);
+    }
+}
+
+// the file to pick on Stern's page, in the report box (selectable, so it can be copied into the page's search)
+void wz_say_rom_file() {
+    const WzCard* w = wz_card();
+    if (!w) return;
+    const Compat& c = g_compat[w->compat];
+    report_add(L"File to download (" + c.title + L"):");
+    report_add(L"  " + w->rom_zip);
+}
+
+void wz_clear_progress() {
+    g_wz.bar = Bar::Off;
+    g_wz.frac = 0;
+    set_text(g_wz_phase, L"");
+    set_text(g_wz_detail, L"");
+    SetWindowTextW(g_wz_report, L"");
+}
+
+void wz_go(WzStep step) {
+    g_wz.step = step;
+    wz_clear_progress();
+    const WzCard* w = wz_card();
+    if (step == WZ_GAME) {
+        wz_fill_games();
+    } else if (step == WZ_ROM) {
+        g_wz.rom_ok = rom_ready(w->compat, g_wz.rom_path);
+        if (g_wz.rom_ok) report_add(L"\x2713 Already in roms\\: " + g_wz.rom_path);
+        else wz_say_rom_file();
+        if (!g_wz.rom_ok && g_scanning) report_add(L"(the roms folder is still being scanned: an image being checked shows up when it is done)");
+    } else if (step == WZ_TABLE) {
+        g_wz_table_sel = 0;
+        SendMessageW(g_wz_tables, WM_SETREDRAW, FALSE, 0);
+        ListView_DeleteAllItems(g_wz_tables);
+        g_wz.table_ok = false;
+        g_wz.vpx_path.clear();
+        for (int i = 0; i < int(w->tables.size()); i++) {
+            std::wstring d = widen(w->tables[i].name) + (w->tables[i].by.empty() ? L"" : L"  \x00B7  " + widen(w->tables[i].by));
+            LVITEMW it{};
+            it.mask = LVIF_TEXT;
+            it.iItem = i;
+            it.pszText = d.data();
+            ListView_InsertItem(g_wz_tables, &it);
+            // prepared before (here or from Config): it can be played already
+            const std::wstring out = in_root(L"vpx\\") + widen(w->tables[i].output);
+            if (!g_wz.table_ok && !w->tables[i].output.empty() && GetFileAttributesW(out.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                g_wz.table_ok = true;
+                g_wz.vpx_path = out;
+                g_wz_table_sel = i;
+            }
+        }
+        if (!w->tables.empty())
+            ListView_SetItemState(g_wz_tables, g_wz_table_sel, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        SendMessageW(g_wz_tables, WM_SETREDRAW, TRUE, 0);
+    } else if (step == WZ_DONE) {
+        report_add(L"Card image: " + g_wz.rom_path);
+        if (!g_wz.vpx_path.empty()) {
+            report_add(L"Prepared table: " + g_wz.vpx_path);
+            report_add(L"Beside it: UnSpike.vbs (the system script the table loads).");
+            report_add(L"After moving the UnSpike folder, run register-vpx.exe again.");
+        }
+    }
+    SetFocus(nullptr);
+    wz_sync();
+}
+
+void wz_open() {  // from the menu: a new run, unless a job is still going
+    if (!g_wz_busy) {
+        g_wz = Wz{};
+        if (g_wz_cards.empty()) load_wizard();
+    }
+    show_page(PAGE_WIZARD);
+    if (!g_wz_busy) wz_go(WZ_GAME);
+    else wz_sync();
+}
+
+std::wstring downloads_dir() {
+    PWSTR p = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &p))) out = p;
+    CoTaskMemFree(p);
+    return out;
+}
+bool pick_file(const wchar_t* filter, const wchar_t* title, const wchar_t* key, std::wstring& out) {
+    wchar_t file[MAX_PATH] = L"";
+    std::wstring dir = cfg_get(key, L"");
+    if (dir.empty()) dir = downloads_dir();
+    OPENFILENAMEW of{sizeof of};
+    of.hwndOwner = g_wnd;
+    of.lpstrFilter = filter;
+    of.lpstrFile = file;
+    of.nMaxFile = MAX_PATH;
+    of.lpstrInitialDir = dir.empty() ? nullptr : dir.c_str();
+    of.lpstrTitle = title;
+    of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&of)) return false;
+    out = file;
+    cfg_set(key, out.substr(0, out.find_last_of(L"\\/")));
+    return true;
+}
+
+void wz_begin(Wz::Job job, const std::wstring& what) {
+    g_wz.job = job;
+    wz_clear_progress();
+    g_wz.bar = Bar::Run;
+    report_add(what);
+    set_text(g_wz_phase, L"Starting...");
+}
+
+// card step: `image` false: the .zip downloaded from Stern, extracted into roms\ (its folder);
+// true: an image already extracted (or read from the user's own SD card), copied there
+void wz_pick(bool image = false) {
+    const WzCard* w = wz_card();
+    if (!w || g_wz_busy) return;
+    std::wstring src;
+    if (g_wz.step == WZ_ROM) {
+        const bool ok = image ? pick_file(L"Card images (*.raw;*.img)\0*.raw;*.img\0All files\0*.*\0",
+                                          L"The card image to copy into roms\\", L"rom_source_dir", src)
+                              : pick_file(L"Zip archives (*.zip)\0*.zip\0", L"The .zip you downloaded from Stern",
+                                          L"rom_source_dir", src);
+        if (!ok) return;
+        g_wz.rom_ok = false;
+        wz_begin(Wz::Rom, L"Source: " + src);
+        wz_start(wz_rom_worker, src, w->compat);
+    } else if (g_wz.step == WZ_TABLE) {
+        if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0", L"The table you downloaded (it is only read)",
+                       L"vpx_source_dir", src))
+            return;
+        std::vector<std::string> only;
+        for (auto& t : w->tables) only.push_back(t.stem);
+        g_wz.table_ok = false;
+        g_wz.vpx_path.clear();
+        wz_begin(Wz::Table, L"Source: " + src);
+        wz_start(wz_table_worker, src, only);
+    }
+    wz_sync();
+}
+
+// WM_APP_WIZARD: the worker's progress (finished: 1)
+void wz_on_progress(bool finished) {
+    WzProgress p;
+    {
+        std::lock_guard lk(g_wz_mu);
+        p = g_wz_prog;
+        g_wz_prog.log.clear();
+        g_wz_prog.details.clear();
+    }
+    for (auto& line : p.log) report_add(line);
+    if (!finished) {
+        wchar_t b[256];
+        set_text(g_wz_phase, g_wz_cancel ? L"Cancelling..." : p.phase + L"...");
+        if (p.total > 1) {  // bytes: how far, how fast, how long still
+            const double secs = std::max(0.001, (GetTickCount64() - p.t0) / 1000.0);
+            const double rate = p.done / secs;
+            g_wz.frac = double(p.done) / double(p.total);
+            swprintf(b, 256, L"%.2f / %.2f GB  \x00B7  %d %%", p.done / 1e9, p.total / 1e9, int(g_wz.frac * 100));
+            std::wstring d = b;
+            if (secs > 1.5 && rate > 0) {
+                swprintf(b, 256, L"  \x00B7  %.0f MB/s  \x00B7  %s left", rate / 1e6,
+                         fmt_secs(ULONGLONG((p.total - p.done) / rate)).c_str());
+                d += b;
+            }
+            set_text(g_wz_detail, d);
+        } else if (p.steps) {  // the table: its steps
+            g_wz.frac = double(p.step - 1) / p.steps;
+            swprintf(b, 256, L"Step %d of %d", p.step, p.steps);
+            set_text(g_wz_detail, b);
+        } else {
+            set_text(g_wz_detail, L"");
+        }
+        InvalidateRect(g_wnd, nullptr, FALSE);  // the bar and the texts are painted by the window
+        return;
+    }
+    // finished
+    if (g_wz_thread.joinable()) g_wz_thread.join();
+    g_wz_busy = false;
+    const Wz::Job job = g_wz.job;
+    g_wz.job = Wz::None;
+    if (p.ok) {
+        g_wz.bar = Bar::Ok;
+        g_wz.frac = 1;
+        if (job == Wz::Rom) {
+            g_wz.rom_ok = true;
+            g_wz.rom_path = p.dst;
+            set_text(g_wz_phase, L"Card image installed");
+            set_text(g_wz_detail, p.dst.substr(p.dst.find_last_of(L"\\/") + 1));
+            if (g_scanning) g_rescan_pending = true;  // the Test page finds it at the next scan
+            else start_scan();
+        } else {
+            g_wz.table_ok = true;
+            g_wz.vpx_path = p.dst;
+            set_text(g_wz_phase, L"Table prepared");
+            set_text(g_wz_detail, p.dst.substr(p.dst.find_last_of(L"\\/") + 1));
+            if (!p.details.empty()) {
+                report_add(L"Details:");
+                for (auto& line : p.details) report_add(L"  \x2022 " + line);
+            }
+        }
+    } else {
+        g_wz.bar = Bar::Fail;
+        const bool cancelled = g_wz_cancel;
+        set_text(g_wz_phase, cancelled ? L"Cancelled" : job == Wz::Rom ? L"The card image was not installed" : L"The table was not prepared");
+        set_text(g_wz_detail, cancelled ? L"Nothing was kept." : L"See below, then choose another file.");
+        if (!cancelled) {
+            std::wstring e = p.err;  // its lines into the report, \r\n for the edit box
+            size_t i = 0;
+            bool first = true;
+            while (i <= e.size()) {
+                size_t j = e.find(L'\n', i);
+                if (j == std::wstring::npos) j = e.size();
+                report_add((first ? L"\x2717 " : L"   ") + e.substr(i, j - i));
+                first = false;
+                i = j + 1;
+            }
+            if (job == Wz::Rom) wz_say_rom_file();  // what to choose instead
+        }
+    }
+    g_wz_cancel = false;
+    SetFocus(nullptr);
+    wz_sync();
+    if (p.ok) SetFocus(g_wz_next);
+}
+
+// leaving the wizard (or UnSpike) while a job runs: ask, then stop it
+bool wz_may_leave() {
+    if (!g_wz_busy) return true;
+    if (MessageBoxW(g_wnd, g_wz.job == Wz::Rom ? L"The card image is being installed. Stop and throw away what was done?"
+                                               : L"The table is being prepared. Stop?",
+                    L"UnSpike", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+        return false;
+    g_wz_cancel = true;
+    if (g_wz_thread.joinable()) g_wz_thread.join();  // tar.exe is killed at once; the patcher ends its step
+    g_wz_busy = false;
+    g_wz.job = Wz::None;
+    MSG m;  // its last messages are stale now
+    while (PeekMessageW(&m, g_wnd, WM_APP_WIZARD, WM_APP_WIZARD, PM_REMOVE)) {}
+    g_wz_cancel = false;
+    return true;
+}
+
+void copy_text(const std::wstring& s) {
+    if (!OpenClipboard(g_wnd)) return;
+    EmptyClipboard();
+    if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (s.size() + 1) * sizeof(wchar_t))) {
+        memcpy(GlobalLock(g), s.c_str(), (s.size() + 1) * sizeof(wchar_t));
+        GlobalUnlock(g);
+        if (!SetClipboardData(CF_UNICODETEXT, g)) GlobalFree(g);
+    }
+    CloseClipboard();
+}
+// Explorer, on the file's folder with the file selected
+void reveal(const std::wstring& path) {
+    if (path.empty()) return;
+    ShellExecuteW(g_wnd, L"open", L"explorer.exe", (L"/select,\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+void wz_command(int id) {
+    const WzCard* w = wz_card();
+    switch (id) {
+    case ID_WZ_NEXT:
+        if (!IsWindowEnabled(g_wz_next)) return;
+        if (g_wz.step == WZ_GAME) {
+            const int i = ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED);
+            if (i < 0) return;
+            g_wz.card = i;
+            g_wz.rom_ok = g_wz.table_ok = false;
+            g_wz.rom_path.clear();
+            g_wz.vpx_path.clear();
+            wz_go(WZ_ROM);
+        } else if (g_wz.step == WZ_ROM) {
+            wz_go(WZ_TABLE);
+        } else if (g_wz.step == WZ_TABLE) {
+            if (!g_wz.table_ok) g_wz.vpx_path.clear();
+            wz_go(WZ_DONE);
+        } else {
+            show_page(PAGE_MENU);
+        }
+        return;
+    case ID_WZ_PREV:
+        if (g_wz.step > WZ_GAME) wz_go(WzStep(g_wz.step - 1));
+        return;
+    case ID_WZ_CANCEL:
+        if (g_wz_busy) {
+            g_wz_cancel = true;
+            set_text(g_wz_phase, L"Cancelling...");
+            EnableWindow(g_wz_stop, FALSE);
+            layout();
+        }
+        return;
+    case ID_WZ_LINK: {
+        const std::wstring url = g_wz.step == WZ_ROM ? (w ? w->rom_url : L"") : wz_table_url();
+        if (!url.empty()) ShellExecuteW(g_wnd, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return;
+    }
+    case ID_WZ_PICK: wz_pick(); return;
+    case ID_WZ_PICK_IMG: wz_pick(true); return;
+    case ID_WZ_OPEN: reveal(get_text(g_wz_path)); return;
+    case ID_WZ_COPY: copy_text(get_text(g_wz_path)); report_add(L"Path copied to the clipboard."); return;
+    }
+}
+
 // leaving with a game running stops it: ask first
 bool confirm_exit() {
     if (!g_running) return true;
@@ -1741,9 +2568,11 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         refresh_keys();
         for (const wchar_t* d : {L"roms", L"nvram", L"config", L"logs", L"tmp"}) CreateDirectoryW(in_root(d).c_str(), nullptr);
         std::wstring info = L"No known card image in this build";
-        if (load_compat())
+        if (load_compat()) {
             info = std::to_wstring(g_compat.size()) + (g_compat.size() == 1 ? L" known game" : L" known games") +
                    L"  \x00B7  card images go in roms\\";
+            load_wizard();
+        }
         SetWindowTextW(g_info, info.c_str());
         SetTimer(h, TIMER_ID, 150, nullptr);
         start_scan();
@@ -1768,10 +2597,10 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         break;
     }
-    case WM_GETMINMAXINFO: {  // a fixed width, the height is free
+    case WM_GETMINMAXINFO: {  // resizable, down to a minimum
         auto* mm = reinterpret_cast<MINMAXINFO*>(l);
         mm->ptMinTrackSize.y = ui::S(600);
-        if (ui::outer_w) mm->ptMinTrackSize.x = mm->ptMaxTrackSize.x = ui::outer_w;
+        if (ui::outer_w) mm->ptMinTrackSize.x = ui::outer_w;
         return 0;
     }
     case WM_DPICHANGED: {  // moved to a screen with another scale
@@ -1784,14 +2613,19 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }, 0);
         const RECT* r = reinterpret_cast<const RECT*>(l);
         SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
-        ui::fit_width();
+        ui::update_min_width();
         layout();
         return 0;
     }
     case WM_TIMER: on_timer(); return 0;
     case WM_APP_EXITED: on_exited(); return 0;
+    case WM_APP_WIZARD: wz_on_progress(w == 1); return 0;
     case WM_APP_SCANNED:
-        if (w == 1) refresh_list();  // final: rebuild (adds the missing cards)
+        if (w == 1) {
+            refresh_list();  // final: rebuild (adds the missing cards)
+            if (g_page == PAGE_WIZARD && g_wz.step == WZ_GAME) wz_fill_games();  // the "ready" marks
+            if (g_rescan_pending) { g_rescan_pending = false; start_scan(); }
+        }
         else {
             // progress: update rows in place if the list has the same rows, else rebuild
             std::lock_guard lk(g_scan_mu);
@@ -1813,11 +2647,20 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_NOTIFY: {
         auto* nh = reinterpret_cast<NMHDR*>(l);
         if (nh->idFrom == ID_KEYLIST && nh->code == NM_DBLCLK) begin_capture();
+        if (nh->idFrom == ID_WZ_LIST) {
+            if (nh->code == LVN_ITEMCHANGED && g_wz.step == WZ_GAME) EnableWindow(g_wz_next, ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED) >= 0);
+            if (nh->code == NM_DBLCLK) wz_command(ID_WZ_NEXT);
+        }
+        if (nh->idFrom == ID_WZ_TABLES && nh->code == LVN_ITEMCHANGED) {
+            const int i = ListView_GetNextItem(g_wz_tables, -1, LVNI_SELECTED);
+            if (i >= 0 && i != g_wz_table_sel) { g_wz_table_sel = i; wz_sync(); }
+        }
         if (nh->idFrom == ID_LIST) {
             if (nh->code == LVN_ITEMCHANGED) update_buttons();
             if (nh->code == NM_DBLCLK) start();
         }
-        if ((nh->idFrom == ID_LIST || nh->idFrom == ID_KEYLIST) && nh->code == NM_CUSTOMDRAW)
+        if ((nh->idFrom == ID_LIST || nh->idFrom == ID_KEYLIST || nh->idFrom == ID_WZ_LIST || nh->idFrom == ID_WZ_TABLES) &&
+            nh->code == NM_CUSTOMDRAW)
             return ui::list_draw(reinterpret_cast<NMLVCUSTOMDRAW*>(l));
         break;
     }
@@ -1834,10 +2677,18 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 ui::set_on(HWND(l), !it->second.on);
         switch (LOWORD(w)) {
         case ID_MENU_TEST: show_page(PAGE_TEST); return 0;
+        case ID_MENU_ADD: wz_open(); return 0;
+        case ID_WZ_LIST: case ID_WZ_TABLES: case ID_WZ_LINK: case ID_WZ_PICK: case ID_WZ_PICK_IMG: case ID_WZ_PREV: case ID_WZ_NEXT:
+        case ID_WZ_CANCEL: case ID_WZ_OPEN: case ID_WZ_COPY:
+            if (HIWORD(w) == BN_CLICKED) wz_command(LOWORD(w));
+            return 0;
         case ID_MENU_CONFIG: show_page(PAGE_CONFIG); return 0;
         case ID_MENU_ABOUT: show_page(PAGE_ABOUT); return 0;
         case ID_MENU_EXIT: PostMessageW(h, WM_CLOSE, 0, 0); return 0;
-        case ID_BACK: show_page(PAGE_MENU); return 0;
+        case ID_BACK:
+            if (g_page == PAGE_WIZARD && !wz_may_leave()) return 0;
+            show_page(PAGE_MENU);
+            return 0;
         case ID_START: start(); return 0;
         case ID_STOP: stop(); return 0;
         case ID_RESCAN: start_scan(); update_buttons(); return 0;
@@ -1875,7 +2726,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         break;
     case WM_CLOSE:
-        if (!confirm_exit()) return 0;
+        if (!confirm_exit() || !wz_may_leave()) return 0;
         save_settings();
         stop();
         g_scan_cancel = true;
@@ -1924,14 +2775,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     wc.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
     wc.lpszClassName = L"unspike";
     RegisterClassW(&wc);
-    // a narrow column, 300 px wide (ui::fit_width), no maximize
-    HWND h = CreateWindowExW(0, L"unspike", UNSPIKE_WNAME, (WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX) | WS_CLIPCHILDREN,
-                             CW_USEDEFAULT, CW_USEDEFAULT, 320, 680, nullptr, nullptr, inst, nullptr);
+    // 500 px wide at start (ui::fit_width), resizable down to 300
+    HWND h = CreateWindowExW(0, L"unspike", UNSPIKE_WNAME, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                             CW_USEDEFAULT, CW_USEDEFAULT, 520, 680, nullptr, nullptr, inst, nullptr);
     const BOOL dark = TRUE;  // a dark title bar, to match the pages (Windows 10 2004+ / 11)
     DwmSetWindowAttribute(h, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
-    ui::fit_width(ui::S(660));
+    ui::fit_width(500, ui::S(660));
     ShowWindow(h, show);
-    ui::fit_width();  // again, now that the frame is real
+    ui::fit_width(500);  // again, now that the frame is real
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0)) {
         if (capture_key(msg)) continue;  // a key for the Config page's key list
@@ -1941,6 +2792,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
         }
     }
     g_scan_cancel = true;
+    g_wz_cancel = true;
     if (g_scan_thread.joinable()) g_scan_thread.join();
+    if (g_wz_thread.joinable()) g_wz_thread.join();
     return 0;
 }

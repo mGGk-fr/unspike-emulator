@@ -106,6 +106,7 @@ function(s2_embed src var header)
          "static const unsigned char ${var}[] = {${hex}};\n")
 endfunction()
 s2_embed(compat/roms.ini kCompatIni compat_ini.h)
+s2_embed(compat/wizard.ini kWizardIni wizard_ini.h)  # the Add game wizard's links
 # the Visual Pinball connector: the table maps (from spike2-vpx, MIT; the list is
 # src/vpx/maps_list.h, written by tools/import-vpx-maps.py) and the table's system script.
 # Every map becomes kMap_<stem> in generated/maps_embed.h.
@@ -126,7 +127,7 @@ add_library(unspike-vpxpatch STATIC src/vpx/vpxfile.cpp src/vpx/patch_godzilla.c
             src/vpx/patch_table.cpp)
 target_include_directories(unspike-vpxpatch PRIVATE ${CMAKE_BINARY_DIR}/generated)
 
-add_executable(unspike-launcher WIN32 src/gui/launcher.cpp src/unspike.rc)
+add_executable(unspike-launcher WIN32 src/gui/launcher.cpp src/gui/rom_import.cpp src/unspike.rc)
 target_include_directories(unspike-launcher PRIVATE ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(unspike-launcher PRIVATE unspike-vpxpatch comctl32 comdlg32 shell32 ole32)
 
