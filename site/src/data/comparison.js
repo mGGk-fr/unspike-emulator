@@ -72,7 +72,7 @@ export const rows = [
   },
   {
     topic: 'Version',
-    unspike: '0.1.0',
+    unspike: '1.0.0',
     spike2vpx: SPIKE2VPX_VERSION,
   },
   {

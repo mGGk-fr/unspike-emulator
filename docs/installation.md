@@ -20,7 +20,7 @@ Most players use UnSpike with [Visual Pinball X](https://github.com/vpinball/vpi
 ## 1. Download
 
 1. Open the [Releases](https://github.com/mGGk-fr/unspike-emulator/releases) page.
-2. Download `UnSpike-<version>.zip` from the latest release (for example `UnSpike-0.1.0.zip`).
+2. Download `UnSpike-<version>.zip` from the latest release (for example `UnSpike-1.0.0.zip`).
 3. Unzip it somewhere convenient, for example next to your Visual Pinball tables. You get one top folder, `UnSpike-<version>\`.
 
 The zip never contains card images. Those stay on your machine.
