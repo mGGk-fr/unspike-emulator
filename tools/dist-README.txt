@@ -48,11 +48,33 @@ today, each with its card image in roms\:
       card: James Bond 007 (Pro) 1.06.0 (a 16 GB card)
   - Vinch52 / Meakin68's "Black Knight Sword Of Rage LE" (VPUniverse)
       card: Black Knight: Sword of Rage (Limited Edition) 1.19.0
-Most of these (except Godzilla) are scripted tributes: the
+  - drhotwing's "Rush LE Tribute" 2.0.2 (VPUniverse)
+      card: Rush (Limited Edition) 1.19.0 (a 16 GB card)
+  - Llyrric's "Star Wars (Stern layout)", build of July 13, 2025 (VPUniverse forums)
+      card: Star Wars (Pro) 1.31.0
+  - "The Beatles (Original 2018)" v007 (VPUniverse)
+      card: The Beatles 1.29.0
+  - jpsalas's "JP's Foo Fighters" 0.5.0 (VPForums)
+      card: Foo Fighters (Pro) 1.05.0 (a 16 GB card)
+  - marty & jpsalas's "BOND" 4.3 (VPUniverse)
+      card: James Bond 007 (Limited Edition) 1.06.0 (a 16 GB card)
+  - JPSalas & marty's "John Wick" 3.0 (VPUniverse)
+      card: John Wick (Pro / LE) 1.02.0 (a 16 GB card)
+  - JPSalas & marty's "Jurassic Park Pro Le" 4.02, or RebelB's
+    "Jurassic Park 30TH LE Tribute" 2.0 (VPUniverse)
+      card: Jurassic Park (Pro / LE) 1.16.0
+  - VPW's "Metallica Premium Monsters" 2.0.2 (VPUniverse)
+      card: Metallica Remastered 1.05.0 (a 32 GB card)
+  - Allknowing2012's "Munsters (Original 2020)" 1.05, or burger's
+    "The Munsters Pro MOD" 1.0.0 (VPUniverse)
+      card: The Munsters (Pro) 1.28.0
+  - Bigus / Cheese3075's "TMNT (Stern-Data East mash-up)" v2.86d (VPUniverse)
+      card: Teenage Mutant Ninja Turtles (Pro / LE) 1.59.0
+Most of these (except Godzilla, The Beatles, Metallica and TMNT) are scripted tributes: the
 table's own script stays as the "shadow game" (mechanisms, animations,
 playfield sounds); the real game runs the rules, the lights, the coils and
-the sound. The patcher knows the tables of 8 more Stern games (see
-UnSpike's README); they play once their card is supported too.
+the sound. These are all the tables UnSpike's patcher knows (see UnSpike's
+README).
 1. In the launcher, open Config and press "Prepare table", then pick your copy
    of one of these tables. It is only read: UnSpike recognises it, writes a
    rewired copy ("... (UnSpike).vpx") into the vpx\ folder, and registers

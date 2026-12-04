@@ -44,14 +44,15 @@ The `.zip` is read with Windows' own `tar.exe` (Windows 10 1803 and later). If a
 | Card | Size (bytes) |
 |---|---|
 | 8 GB | 7,861,174,272 |
-| 16 GB (JAWS, Foo Fighters, James Bond, Rush, …) | 15,494,807,552 |
+| 16 GB (JAWS, Foo Fighters, James Bond, John Wick, Rush) | 15,494,807,552 |
+| 32 GB (Metallica Remastered) | 30,359,420,928 |
 
 Which titles UnSpike knows, and which reach attract mode, is listed in the [README](../README.md#status). An image whose MD5 is unknown or mismatched shows as *unknown* / *MD5 mismatch* and will not start.
 
 ## 3. First launch
 
 1. Start `unspike-launcher.exe`.
-2. The launcher creates `nvram\`, `config\`, `logs\` and `tmp\` if they are missing, then scans `roms\`. The first MD5 check of a card takes a few seconds (longer for 16 GB); the result is cached in `config\romcache.ini`.
+2. The launcher creates `nvram\`, `config\`, `logs\` and `tmp\` if they are missing, then scans `roms\`. The first MD5 check of a card takes a few seconds (longer for 16 and 32 GB); the result is cached in `config\romcache.ini`.
 3. Open **Test**, select a game marked *ready*, and press **Start** (or double-click it).
 4. The game's screen opens in its own borderless window (always on top). Drag anywhere to move it; drag the edges to resize; double-click to maximize. Its place and size are remembered per game (in `nvram\<id>\unspike\screen.ini`, so emptying the NVRAM resets them). **Esc** stops the run; **F1** shows or hides the FPS / CPU / RAM panel.
 

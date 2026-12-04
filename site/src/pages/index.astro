@@ -73,7 +73,7 @@ const known = games.filter((g) => g.status !== 'runs');
         <a class="gamecard" href="compatibility.html">
           <span class="ok">runs</span>
           <h3>{g.name}{g.edition && <small> {g.edition}</small>}</h3>
-          <p>Card {g.image.version} &middot; {g.table.title} {g.table.version}{g.table.alt && ' (or its Color Rush mod)'}</p>
+          <p>Card {g.image.version} &middot; {g.table.title} {g.table.version}{g.table.alt && ` (or ${g.table.alt.title})`}</p>
         </a>
       ))}
     </div>

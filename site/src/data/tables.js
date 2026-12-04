@@ -56,7 +56,7 @@ export const tables = [
     releases: [{ title: 'Rush LE Tribute 2.0.2', url: 'https://vpuniverse.com/files/file/32514-rush-le-tribute-20/' }] },
   { game: 'Star Wars (2017)', editions: 'Pro', kind: 'tribute',
     releases: [{ title: 'Llyrric’s Stern-layout build (July 13, 2025)', url: 'https://vpuniverse.com/forums/topic/6988-star-wars-2017-stern-inspired/page/2/' }] },
-  { game: 'Teenage Mutant Ninja Turtles', editions: 'Pro (LE map too)', kind: 'rom',
+  { game: 'Teenage Mutant Ninja Turtles', editions: 'Pro, LE', kind: 'rom',
     releases: [{ title: 'TMNT (Stern–Data East mash-up) v2.86d', url: 'https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/' }] },
 ];
 
