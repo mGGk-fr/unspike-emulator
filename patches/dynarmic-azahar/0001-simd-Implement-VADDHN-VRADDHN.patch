@@ -1,0 +1,102 @@
+From c9298d3d39323032420e77ddda4d4266e758fa5e Mon Sep 17 00:00:00 2001
+From: Pedro Montes Alcalde <pedro.montes.alcalde@gmail.com>
+Date: Fri, 30 Oct 2026 12:37:08 -0300
+Subject: [PATCH] simd: Implement VADDHN & VRADDHN (#5)
+
+* simd: Implement VADDHN & VRADDHN
+
+* Make their masks different
+
+* Actually use the correct mask and join them together
+
+* Delete unnecessary newline
+
+* Correct formatting and DecodeError
+---
+ src/dynarmic/frontend/A32/decoder/asimd.inc   |  3 +-
+ .../A32/translate/impl/a32_translate_impl.h   |  1 +
+ .../A32/translate/impl/asimd_three_regs.cpp   | 35 +++++++++++++++++++
+ 3 files changed, 37 insertions(+), 2 deletions(-)
+
+diff --git a/src/dynarmic/frontend/A32/decoder/asimd.inc b/src/dynarmic/frontend/A32/decoder/asimd.inc
+index d0dfd867..43ad3bc2 100644
+--- a/src/dynarmic/frontend/A32/decoder/asimd.inc
++++ b/src/dynarmic/frontend/A32/decoder/asimd.inc
+@@ -59,8 +59,7 @@ INST(v8_SHA256SU1,          "SHA256SU1",                "111100110D10nnnndddd110
+ // Three registers of different lengths
+ INST(asimd_VADDL,           "VADDL/VADDW",              "1111001U1Dzznnnndddd000oN0M0mmmm") // ASIMD
+ INST(asimd_VSUBL,           "VSUBL/VSUBW",              "1111001U1Dzznnnndddd001oN0M0mmmm") // ASIMD
+-//INST(asimd_VADDHN,          "VADDHN",                   "111100101-----------0100-0-0----") // ASIMD
+-//INST(asimd_VRADDHN,         "VRADDHN",                  "111100111-----------0100-0-0----") // ASIMD
++INST(asimd_VADDHN,          "VADDHN/VRADDHN",           "1111001R1Dzznnnndddd0100N0M0mmmm") // ASIMD
+ INST(asimd_VABAL,           "VABAL",                    "1111001U1Dzznnnndddd0101N0M0mmmm") // ASIMD
+ //INST(asimd_VSUBHN,          "VSUBHN",                   "111100101-----------0110-0-0----") // ASIMD
+ //INST(asimd_VRSUBHN,         "VRSUBHN",                  "111100111-----------0110-0-0----") // ASIMD
+diff --git a/src/dynarmic/frontend/A32/translate/impl/a32_translate_impl.h b/src/dynarmic/frontend/A32/translate/impl/a32_translate_impl.h
+index 44ac2450..86d2da42 100644
+--- a/src/dynarmic/frontend/A32/translate/impl/a32_translate_impl.h
++++ b/src/dynarmic/frontend/A32/translate/impl/a32_translate_impl.h
+@@ -888,6 +888,7 @@ struct TranslatorVisitor final {
+     // Advanced SIMD three registers with different lengths
+     bool asimd_VADDL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool op, bool N, bool M, size_t Vm);
+     bool asimd_VSUBL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool op, bool N, bool M, size_t Vm);
++    bool asimd_VADDHN(bool R, bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm);
+     bool asimd_VABAL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm);
+     bool asimd_VABDL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm);
+     bool asimd_VMLAL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool op, bool N, bool M, size_t Vm);
+diff --git a/src/dynarmic/frontend/A32/translate/impl/asimd_three_regs.cpp b/src/dynarmic/frontend/A32/translate/impl/asimd_three_regs.cpp
+index a69f39bf..ca57182b 100644
+--- a/src/dynarmic/frontend/A32/translate/impl/asimd_three_regs.cpp
++++ b/src/dynarmic/frontend/A32/translate/impl/asimd_three_regs.cpp
+@@ -241,6 +241,37 @@ bool WideInstruction(TranslatorVisitor& v, bool U, bool D, size_t sz, size_t Vn,
+     return true;
+ }
+ 
++bool AddNarrowHigh(TranslatorVisitor& v, size_t sz, size_t Vn, size_t Vd, bool D, bool N, bool M, size_t Vm, bool rounding) {
++    if (sz == 0b11) {
++        return v.DecodeError();
++    }
++
++    if (mcl::bit::get_bit<0>(Vn) || mcl::bit::get_bit<0>(Vm)) {
++        return v.UndefinedInstruction();
++    }
++
++    const size_t esize = 8U << sz;
++    const size_t source_esize = 2 * esize;
++    const auto d = ToVector(false, Vd, D);
++    const auto m = ToVector(true, Vm, M);
++    const auto n = ToVector(true, Vn, N);
++
++    const auto reg_n = v.ir.GetVector(n);
++    const auto reg_m = v.ir.GetVector(m);
++    auto sum = v.ir.VectorAdd(source_esize, reg_n, reg_m);
++
++    if (rounding) {
++        const u64 round_value = 1ULL << (esize - 1);
++        const auto round_vector = v.ir.VectorBroadcast(source_esize, v.I(source_esize, round_value));
++        sum = v.ir.VectorAdd(source_esize, sum, round_vector);
++    }
++
++    const auto shifted = v.ir.VectorLogicalShiftRight(source_esize, sum, static_cast<u8>(esize));
++    const auto result = v.ir.VectorNarrow(source_esize, shifted);
++    v.ir.SetVector(d, result);
++    return true;
++}
++
+ }  // Anonymous namespace
+ 
+ // ASIMD Three registers of the same length
+@@ -911,6 +942,10 @@ bool TranslatorVisitor::asimd_VSUBL(bool U, bool D, size_t sz, size_t Vn, size_t
+     });
+ }
+ 
++bool TranslatorVisitor::asimd_VADDHN(bool R, bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm) {
++    return AddNarrowHigh(*this, sz, Vn, Vd, D, N, M, Vm, R);
++}
++
+ bool TranslatorVisitor::asimd_VABAL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm) {
+     return AbsoluteDifferenceLong(*this, U, D, sz, Vn, Vd, N, M, Vm, AccumulateBehavior::Accumulate);
+ }
+-- 
+2.55.0.windows.3
+

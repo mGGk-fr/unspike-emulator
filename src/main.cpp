@@ -252,7 +252,7 @@ int main(int argc, char** argv) {
     if (int r = load_program(*p, prog, li); r < 0) fatal("cannot load %s (%d)", gargv[0].c_str(), r);
     map_vector_page(*p);
     const u32 sp = build_stack(*p, li, gargv, env, gargv[0]);
-    if (g_verbose) logf("[unspike] %s: entry %08x, sp %08x, brk %08x\n", exe.c_str(), li.entry, sp, li.brk);
+    if (g_verbose) logf("[unspike] %s: entry %08x, sp %08x, brk %08x, %s dynarmic\n", exe.c_str(), li.entry, sp, li.brk, S2_JIT_NAME);
     const int code = p->run_main(li.entry, sp);
     fflush(stdout);
     ExitProcess(UINT(code));

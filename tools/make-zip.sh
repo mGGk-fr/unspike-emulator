@@ -32,6 +32,8 @@ mkdir -p "$STAGE/$NAME/roms" "$OUT"
 S="$STAGE/$NAME"
 cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/register-vpx.exe" \
    "$DIST/libEGL.dll" "$DIST/libGLESv2.dll" "$S/"
+# the Azahar engine (launcher option), when make full put it in the folder
+[ -f "$DIST/unspike-azahar.exe" ] && cp "$BUILD/unspike-azahar.exe" "$S/"
 cp "$HERE/tools/dist-README.txt" "$S/README.txt"
 mkdir -p "$S/runtime"
 cp -r "$DIST/runtime/guest" "$S/runtime/"

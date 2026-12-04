@@ -41,7 +41,7 @@ A SPIKE 2 game is a dynamically linked **armhf (32-bit ARM) Linux** program, plu
 
 | Layer | What UnSpike does | Source |
 |---|---|---|
-| CPU | ARMv7 (ARM, Thumb, VFP, NEON) is recompiled to x64 by [dynarmic](https://github.com/Vita3K/dynarmic) | `src/cpu.cpp` |
+| CPU | ARMv7 (ARM, Thumb, VFP, NEON) is recompiled to x64 by [dynarmic](https://github.com/Vita3K/dynarmic) (Vita3K's fork; [Azahar's](https://github.com/azahar-emu/dynarmic) as an option, `unspike-azahar.exe`) | `src/cpu.cpp` |
 | Loader | It loads the card's own `ld-linux` and libc. No library is replaced, except the ones UnSpike adds below. | `src/loader.cpp` |
 | Linux | Linux system calls are translated to Win32: files, `mmap`, threads and futexes, clocks, signals, sockets, `/proc` | `src/syscall.cpp`, `src/proc.cpp`, `src/memory.cpp`, `src/timer.cpp` |
 | Files | The card's ext4 and FAT partitions are read straight from the image. Writes go to a per-machine upper layer (`nvram\<id>\`), and `/tmp`, `/run` and `/dev/shm` are volatile. | `src/lowerfs.cpp`, `src/vfs.cpp` |
@@ -230,6 +230,7 @@ Dependencies, each in a folder of its own outside the repository:
 | Variable | What |
 |---|---|
 | `DYNARMIC` | a [dynarmic](https://github.com/Vita3K/dynarmic) checkout (0BSD) |
+| `DYNARMIC_AZAHAR` | optional: an [Azahar dynarmic](https://github.com/azahar-emu/dynarmic) checkout (0BSD), for `unspike-azahar.exe` (see below) |
 | `BOOST` | [Boost](https://www.boost.org) headers (`boost_1_xx_x`, headers only) |
 | `VPX` | a [spike2-vpx](https://github.com/ajbergh/spike2-vpx) checkout (MIT): the guest libraries' sources and its licence |
 | `LLVM` | [LLVM](https://llvm.org) with `clang` and `lld`, for the guest libraries |
@@ -249,11 +250,24 @@ SYSROOT  = C:/work/guest/sysroot
 ANGLE    = C:/work/ext/angle
 ```
 
+### The Azahar CPU engine (optional)
+
+`unspike-azahar.exe` is the same engine built with [Azahar's dynarmic](https://github.com/azahar-emu/dynarmic) instead of Vita3K's. Turn on **Config › Azahar CPU engine** in the launcher to use it; `config\launcher.ini` then holds `jit=azahar`, which Visual Pinball's `--vpx` mode follows too. If the exe is missing, the launcher uses `unspike.exe`. The two forks cannot be linked into one exe (same namespace, same CMake targets), so the build makes a second exe: a sub-build in `<BUILD>/unspike-azahar/`.
+
+Azahar's fork lacks one NEON instruction the games use, VADDHN/VRADDHN (Godzilla stops on it). Apply Vita3K's implementation to your checkout once:
+
+```sh
+git clone --recursive https://github.com/azahar-emu/dynarmic C:/work/ext/dynarmic-azahar
+git -C C:/work/ext/dynarmic-azahar apply "$PWD/patches/dynarmic-azahar/0001-simd-Implement-VADDHN-VRADDHN.patch"
+```
+
+Then add `DYNARMIC_AZAHAR = C:/work/ext/dynarmic-azahar` to `local.mk`. CMake warns if the patch is missing.
+
 Then:
 
 | Command | What it does |
 |---|---|
-| `make` | builds `unspike.exe`, `unspike-launcher.exe`, `unspike-vpx.dll`, `register-vpx.exe` and `unspike-vpxtool.exe`, and copies the first four into `dist/` |
+| `make` | builds `unspike.exe`, `unspike-launcher.exe`, `unspike-vpx.dll`, `register-vpx.exe` and `unspike-vpxtool.exe`, and copies the first four into `dist/` (and `unspike-azahar.exe` when `DYNARMIC_AZAHAR` is set) |
 | `make guest` | rebuilds the ARM guest libraries into `dist/` |
 | `make full` | builds everything: exes, guest libraries, licences, README (`dist/`'s roms, nvram, config and logs are kept) |
 | `make zip` | packs the program into `release/UnSpike-<version>.zip` |

@@ -5,7 +5,10 @@ project(unspike CXX RC)
 # Linux syscalls translated to Win32. No WSL, no VM.
 #
 # External sources are NOT vendored in this repo:
-#   -DS2_DYNARMIC_DIR=<dynarmic checkout>   (Vita3K/dynarmic, 0BSD)
+#   -DS2_DYNARMIC_DIR=<dynarmic checkout>   (Vita3K/dynarmic, 0BSD): unspike.exe
+#   -DS2_DYNARMIC_AZAHAR_DIR=<checkout>     (azahar-emu/dynarmic, 0BSD), optional:
+#                                           also builds unspike-azahar.exe, the same
+#                                           engine on Azahar's dynarmic (launcher option)
 #   -DBoost_INCLUDE_DIR=<boost headers>     (Boost Software License, headers only)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -15,6 +18,12 @@ set(S2_DYNARMIC_DIR "" CACHE PATH "Path to a dynarmic source checkout")
 if(NOT EXISTS "${S2_DYNARMIC_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Set S2_DYNARMIC_DIR to a dynarmic checkout")
 endif()
+set(S2_DYNARMIC_AZAHAR_DIR "" CACHE PATH "Optional: Azahar's dynarmic checkout, for unspike-azahar.exe")
+# S2_ENGINE_ONLY: only the engine, named S2_EXE_NAME, labelled S2_JIT_NAME in its log
+# (the sub-build that makes unspike-azahar.exe, below)
+option(S2_ENGINE_ONLY "Build only the engine executable" OFF)
+set(S2_EXE_NAME "unspike" CACHE STRING "The engine executable's name")
+set(S2_JIT_NAME "vita3k" CACHE STRING "Which dynarmic the engine is built with")
 
 set(DYNARMIC_TESTS OFF CACHE BOOL "" FORCE)
 set(DYNARMIC_USE_BUNDLED_EXTERNALS ON CACHE BOOL "" FORCE)
@@ -40,9 +49,47 @@ add_executable(unspike
 )
 target_include_directories(unspike PRIVATE src)
 target_link_libraries(unspike PRIVATE dynarmic Synchronization dbghelp onecore mfplat mfreadwrite mfuuid shlwapi propsys ole32 windowscodecs)
+set_target_properties(unspike PROPERTIES OUTPUT_NAME ${S2_EXE_NAME})
+target_compile_definitions(unspike PRIVATE S2_JIT_NAME="${S2_JIT_NAME}")
 if(MSVC)
     target_compile_options(unspike PRIVATE /W3 /EHsc /permissive- /utf-8)
     target_compile_definitions(unspike PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+endif()
+if(S2_ENGINE_ONLY)
+    return()
+endif()
+
+# unspike-azahar.exe - the same engine on Azahar's dynarmic. Both forks define the
+# same namespace and the same CMake targets, so it is a separate build of this
+# project (in unspike-azahar/), its exe copied next to unspike.exe.
+add_custom_target(unspike-azahar)
+if(S2_DYNARMIC_AZAHAR_DIR)
+    if(NOT EXISTS "${S2_DYNARMIC_AZAHAR_DIR}/CMakeLists.txt")
+        message(FATAL_ERROR "S2_DYNARMIC_AZAHAR_DIR is not a dynarmic checkout")
+    endif()
+    # Azahar's fork lacks VADDHN/VRADDHN, which the games use (Godzilla stops on it)
+    file(STRINGS "${S2_DYNARMIC_AZAHAR_DIR}/src/dynarmic/frontend/A32/decoder/asimd.inc" s2_vaddhn REGEX "^INST.asimd_VADDHN,")
+    if(NOT s2_vaddhn)
+        message(WARNING "${S2_DYNARMIC_AZAHAR_DIR} has no VADDHN: apply "
+                "patches/dynarmic-azahar/0001-simd-Implement-VADDHN-VRADDHN.patch (git apply), see README.md")
+    endif()
+    set(s2_azahar_files <BINARY_DIR>/unspike-azahar.exe)
+    if(CMAKE_BUILD_TYPE MATCHES "Debug|RelWithDebInfo")  # its symbols, for the host exception reports
+        list(APPEND s2_azahar_files <BINARY_DIR>/unspike-azahar.pdb)
+    endif()
+    include(ExternalProject)
+    ExternalProject_Add(unspike-azahar-build
+        SOURCE_DIR ${CMAKE_SOURCE_DIR}
+        BINARY_DIR ${CMAKE_BINARY_DIR}/unspike-azahar
+        CMAKE_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
+                   -DS2_ENGINE_ONLY=ON -DS2_EXE_NAME=unspike-azahar -DS2_JIT_NAME=azahar
+                   -DS2_DYNARMIC_DIR=${S2_DYNARMIC_AZAHAR_DIR}
+                   -DBoost_INCLUDE_DIR=${Boost_INCLUDE_DIR}
+        BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target unspike
+        INSTALL_COMMAND ${CMAKE_COMMAND} -E copy_if_different ${s2_azahar_files} ${CMAKE_BINARY_DIR}
+        BUILD_ALWAYS ON
+        EXCLUDE_FROM_ALL ON)
+    add_dependencies(unspike-azahar unspike-azahar-build)
 endif()
 
 # unspike-launcher - a small window to launch unspike and watch it (no command line needed)

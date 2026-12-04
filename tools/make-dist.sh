@@ -10,6 +10,9 @@
 #   <spike2-vpx dir> the spike2-vpx checkout (its licence: the guest libraries)
 #   [out dir]        default: dist/ at the top of the repo (git-ignored)
 #
+# DYNARMIC_AZAHAR in the environment (optional): Azahar's dynarmic checkout;
+# unspike-azahar.exe and that licence are added to the folder.
+#
 # The folder holds no Stern code or data: roms\ is created empty, the user puts
 # their own card images in it. d3dcompiler_47.dll is not shipped: Windows 10
 # and 11 have it in System32, and ANGLE finds it there.
@@ -31,6 +34,13 @@ mkdir -p "$OUT/runtime/guest" "$OUT/licenses" "$OUT/roms" "$OUT/nvram" "$OUT/con
 
 cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/register-vpx.exe" \
    "$ANGLE/libEGL.dll" "$ANGLE/libGLESv2.dll" "$OUT/"
+AZ=${DYNARMIC_AZAHAR:-}
+if [ -n "$AZ" ]; then
+    [ -f "$BUILD/unspike-azahar.exe" ] || { echo "missing $BUILD/unspike-azahar.exe" >&2; exit 1; }
+    cp "$BUILD/unspike-azahar.exe" "$OUT/"
+else
+    rm -f "$OUT/unspike-azahar.exe"  # an old one would run with an outdated engine
+fi
 cp -r "$OVL/lib" "$OVL/gl" "$OVL/sw" "$OUT/runtime/guest/"
 
 L="$OUT/licenses"
@@ -40,6 +50,13 @@ for x in fmt mcl robin-map xbyak zycore zydis; do
     f=$(ls "$DYN/externals/$x"/LICENSE* "$DYN/externals/$x"/COPYRIGHT* 2>/dev/null | head -1 || true)
     [ -n "$f" ] && cp "$f" "$L/dynarmic-$x.txt"
 done
+if [ -n "$AZ" ]; then  # Azahar's fork: same licence, its own externals
+    cp "$AZ/LICENSE.txt" "$L/dynarmic-azahar.txt"
+    for x in fmt mcl robin-map xbyak zycore zydis; do
+        f=$(ls "$AZ/externals/$x"/LICENSE* "$AZ/externals/$x"/COPYRIGHT* 2>/dev/null | head -1 || true)
+        [ -n "$f" ] && cp "$f" "$L/dynarmic-azahar-$x.txt"
+    done
+fi
 cp "$HERE/licenses/ANGLE.txt" "$L/ANGLE.txt"
 [ -f "$HERE/LICENSE" ] && cp "$HERE/LICENSE" "$L/UnSpike.txt"
 cp "$HERE/tools/dist-README.txt" "$OUT/README.txt"

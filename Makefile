@@ -15,7 +15,9 @@
 # Windows paths with forward slashes and no spaces, e.g. C:/work/dynarmic.
 #
 #   BUILD     cmake build dir (Ninja, RelWithDebInfo)
-#   DYNARMIC  dynarmic checkout
+#   DYNARMIC  dynarmic checkout (Vita3K/dynarmic): unspike.exe
+#   DYNARMIC_AZAHAR  optional: Azahar's dynarmic checkout (azahar-emu/dynarmic,
+#             cloned with --recursive): also builds unspike-azahar.exe
 #   BOOST     Boost headers (the boost_1_xx_x folder)
 #   LLVM      LLVM with clang and lld, for the guest libraries
 #   SYSROOT   holds the card's libc.so.6, libdl.so.2, libgcc_s.so.1 in lib/
@@ -28,6 +30,7 @@
 
 BUILD ?= build
 DYNARMIC ?=
+DYNARMIC_AZAHAR ?=
 BOOST ?=
 LLVM ?=
 SYSROOT ?=
@@ -38,13 +41,14 @@ DIST ?= dist
 RELEASE ?= release
 
 # cmd.exe takes Windows paths as they are: no MSYS path conversion
-MSVC = MSYS2_ARG_CONV_EXCL='*' cmd.exe /c "tools\\msvc-build.cmd $(BUILD) $(DYNARMIC) $(BOOST) $(1)"
+MSVC = MSYS2_ARG_CONV_EXCL='*' DYNARMIC_AZAHAR='$(DYNARMIC_AZAHAR)' cmd.exe /c "tools\\msvc-build.cmd $(BUILD) $(DYNARMIC) $(BOOST) $(1)"
 
 .PHONY: all exe guest full zip clean check-idle check-exe check-guest
 
 all: exe
 	@mkdir -p $(DIST)
 	cp $(BUILD)/unspike.exe $(BUILD)/unspike-launcher.exe $(BUILD)/unspike-vpx.dll $(BUILD)/register-vpx.exe $(DIST)/
+	@if [ -n "$(DYNARMIC_AZAHAR)" ]; then cp $(BUILD)/unspike-azahar.exe $(DIST)/ && echo "dist updated: $(DIST)/unspike-azahar.exe"; fi
 	@echo "dist updated: $(DIST)/unspike.exe, unspike-launcher.exe, unspike-vpx.dll, register-vpx.exe"
 
 # an exe in use cannot be replaced: the game and the launcher must be closed
@@ -69,7 +73,7 @@ guest: check-idle check-guest
 	cp -r $(OVERLAY)/lib $(OVERLAY)/gl $(OVERLAY)/sw $(DIST)/runtime/guest/
 
 full: exe guest
-	bash tools/make-dist.sh $(BUILD) $(OVERLAY) $(ANGLE) $(DYNARMIC) $(VPX) $(DIST)
+	DYNARMIC_AZAHAR=$(DYNARMIC_AZAHAR) bash tools/make-dist.sh $(BUILD) $(OVERLAY) $(ANGLE) $(DYNARMIC) $(VPX) $(DIST)
 
 zip: all
 	bash tools/make-zip.sh $(BUILD) $(DIST) $(RELEASE)

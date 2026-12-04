@@ -67,7 +67,7 @@ enum : int {
     ID_MENU_TEST, ID_MENU_CONFIG, ID_MENU_ABOUT, ID_MENU_EXIT, ID_BACK,
     ID_OPEN_ROOT, ID_OPEN_LOGS, ID_OPEN_LICENSES,
     ID_KEYLIST, ID_KEY_CHANGE, ID_KEY_CLEAR, ID_KEY_RESET,
-    ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH,
+    ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH, ID_AZAHAR,
 };
 constexpr const wchar_t* kVersion = UNSPIKE_W(UNSPIKE_VERSION);
 enum Page { PAGE_MENU, PAGE_TEST, PAGE_CONFIG, PAGE_ABOUT };
@@ -367,7 +367,7 @@ void start_scan() {
 
 // --- window state ----------------------------------------------------------------
 HINSTANCE g_inst;
-HWND g_list, g_log, g_status, g_filter, g_display, g_splash, g_verbose, g_strace, g_hz, g_extra;
+HWND g_list, g_log, g_status, g_filter, g_display, g_splash, g_verbose, g_strace, g_hz, g_azahar, g_extra;
 HWND g_start, g_stop, g_rescan, g_open_roms, g_open_nvram, g_clear, g_info;
 namespace ui {  // the toggles (Config page), drawn by the window
 bool on(HWND h);
@@ -464,6 +464,7 @@ void load_settings() {
     ui::set_on(g_verbose, cfg_get(L"verbose", L"0") == L"1");
     ui::set_on(g_strace, cfg_get(L"strace", L"0") == L"1");
     ui::set_on(g_hz, cfg_get(L"hz", L"60") == L"50");
+    ui::set_on(g_azahar, cfg_get(L"jit", L"vita3k") == L"azahar");
     SetWindowTextW(g_extra, cfg_get(L"extra_env", L"").c_str());
 }
 void save_settings() {
@@ -472,6 +473,7 @@ void save_settings() {
     cfg_set(L"verbose", ui::on(g_verbose) ? L"1" : L"0");
     cfg_set(L"strace", ui::on(g_strace) ? L"1" : L"0");
     cfg_set(L"hz", ui::on(g_hz) ? L"50" : L"60");
+    cfg_set(L"jit", ui::on(g_azahar) ? L"azahar" : L"vita3k");
     cfg_set(L"extra_env", get_text(g_extra));
     if (Rom r; selected_rom(r) && r.compat >= 0) cfg_set(L"last", r.path.empty() ? L"?" + r.name : r.path);
 }
@@ -535,10 +537,21 @@ void write_nodes(const Compat& c) {
 }
 
 // --- command line ----------------------------------------------------------------
+// The CPU engine: unspike.exe is built with Vita3K's dynarmic, unspike-azahar.exe
+// (optional, S2_DYNARMIC_AZAHAR_DIR) with Azahar's fork. Same sources otherwise.
+bool have_azahar() { return GetFileAttributesW(in_root(L"unspike-azahar.exe").c_str()) != INVALID_FILE_ATTRIBUTES; }
+void log_append(const std::wstring& text);
+std::wstring engine_exe() {
+    if (!opt(g_azahar, L"jit", L"azahar", L"vita3k")) return in_root(L"unspike.exe");
+    if (have_azahar()) return in_root(L"unspike-azahar.exe");
+    if (!g_vpx) log_append(L"unspike-azahar.exe is missing: the Vita3K engine (unspike.exe) is used.\r\n");
+    return in_root(L"unspike.exe");
+}
+
 std::wstring build_command(const Rom& r) {
     const Compat& c = g_compat[r.compat];
     std::wstring cmd;
-    append_arg(cmd, in_root(L"unspike.exe"));
+    append_arg(cmd, engine_exe());
     append_arg(cmd, L"--card");
     append_arg(cmd, r.path);
     append_arg(cmd, L"--root-part");
@@ -738,7 +751,7 @@ void start() {
     CloseHandle(nul);
     if (!ok) {
         wchar_t b[256];
-        swprintf(b, 256, L"Cannot start unspike.exe (error %lu).\r\n", GetLastError());
+        swprintf(b, 256, L"Cannot start the engine (error %lu).\r\n", GetLastError());
         log_append(b);
         CloseHandle(rd);
         return;
@@ -885,7 +898,7 @@ int vpx_main(const std::wstring& game, const std::wstring& handoff) {
                                    g_root.c_str(), &si, &pi);
     CloseHandle(wr);
     CloseHandle(nul);
-    if (!ok) return refuse(L"Cannot start unspike.exe (error " + std::to_wstring(GetLastError()) + L").");
+    if (!ok) return refuse(L"Cannot start the engine (error " + std::to_wstring(GetLastError()) + L").");
     HANDLE job = CreateJobObjectW(nullptr, nullptr);  // the game goes with this process (and so with Visual Pinball)
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION li{};
     li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -1495,7 +1508,7 @@ void layout() {
         in_card(g_log, y, std::max(S(60), H - M - y), S(8), S(6), M, W - M);
     } else if (g_page == PAGE_CONFIG) {
         section(y, L"OPTIONS  \x00B7  USED AT THE NEXT START");
-        for (HWND t : {g_display, g_splash, g_verbose, g_strace, g_hz}) {
+        for (HWND t : {g_display, g_splash, g_verbose, g_strace, g_hz, g_azahar}) {
             place(t, M, y, cw, S(40));
             y += S(44);
         }
@@ -1632,6 +1645,9 @@ void create_controls() {
     g_verbose = toggle(L"Verbose log", L"More detail in the log (-v)", ID_VERBOSE);
     g_strace = toggle(L"Trace system calls", L"strace in the log: very slow", ID_STRACE);
     g_hz = toggle(L"50 Hz mains", L"Off: a 60 Hz cabinet (North America)", ID_HZ);
+    g_azahar = toggle(L"Azahar CPU engine", have_azahar() ? L"Azahar's dynarmic. Off: Vita3K's dynarmic"
+                                                          : L"unspike-azahar.exe is missing: Vita3K's dynarmic is used",
+                      ID_AZAHAR);
     g_extra = mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, ID_EXTRA);
     SendMessageW(g_extra, EM_SETCUEBANNER, TRUE, LPARAM(L"K=V K2=V2"));
     g_open_root = button(L"UnSpike", ID_OPEN_ROOT, L"\xE8B7");
@@ -1662,7 +1678,7 @@ void create_controls() {
 
     g_pages[PAGE_MENU] = {g_menu_btn[0], g_menu_btn[1], g_menu_btn[2], g_menu_btn[3]};
     g_pages[PAGE_TEST] = {g_list, g_start, g_stop, g_rescan, g_open_nvram, g_status, g_filter, g_clear, g_log};
-    g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_hz, g_extra, g_open_root, g_open_roms,
+    g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_hz, g_azahar, g_extra, g_open_root, g_open_roms,
                             g_open_logs, g_vpx_prepare, g_open_vpx, g_keylist, g_key_change, g_key_clear, g_key_reset};
     g_pages[PAGE_ABOUT] = {g_about_text, g_open_licenses};
 }
@@ -1850,7 +1866,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 open_folder(in_root(L"nvram\\") + g_compat[r.compat].id);
             }
             return 0;
-        case ID_DISPLAY: case ID_SPLASH: case ID_VERBOSE: case ID_STRACE: case ID_HZ:
+        case ID_DISPLAY: case ID_SPLASH: case ID_VERBOSE: case ID_STRACE: case ID_HZ: case ID_AZAHAR:
             if (HIWORD(w) == BN_CLICKED) save_settings();
             return 0;
         case ID_EXTRA:
