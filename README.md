@@ -376,6 +376,7 @@ The source code is on [GitHub](https://github.com/mGGk-fr/unspike-emulator). Iss
 - Keep the MIT credits (D. Vanderburgh, A. J. Bergh) on everything ported from spike2-vpx or pinball-asset-decryptor.
 - WSL is not a path for this project.
 - The program's UI is English.
+- UnSpike is designed by a human and implemented with AI. [AI.md](AI.md) explains how, and the rules for using AI in this repository.
 
 ## Credits and licences
 
