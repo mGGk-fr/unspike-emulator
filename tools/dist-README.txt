@@ -11,14 +11,22 @@ without it the games run, with no video.
 
 Getting started
 ---------------
-1. Copy the image of your SD card (a .raw / .img file: a raw copy of the whole
-   card) into the roms\ folder. The file name does not matter: the image is
-   recognised by its size and MD5.
-2. Start unspike-launcher.exe. The roms\ folder is scanned (the first MD5
-   check of a card takes a few seconds, a little longer for a 16 GB one; the
-   result is then cached).
-3. In the main menu, choose Test, select a game marked "compatible" and click
-   Start (or double-click it). The game's screen opens in its own window.
+Most players use UnSpike with Visual Pinball X 64-bit: the table is the
+playfield, UnSpike runs the card's game in place of Visual PinMAME.
+1. Start unspike-launcher.exe and open "Add game". Pick the game, get its card
+   image (the wizard opens Stern's download page and extracts the .zip into
+   roms\, checking its MD5), then its table (one of those listed below,
+   downloaded from its authors): UnSpike writes a prepared copy into vpx\.
+   Or copy the image of your SD card (a .raw / .img file: a raw copy of the
+   whole card) into roms\ yourself, and use Config > "Prepare table" (below).
+   The file name does not matter: the image is recognised by its size and
+   MD5. The first MD5 check of a card takes a few seconds, a little longer for
+   a 16 GB one; the result is then cached.
+2. Open the prepared "... (UnSpike).vpx" in Visual Pinball X 64-bit. The game
+   starts with the table; its screen opens in a window of its own.
+3. Without Visual Pinball: in the launcher, choose Test, select a game marked
+   "ready" and click Start (or double-click it). The game's screen opens in
+   its own window, with the keyboard as the cabinet buttons.
 
 Visual Pinball X tables
 -----------------------

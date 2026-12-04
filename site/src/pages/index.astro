@@ -92,8 +92,8 @@ const known = games.filter((g) => g.status !== 'runs');
     <h2>Get started</h2>
     <ol class="steps">
       <li><h3>Download and unzip</h3><p>Take <code>UnSpike-{VERSION}.zip</code> from the <a href={RELEASES} {...ext}>releases</a> and unzip it anywhere: the desktop, a USB stick, next to your tables.</p></li>
-      <li><h3>Add a game</h3><p>Start <code>unspike-launcher.exe</code> and open <b>Add game</b>: pick the game, get its card image from Stern, and its table if you play in Visual Pinball. Or copy your own image into <code>roms\</code>.</p></li>
-      <li><h3>Play</h3><p>In <b>Test</b>, pick a game marked <i>ready</i> and press <b>Start</b>; or open the prepared table in Visual Pinball X 64-bit.</p></li>
+      <li><h3>Add a game and its table</h3><p>Start <code>unspike-launcher.exe</code> and open <b>Add game</b>: pick the game, get its card image from Stern, then its Visual Pinball table from its authors. UnSpike prepares a copy of the table for you.</p></li>
+      <li><h3>Play</h3><p>Open the prepared table in Visual Pinball X 64-bit: the game starts with it. Without Visual Pinball, pick the game in <b>Test</b> and press <b>Start</b>.</p></li>
     </ol>
     <div class="two even">
       <div class="panel">
@@ -101,7 +101,7 @@ const known = games.filter((g) => g.status !== 'runs');
         <ul class="tips">
           <li>Drag it anywhere, drag an edge to resize, double-click to maximize. Its place is remembered for each game.</li>
           <li><kbd>F1</kbd> frame rate, CPU and memory &middot; <kbd>F2</kbd> the quick guide, shown at a game's first start &middot; <kbd>Esc</kbd> stop (Test).</li>
-          <li>A fresh machine can stop in Stern's service menu: move with <kbd>8</kbd> <kbd>9</kbd>, confirm with <kbd>0</kbd>, go back with <kbd>7</kbd> (default keys).</li>
+          <li>A fresh machine can stop in Stern's service menu: move with <kbd>8</kbd> <kbd>9</kbd>, confirm with <kbd>0</kbd>, go back with <kbd>7</kbd> (default keys). In its <b>Guided Setup</b> list, the right flipper moves down and <kbd>1</kbd> (Start) selects: go down to <b>Save &amp; Exit</b> and press <kbd>1</kbd> to keep the settings.</li>
         </ul>
       </div>
       <div class="panel">

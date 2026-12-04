@@ -151,7 +151,7 @@ From each project's documentation, spike2-vpx v0.6.1 and UnSpike 0.1.0.
 
 ## Installation
 
-End users: download the release zip, put your card images in `roms\`, and start the launcher. Step-by-step instructions, Visual Pinball setup, updates and troubleshooting are in **[docs/installation.md](docs/installation.md)**.
+End users: download the release zip, run the launcher's **Add game** wizard for each game (it puts the card image in `roms\` and prepares the game's Visual Pinball table), then open the prepared table in Visual Pinball X 64-bit. Playing on a Visual Pinball table is the usual way to use UnSpike; a game also runs on its own, in UnSpike's window. Step-by-step instructions, updates and troubleshooting are in **[docs/installation.md](docs/installation.md)**.
 
 ## Using UnSpike
 
@@ -170,9 +170,9 @@ vpx\                          tables prepared for Visual Pinball
 licenses\                     component licences
 ```
 
-1. Copy your card image (`.raw` or `.img`) into `roms\`, or let the launcher's **Add game** wizard do it: it links to the download page, extracts the downloaded `.zip` into `roms\` while checking its MD5, then prepares the game's Visual Pinball table, with progress shown at every step.
-2. Start `unspike-launcher.exe`, choose **Test**, select a game marked *compatible* and press **Start**. The first MD5 check of an image takes a few seconds (a little longer for a 16 GB card); the result is cached.
-3. Default keys follow Visual Pinball's layout. You can change them under **Config › Cabinet keys**.
+1. Start `unspike-launcher.exe` and open **Add game**: it links to the download page, extracts the downloaded `.zip` into `roms\` while checking its MD5, then prepares the game's Visual Pinball table, with progress shown at every step. (Or copy your card image, `.raw` or `.img`, into `roms\` and use **Config › Prepare table**.) The first MD5 check of an image takes a few seconds (a little longer for a 16 GB card); the result is cached.
+2. Open the prepared `vpx\<name> (UnSpike).vpx` in Visual Pinball X 64-bit. The game starts with the table, and its LCD opens in UnSpike's screen window. See [Visual Pinball X](#visual-pinball-x).
+3. Without Visual Pinball: choose **Test**, select a game marked *ready* and press **Start**. Default keys follow Visual Pinball's layout. You can change them under **Config › Cabinet keys**.
 
    | Key | Function |
    |---|---|

@@ -8,9 +8,9 @@ const ext = { target: '_blank', rel: 'noopener' };
 const toc = [
   ['requirements', 'Requirements'],
   ['download', '1. Download'],
-  ['add', '2. Add a game'],
-  ['play', '3. First launch'],
-  ['vpx', '4. Visual Pinball X'],
+  ['add', '2. Add a game and its table'],
+  ['vpx', '3. Play in Visual Pinball X'],
+  ['play', '4. Without Visual Pinball'],
   ['update', '5. Updating'],
   ['folders', 'Folder layout'],
   ['trouble', 'Troubleshooting'],
@@ -19,14 +19,15 @@ const toc = [
 <Base
   page="install"
   title="Install · UnSpike"
-  description="Install UnSpike: download the zip, add a game with the wizard, play in a window or in Visual Pinball X."
+  description="Install UnSpike: download the zip, add a game and its table with the wizard, and play it in Visual Pinball X (or on its own)."
 >
 
 <section class="pagehead">
   <div class="wrap">
     <p class="crumb"><a href="index.html">UnSpike</a> &rsaquo; Install</p>
     <h1>Install</h1>
-    <p class="intro">UnSpike is a portable Windows program: unzip it, add your own SPIKE&nbsp;2 card images, and play. Nothing goes into Program Files, and nothing is written outside its folder (except the optional connector registration for Visual Pinball).</p>
+    <p class="intro">UnSpike is a portable Windows program: unzip it, add your own SPIKE&nbsp;2 card images, and play. Nothing goes into Program Files, and nothing is written outside its folder, except the registration of its Visual Pinball connector for your Windows user.</p>
+    <p class="intro">Most players use it with Visual Pinball X: the table is the playfield, UnSpike runs the card's game in place of Visual PinMAME, and the SPIKE&nbsp;LCD opens in UnSpike's window beside the table. This guide follows that path; a game also runs <a href="#play">without Visual Pinball</a>.</p>
     <p class="cta left">
       <a class="btn primary icon" href={RELEASES} {...ext}><Icon name="download" /> Download UnSpike {VERSION}</a>
     </p>
@@ -51,7 +52,8 @@ const toc = [
             <tr><th scope="row">Rights</th><td>No administrator rights to play</td></tr>
             <tr><th scope="row">Card images</th><td>Raw copies of SPIKE&nbsp;2 SD cards you own (<code>.raw</code> or <code>.img</code>), or Stern's downloads through the wizard</td></tr>
             <tr><th scope="row">Videos</th><td>Windows' H.264 decoder. On the <b>N</b> editions install the <a href={MEDIA_PACK} {...ext}>Media Feature Pack</a>; without it games run, without video</td></tr>
-            <tr><th scope="row">Optional</th><td><a href={VPX} {...ext}>Visual Pinball X</a> 64-bit, to play on a table instead of the standalone screen</td></tr>
+            <tr><th scope="row">Visual Pinball</th><td><a href={VPX} {...ext}>Visual Pinball X</a> <b>64-bit</b>, to play on a table (the usual way). Without it, games run in UnSpike's own window</td></tr>
+            <tr><th scope="row">Tables</th><td>A <a href="compatibility.html">supported table</a> for each game, downloaded from its authors</td></tr>
           </tbody>
         </table>
       </div>
@@ -59,40 +61,52 @@ const toc = [
       <h2 id="download">1. Download</h2>
       <ol class="small-steps">
         <li>Open the <a href={RELEASES} {...ext}>releases</a> page and download <code>UnSpike-&lt;version&gt;.zip</code> from the latest one.</li>
-        <li>Unzip it somewhere convenient: a folder on the desktop, a USB stick, or next to your Visual Pinball tables. You get one folder, <code>UnSpike-&lt;version&gt;\</code>.</li>
+        <li>Unzip it somewhere convenient, for example next to your Visual Pinball tables. You get one folder, <code>UnSpike-&lt;version&gt;\</code>.</li>
       </ol>
       <p>The zip never contains card images: those stay on your machine.</p>
 
-      <h2 id="add">2. Add a game</h2>
+      <h2 id="add">2. Add a game and its table</h2>
       <h3>With the wizard (recommended)</h3>
       <p>Start <code>unspike-launcher.exe</code> and open <b>Add game</b>. Every step shows a progress bar, the current phase and a report of what it did.</p>
       <ol class="wizard">
         <li><b>Game.</b> Pick one of the games UnSpike runs; <i>ready</i> means its card image is already in <code>roms\</code>.</li>
         <li><b>Card image.</b> <b>Open the download page</b> (Stern's <a href={STERN_SD} {...ext}>SD card images</a>), download the file the wizard names, then <b>Extract a .zip</b>. UnSpike streams the image out of the zip into <code>roms\</code>, checking its MD5 on the way, and keeps it only if it is exactly the card it expects. <b>Copy an image</b> takes one you already have.</li>
-        <li><b>Table.</b> <b>Open the download page</b> of the table, download it, then <b>Choose the downloaded .vpx</b>. It is only read: a prepared copy goes into <code>vpx\</code>. <b>Skip</b> if you play without Visual Pinball.</li>
+        <li><b>Table.</b> <b>Open the download page</b> of the table, download it, then <b>Choose the downloaded .vpx</b>. It is only read: a prepared copy goes into <code>vpx\</code>, and UnSpike's connector is registered for your Windows user. (<b>Skip</b> only if you will play without Visual Pinball.)</li>
         <li><b>Done.</b> The prepared <code>.vpx</code>, with <b>Open folder</b> and <b>Copy path</b>.</li>
       </ol>
       <p class="note">Zips are read with Windows' own <code>tar.exe</code> (Windows 10 1803 and later). If one will not open, extract it with 7-Zip or Explorer and choose the <code>.raw</code> inside.</p>
       <h3>By hand</h3>
-      <p>Copy your card images into <code>roms\</code>. The file name does not matter: UnSpike recognises a card by its size ({IMAGE_SIZE} bytes for an 8&nbsp;GB card, 15,494,807,552 for a 16&nbsp;GB one, 30,359,420,928 for Metallica's 32&nbsp;GB card) and its MD5. The <a href="compatibility.html">compatibility list</a> has every known image.</p>
-
-      <h2 id="play">3. First launch</h2>
       <ol class="small-steps">
-        <li>Start <code>unspike-launcher.exe</code>. It scans <code>roms\</code>; the first MD5 check of a card takes a few seconds (longer for 16 and 32&nbsp;GB), then it is cached.</li>
-        <li>Open <b>Test</b>, select a game marked <i>ready</i> and press <b>Start</b>, or double-click it.</li>
-        <li>The game's screen opens in its own borderless window, always on top.</li>
+        <li>Copy your card images into <code>roms\</code>. The file name does not matter: UnSpike recognises a card by its size ({IMAGE_SIZE} bytes for an 8&nbsp;GB card, 15,494,807,552 for a 16&nbsp;GB one, 30,359,420,928 for Metallica's 32&nbsp;GB card) and its MD5. The <a href="compatibility.html">compatibility list</a> has every known image.</li>
+        <li>Start <code>unspike-launcher.exe</code>. It scans <code>roms\</code>; the first MD5 check of a card takes a few seconds (longer for 16 and 32&nbsp;GB), then it is cached. Check that the card shows as <i>ready</i> in <b>Test</b>.</li>
+        <li><b>Config &rsaquo; Prepare table</b>, then pick your copy of a <a href="compatibility.html">supported table</a>. UnSpike writes <code>vpx\&lt;name&gt; (UnSpike).vpx</code> and registers <code>UnSpike.Controller</code> for your Windows user.</li>
+      </ol>
+
+      <h2 id="vpx">3. Play in Visual Pinball X</h2>
+      <ol class="small-steps">
+        <li>Open the prepared <code>vpx\&lt;name&gt; (UnSpike).vpx</code> in Visual Pinball X <b>64-bit</b>, not the original table.</li>
+        <li>The game starts with the table and its LCD opens in UnSpike's screen window, always on top. Closing the table stops the game.</li>
+        <li>After moving or copying the UnSpike folder, run <code>register-vpx.exe</code> once to point the connector at its new place.</li>
       </ol>
       <div class="grid2">
         <article class="info">
           <h3>The game screen</h3>
           <p>Drag anywhere to move it, drag an edge to resize it, double-click to maximize. Its place and size are remembered for each game.</p>
-          <p><kbd>F1</kbd> shows frame rate, CPU and memory. <kbd>F2</kbd> shows or hides the quick guide that covers the screen at a game's first start. <kbd>Esc</kbd> stops a Test run.</p>
+          <p>The keyboard stays with Visual Pinball: click the screen once, then <kbd>F1</kbd> shows frame rate, CPU and memory, and <kbd>F2</kbd> shows or hides the quick guide that covers the screen at a game's first start.</p>
         </article>
         <article class="info">
           <h3>A machine's first start</h3>
           <p>A new machine (empty NVRAM) can stop in Stern's service menu. Move with <kbd>8</kbd> and <kbd>9</kbd>, confirm with <kbd>0</kbd>, go back with <kbd>7</kbd>. Outside the menu, <kbd>8</kbd> and <kbd>9</kbd> set the volume, which the game keeps in its NVRAM.</p>
+          <p>Many machines open on a <b>Guided Setup</b> list instead (language, country, pricing&hellip;). There the right flipper moves down the list and <kbd>1</kbd> (Start) selects. To keep the factory settings, go down to <b>Save &amp; Exit</b> and press <kbd>1</kbd>. Watch the highlighted line: once a line is opened, the flippers change its value instead. Left alone, the list can close by itself without saving.</p>
         </article>
       </div>
+
+      <h2 id="play">4. Without Visual Pinball</h2>
+      <p>UnSpike also runs a game on its own, in its screen window, with the keyboard as the cabinet buttons: handy to check a card, or to set a machine up in Stern's service menu.</p>
+      <ol class="small-steps">
+        <li>Start <code>unspike-launcher.exe</code>, open <b>Test</b>, select a game marked <i>ready</i> and press <b>Start</b>, or double-click it.</li>
+        <li>The game's screen opens as above. <kbd>Esc</kbd> stops the run.</li>
+      </ol>
       <h3>Cabinet keys</h3>
       <div class="table">
         <table class="kv">
@@ -107,22 +121,13 @@ const toc = [
           </tbody>
         </table>
       </div>
-      <p>They follow Visual Pinball's layout; change them under <b>Config &rsaquo; Cabinet keys</b> (F1 and F2 stay the screen's). <b>Config</b> also holds the game screen, splash screen, mains frequency (50/60&nbsp;Hz), log options and the <b>CPU engine</b>: Vita3K's dynarmic by default, or Azahar's (<code>unspike-azahar.exe</code>). Changes apply at the next start.</p>
-
-      <h2 id="vpx">4. Visual Pinball X (optional)</h2>
-      <p>UnSpike can drive a Visual Pinball X table as the playfield, in place of Visual PinMAME. <b>Add game</b> does the first two steps for one game; by hand:</p>
-      <ol class="small-steps">
-        <li>Put the matching card image in <code>roms\</code> and check it shows as <i>ready</i> in <b>Test</b>.</li>
-        <li><b>Config &rsaquo; Prepare table</b>, then pick your copy of a <a href="compatibility.html">supported table</a>. UnSpike writes <code>vpx\&lt;name&gt; (UnSpike).vpx</code> and registers <code>UnSpike.Controller</code> for your Windows user.</li>
-        <li>After moving or copying the UnSpike folder, run <code>register-vpx.exe</code> once to point the connector at its new place.</li>
-        <li>Open the prepared <code>.vpx</code> in Visual Pinball X <b>64-bit</b>. The game starts with the table and its LCD opens in UnSpike's screen window; closing the table stops the game. Click that window once before using F1 or F2: until then the keyboard stays with Visual Pinball.</li>
-      </ol>
+      <p>They follow Visual Pinball's layout; change them under <b>Config &rsaquo; Cabinet keys</b> (F1 and F2 stay the screen's). <b>Config</b> also holds the game screen, splash screen, mains frequency (50/60&nbsp;Hz), log options and the <b>CPU engine</b>: Vita3K's dynarmic by default, or Azahar's (<code>unspike-azahar.exe</code>). Changes apply at the next start, with or without Visual Pinball.</p>
 
       <h2 id="update">5. Updating</h2>
       <ol class="small-steps">
         <li>Unzip the newer <code>UnSpike-&lt;version&gt;.zip</code> to a new folder.</li>
         <li>Copy over <code>roms\</code>, <code>nvram\</code>, <code>config\</code> and <code>vpx\</code> from the old one.</li>
-        <li>If you play in Visual Pinball, run <code>register-vpx.exe</code> again.</li>
+        <li>Run <code>register-vpx.exe</code> again, so that the connector points at the new folder.</li>
       </ol>
 
       <h2 id="folders">Folder layout</h2>
