@@ -1,0 +1,60 @@
+{
+  "_": [
+    "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its deadpool_pro_mod.shadow.json, which UnSpike's",
+    "patcher (src/vpx/patch_shadow.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
+    "Color Rush inherits the 6.10 Pro-card map. The mod-specific kicker and flipper behavior comes from PAD-1610."
+  ],
+  "base_map": "deadpool_pro.shadow.json",
+  "title": "deadpool_pro_mod",
+  "game": "deadpool_pro",
+  "preferred": false,
+  "detect": [
+    "JP's Deadpool",
+    "jpsdeadpool",
+    "pupflasher3"
+  ],
+  "detect_not": [],
+  "output": "Deadpool v610 nfozzy Color Rush (UnSpike).vpx",
+  "table": {
+    "name": "Deadpool v610 nfozzy Color Rush 1.0.0",
+    "by": "masonm (from jpsalas)",
+    "where": "VPUniverse",
+    "url": "https://vpuniverse.com/files/file/28212-deadpool-v610-nfozzy-color-rush/",
+    "script_version": {
+      "constant": "myVersion",
+      "values": [
+        "6.1.0",
+        "6.10",
+        "6.10.0"
+      ]
+    }
+  },
+  "saucers": {
+    "_": "kicker -> the switch it holds and how the coil kicks it out (dir, power[, kickz]); JP's own kicks. stack: the switches behind it (a lock lane); held_ms: a post the game holds down, a ball out each held_ms while it is",
+    "HellHouse": {
+      "switch": 51,
+      "dir": 164,
+      "power": 40,
+      "kickz": 1,
+      "name": "HELLHOUSE EJECT"
+    },
+    "lock": {
+      "switch": 88,
+      "stack": [
+        89,
+        90,
+        91
+      ],
+      "held_ms": 600,
+      "dir": 180,
+      "power": 3,
+      "name": "LOCK 1 (the lock lane's lowest ball; LOCK 2-4 behind it, the stack's)"
+    }
+  },
+  "flippers": {
+    "_": "PAD-1610: the mod arms nFozzy's flipper tricks in its key handler, which a patched table never reaches: these arm them, then call its SolLFlipper / SolRFlipper",
+    "sLLFlipper": "PadLFlip",
+    "sLRFlipper": "PadRFlip"
+  },
+  "extra_vbs": "Sub PadLilDrop(e) : If e Then Target009.IsDropped = 1 : Target010.IsDropped = 1 : Target011.IsDropped = 1 : Controller.Switch(1046) = True : Controller.Switch(1047) = True : Controller.Switch(1048) = True : PlaySoundAt \"fx_droptarget\", Target010 : End If : End Sub\nSub PadLilReset(e) : If e Then Target009.IsDropped = 0 : Target010.IsDropped = 0 : Target011.IsDropped = 0 : Controller.Switch(1046) = False : Controller.Switch(1047) = False : Controller.Switch(1048) = False : PlaySoundAt \"fx_resetdrop\", Target010 : End If : End Sub\nSub PadGate(e) : Gate3.Open = CBool(e) : End Sub\n\n' ---- PAD: the Color Rush mod's flippers (gen_deadpool_mod_map.py, PAD-1610)\n' the machine's flipper coils: nFozzy's FlipperActivate / FlipperDeActivate,\n' which the mod calls from its key handler (never reached once patched),\n' then the table's own flipper sub, its flip, Fleep sounds and DOF\nSub PadLFlip(e)\n\tIf CBool(e) Then FlipperActivate LeftFlipper, LFPress Else FlipperDeActivate LeftFlipper, LFPress\n\tSolLFlipper e\nEnd Sub\nSub PadRFlip(e)\n\tIf CBool(e) Then FlipperActivate RightFlipper, RFPress Else FlipperDeActivate RightFlipper, RFPress\n\tSolRFlipper e\nEnd Sub\n"
+}

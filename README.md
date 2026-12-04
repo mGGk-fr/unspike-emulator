@@ -68,7 +68,7 @@ Version **0.1.0**. These card images are known (`compat/roms.ini`). A card is re
 | **Foo Fighters** (Limited Edition) — runs | `foo_fighters_le-1_05_0_spike2.Release.16G.sdcard.raw`<br>v1.05.0, MD5 `c54e35b04917c533970cb354ed36f80d` | [*JP's Foo Fighters* 0.5.0](https://www.vpforums.org/index.php?app=downloads&showfile=19519) by jpsalas (VPForums) |
 | **The Mandalorian** (Limited Edition) — runs | `mando_le-1_45_0.Release.8G.sdcard.raw`<br>v1.45.0, MD5 `c84b5b6c191c7531c4a612a031e4aac9` | [*The Mandalorian* script v4.0](https://vpuniverse.com/files/file/16087-the-mandalorian/) by marty & jpsalas (VPUniverse) |
 | **Aerosmith** (Pro) — runs | `aerosmith-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `3ddd330d45894b848f2c606a715e7e80` | — (Allknowing2012's *Aerosmith (Original 2021)* 1.01) |
-| **Deadpool** (Pro) — runs | `deadpool_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `da6bad2e4d08330250667eb1cf94fae8` | [*JP's Deadpool* 6.1.0](https://www.vpforums.org/index.php?app=downloads&showfile=15967) by jpsalas (VPForums) |
+| **Deadpool** (Pro) — runs | `deadpool_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `da6bad2e4d08330250667eb1cf94fae8` | [*JP's Deadpool* 6.1.0](https://www.vpforums.org/index.php?app=downloads&showfile=15967) by jpsalas (VPForums), or masonm's *Deadpool v610 nfozzy Color Rush* 1.0.0 (VPUniverse) |
 | **Guardians of the Galaxy** (Pro) — runs | `guardians-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `f0e93edbd011bd500e646cdbfea5e29b` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
 | **Guardians of the Galaxy** (Limited Edition) — runs | `guardians_le-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `e2c5a1439dfe370c660869ccd54931b6` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
 | **Iron Maiden: Legacy of the Beast** (Limited Edition) — runs | `iron_maiden_le-1_18_0.Release.8G.sdcard.raw`<br>v1.18.0, MD5 `257fa083df8f7888fa0a11e1c12c43aa` | [*Iron Maiden Legacy of the Beast* VPW 1.0.12](https://vpuniverse.com/files/file/12603-iron-maiden-legacy-of-the-beast-original-2022-vpw/) by Team Hackjob + VPW (VPUniverse) |
@@ -83,7 +83,7 @@ The file name is only a hint: UnSpike matches the image by size (7,861,174,272 b
 
 SPIKE 3 cards are not supported: their partitions are encrypted with a key kept inside the machine.
 
-**Tables.** The patcher has all 30 table maps of spike2-vpx 0.5.1 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out. A title plays once its card image is in `compat/roms.ini` too. Today that is Godzilla, Batman 66, JAWS, Foo Fighters, The Mandalorian, Aerosmith, Deadpool, Guardians of the Galaxy, Iron Maiden, James Bond and Black Knight: Sword of Rage; Rush, Star Wars and Stranger Things are recognised but not yet running to attract.
+**Tables.** The patcher has all 31 table maps of spike2-vpx 0.6.1 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out. A title plays once its card image is in `compat/roms.ini` too. Today that is Godzilla, Batman 66, JAWS, Foo Fighters, The Mandalorian, Aerosmith, Deadpool, Guardians of the Galaxy, Iron Maiden, James Bond and Black Knight: Sword of Rage; Rush, Star Wars and Stranger Things are recognised but not yet running to attract.
 
 | Stern game | Table release | Kind |
 |---|---|---|
@@ -91,7 +91,7 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 | Batman ’66 | Batman 66 1.1.0 | tribute |
 | The Beatles | The Beatles v007 | ROM table |
 | Black Knight: Sword of Rage (LE) | Black Knight Sword Of Rage LE | tribute |
-| Deadpool (Pro) | JP’s Deadpool 7.0.0 or 6.1.0 | tribute |
+| Deadpool (Pro) | JP’s Deadpool 7.0.0 or 6.1.0, or its Color Rush mod 1.0.0 | tribute |
 | Foo Fighters (Pro, LE) | JP’s Foo Fighters 0.5.0 | tribute |
 | Godzilla (LE) | Godzilla Limited Edition v2.6, or Godzilla 70th Anniversary Premium v3.1 | ROM table |
 | Guardians of the Galaxy (Pro, LE) | Guardians of the Galaxy 2.1.1 | tribute |
@@ -126,16 +126,16 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Installation | A folder to unzip; it can be moved or copied | A Windows installer; separate folders for the WSL runtime and the card cache |
 | Card image | Read in place from `roms\`; recognised by size and MD5 | Imported into a card cache (raw images or ZIP); option to get the image from Stern |
 | Visual Pinball X connector | `UnSpike.Controller` | `Spike2Vpx.Controller` |
-| Tables mapped | 19 titles (30 maps), the same as spike2-vpx 0.5.1; a title plays once its card is known (16 cards today) | 19 titles (30 maps) |
+| Tables mapped | 19 titles (31 maps), the same as spike2-vpx 0.6.1; a title plays once its card is known (16 cards today) | 19 titles (31 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
 | VR | — | VPX OpenGL build, Stern LCD in the VR backbox |
 | Cabinet lighting | — | Expression lighting (blades, speakers, topper) |
 | Front ends | — | Launch script export (LaunchBox and others) |
 | Written in | C++ | Python (Tk app) with C guest libraries |
-| Version | 0.1.0 | 0.5.1 |
+| Version | 0.1.0 | 0.6.1 |
 | Licence | MIT | MIT |
 
-From each project's documentation, spike2-vpx v0.5.1 and UnSpike 0.1.0.
+From each project's documentation, spike2-vpx v0.6.1 and UnSpike 0.1.0.
 
 ## Installation
 

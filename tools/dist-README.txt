@@ -37,7 +37,8 @@ today, each with its card image in roms\:
       card: The Mandalorian (Limited Edition) 1.45.0
   - Allknowing2012's "Aerosmith (Original 2021)" 1.01
       card: Aerosmith (Pro) 1.16.0
-  - jpsalas's "JP's Deadpool" 6.1.0 (VPForums)
+  - jpsalas's "JP's Deadpool" 6.1.0 (VPForums), or masonm's
+    "Deadpool v610 nfozzy Color Rush" 1.0.0 (VPUniverse)
       card: Deadpool (Pro) 1.16.0
   - Pincredibles' "Guardians of the Galaxy" 2.1.1 (VPUniverse)
       card: Guardians of the Galaxy (Pro / LE) 1.15.0

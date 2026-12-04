@@ -461,7 +461,7 @@ void pulse_scripted_start(Strs& lines, const json::Value& m, Strs& rep) {
 // module variables only a quieted Sub ever `Set`, which code still running walks with
 // `For Each`: they start as an empty list (vpxshadow.py PAD-1102)
 Strs empty_walks(const Strs& lines, const std::vector<std::pair<string, string>>& quiet, Strs& rep) {
-    static const std::regex dim_re(R"(^\s*(?:Dim|Public|Private)\s+(?!Sub\b|Function\b|Const\b|Property\b)(.+)$)", RI);
+    static const std::regex dim_re(R"(^\s*(?:Dim|Public|Private)\s+(?!Sub\b|Function\b|Const\b|Property\b)([^\n]+)$)", RI);  // [^\n]: Python's `.`, which takes a CRLF script's \r
     static const std::regex set_re(R"(\bSet\s+(\w+)\s*=)", RI);
     static const std::regex each_re(R"(\bFor\s+Each\s+\w+\s+In\s+(\w+)\s*$)", RI);
     static const std::regex paren_re(R"(\([^)]*\))");
@@ -1822,6 +1822,8 @@ string gen(const Gen& g) {
     }
     for (auto& [name, args] : g.quiet) out.push_back("Sub " + name + args + " : End Sub   ' UnSpike: quiet; the machine runs this now");
     // ---- saucers
+    // PAD-1622: a kicker taking the ball takes it off the table's ramp-roll list first
+    const string off = had_(g.had, "WireRampOff") ? "WireRampOff : " : "";
     for (auto& [k, sp] : saucers) {
         const json::Value& s = *sp;
         // an entry opto the ball passes on its way in (PAD-910: Rush's side scoop)
@@ -1831,14 +1833,14 @@ string gen(const Gen& g) {
         const string kick_from = s["kick_from"].str;
         if (truthy(s.get("stack"), false)) {
             // a full lane: the ball has nowhere to stop and rolls back out
-            Strs full = kf ? Strs{"\t\tMe.DestroyBall : vpmCreateBall " + kick_from, fmt("\t\t%s.Kick %d, %d", kick_from.c_str(), dir, power)}
+            Strs full = kf ? Strs{"\t\t" + off + "Me.DestroyBall : vpmCreateBall " + kick_from, fmt("\t\t%s.Kick %d, %d", kick_from.c_str(), dir, power)}
                            : Strs{fmt("\t\tMe.Kick %d, %d", dir, power)};
             out.push_back("Sub " + k + "_Hit");
             if (!enter.empty()) out.push_back("\t" + enter);
             out.push_back("\tIf bs" + k + ".Balls >= " + S(1 + (long long)s["stack"].size()) + " Then");
             for (auto& f : full) out.push_back(f);
             out.insert(out.end(), {"\t\tExit Sub", "\tEnd If",
-                                   "\tbs" + k + ".AddBall Me : PlaySoundAt \"fx_kicker_enter\", " + k + fx(k + "_Hit")});
+                                   "\t" + off + "bs" + k + ".AddBall Me : PlaySoundAt \"fx_kicker_enter\", " + k + fx(k + "_Hit")});
             if (truthy(s.get("held_ms"), false))  // the post is down: it rolls on through
                 out.push_back("\tIf PadHeld" + k + " And Not PadHeld" + k + "Run Then PadHeld" + k + "_Next");
             out.push_back("End Sub");
@@ -1847,23 +1849,23 @@ string gen(const Gen& g) {
             // elevator): the coil lifts the ball it holds to `lift` first, as the table's own eject
             const string lift = s["lift"].type == json::Value::Number ? py_num(s["lift"].num) : s["lift"].str;
             out.insert(out.end(), {"Dim PadLiftBall" + k,
-                                   "Sub " + k + "_Hit : Set PadLiftBall" + k + " = ActiveBall : " + (enter.empty() ? "" : enter + " : ") + "bs" + k +
+                                   "Sub " + k + "_Hit : Set PadLiftBall" + k + " = ActiveBall : " + (enter.empty() ? "" : enter + " : ") + off + "bs" + k +
                                        ".AddBall Me : PlaySoundAt \"fx_kicker_enter\", " + k + fx(k + "_Hit") + " : End Sub",
                                    "Sub PadLift" + k + "_Sol(e)", "\tIf e Then", "\t\tOn Error Resume Next",
                                    "\t\tIf bs" + k + ".Balls > 0 Then PadLiftBall" + k + ".Z = " + lift, "\t\tOn Error Goto 0", "\tEnd If",
                                    "\tbs" + k + ".SolOut e", "End Sub"});
         } else {
-            out.push_back("Sub " + k + "_Hit : " + (enter.empty() ? "" : enter + " : ") + "bs" + k + ".AddBall Me : PlaySoundAt \"fx_kicker_enter\", " + k +
+            out.push_back("Sub " + k + "_Hit : " + (enter.empty() ? "" : enter + " : ") + off + "bs" + k + ".AddBall Me : PlaySoundAt \"fx_kicker_enter\", " + k +
                           fx(k + "_Hit") + " : End Sub");
         }
         for (auto& [f, fs] : entries(s["feeders"])) {
             // PAD-952: another hole into the same lane, its own entry opto, then the lane's stack
             const string fenter = truthy(fs->get("enter"), false) ? "vpmTimer.PulseSw " + S(1000 + (*fs)["enter"].i()) + " : " : "";
             const long long cap = 1 + (long long)s["stack"].size();
-            const string full = kf ? fmt("Me.DestroyBall : vpmCreateBall %s : %s.Kick %d, %d", kick_from.c_str(), kick_from.c_str(), dir, power)
+            const string full = kf ? fmt("%sMe.DestroyBall : vpmCreateBall %s : %s.Kick %d, %d", off.c_str(), kick_from.c_str(), kick_from.c_str(), dir, power)
                                    : fmt("Me.Kick %d, %d", dir, power);
             out.insert(out.end(), {"Sub " + f + "_Hit", "\t" + fenter + "If bs" + k + ".Balls >= " + S(cap) + " Then " + full + " : Exit Sub",
-                                   "\tbs" + k + ".AddBall Me : PlaySoundAt \"fx_kicker_enter\", " + f + fx(f + "_Hit"), "End Sub"});
+                                   "\t" + off + "bs" + k + ".AddBall Me : PlaySoundAt \"fx_kicker_enter\", " + f + fx(f + "_Hit"), "End Sub"});
         }
         if (truthy(s.get("held_ms"), false)) {
             // a lock POST (PAD-901): the game holds it down for as long as it wants balls out; a
@@ -2291,9 +2293,16 @@ bool auto_plunger_item(const Table& t, const json::Value& m, std::map<string, By
 
 // PAD-982: the map's `item_fields`, the table's own objects given new field values, and its
 // `round_lights` (PAD-1331); GameItems are not in the MAC, so each stream is replaced
-bool item_fields(const Table& t, const json::Value& m, std::map<string, Bytes>& streams, string& err) {
+// A name with a leading '?' may be absent: a variant of the table without that object
+// (JAWS 50th's center post sleeve) is left as it is, reported, not refused.
+bool item_fields(const Table& t, const json::Value& m, std::map<string, Bytes>& streams, Strs& rep, string& err) {
     std::map<string, const json::Value*> want;
-    for (auto& [k, v] : entries(m["item_fields"])) want.emplace(lower(k), v);
+    std::set<string> optional;
+    for (auto& [k, v] : entries(m["item_fields"])) {
+        string n = lower(k);
+        if (!n.empty() && n[0] == '?') optional.insert(n = n.substr(n.find_first_not_of('?')));
+        want.emplace(n, v);
+    }
     std::set<string> rounds;
     for (auto& k : m["round_lights"].arr)
         if (k.str != "_") rounds.insert(lower(k.str));
@@ -2313,6 +2322,8 @@ bool item_fields(const Table& t, const json::Value& m, std::map<string, Bytes>& 
             streams[key] = r;
         }
     }
+    for (auto& k : optional)
+        if (want.erase(k)) rep.push_back("item_fields: the table has no " + k + " (optional), left as is");
     if (!want.empty() || !rounds.empty()) {
         std::set<string> left = rounds;
         for (auto& [k, v] : want) left.insert(k);
@@ -2411,6 +2422,13 @@ bool patch_shadow(const Table& t, json::Value m, Patched& out, string& err) {
         for (auto& [f, fs] : entries((*s)["feeders"])) rename_sub(lines, f + "_Hit", rep);
     }
     for (const char* sub : {"SolLFlipper", "SolRFlipper", "SolULFlipper", "SolURFlipper"}) had[sub] = has_sub(lines, sub);
+    {  // the table's callable, no-argument WireRampOff (vpxshadow.py's ramp_roll_off, PAD-1622)
+        static const std::regex pat(R"(^\s*(?:Public\s+)?Sub\s+WireRampOff\s*(?:\(\s*\))?\s*(?::|'|$))", RI);
+        had["WireRampOff"] = std::any_of(lines.begin(), lines.end(), [](const string& ln) { return std::regex_search(ln, pat); });
+        if (had["WireRampOff"] && !entries(m["saucers"]).empty())
+            rep.push_back("ramp sounds: each kicker takes the ball it holds off the table's "
+                          "ramp-roll list first (WireRampOff), so no held ball stays on it");
+    }
     {
         const auto flips = flipper_subs(m, had);
         if (flips.empty())
@@ -2488,7 +2506,7 @@ bool patch_shadow(const Table& t, json::Value m, Patched& out, string& err) {
     if (!unlit.empty()) rep.insert(rep.begin(), "left out light(s) this copy of the table does not have: " + join(unlit, ", "));
     out.script = mute_music(text, rep);
     out.streams = mute_sounds(t, m, rep);
-    if (!retrofit_items(t, m, out.items, err) || !auto_plunger_item(t, m, out.streams, err) || !item_fields(t, m, out.streams, err)) return false;
+    if (!retrofit_items(t, m, out.items, err) || !auto_plunger_item(t, m, out.streams, err) || !item_fields(t, m, out.streams, out.report, err)) return false;
     if (has_plunger && truthy(plunger.get("auto_plunger"), false))
         rep.push_back(plunger["autoplunge"].str + " made a solenoid launcher: the machine's launch coil fires it at full strength");
     return true;

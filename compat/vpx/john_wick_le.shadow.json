@@ -22,7 +22,11 @@
     "to answer, as on any LE run; the table's car does not move.",
     "PAD-1098: the table's own arch lock stays shut (checkarche quiet, its KArche CreateBalls",
     "neutered): with three ramp diamonds lit (the machine's lights now) it swung the diverter open,",
-    "destroyed the ball at Karche and made one behind lockarche that nothing ever lets go."
+    "destroyed the ball at Karche and made one behind lockarche that nothing ever lets go.",
+    "The LOCK POST is pulsed once a ball, not held: PadLockPost keeps lockarche down 1.5 s",
+    "after the coil drops, or the post rose before the ball kicked from KArche3 got past it.",
+    "StartBattle is quiet: lock_Hit_orig (kept for the Continental's kick) started the shadow",
+    "game's own random battles, and KIRILL's rain, GI off and searchlights never stopped."
   ],
   "title": "john_wick_le",
   "model": "LE",
@@ -113,7 +117,7 @@
     "KArche2.CreateBall",
     "KArche3.CreateBall"
   ],
-  "extra_vbs": "'---- PAD (PAD-905): John Wick's switches the shadow game kept for its missions\nTenemy7.Enabled = 1 : Tkatia.Enabled = 1          ' the skill shot, in the shooter lane\nTargetsave.Collidable = 1                        ' MID RIGHT TGT BOT\nTpostG.Enabled = 0 : TpostD.Enabled = 0          ' the machine has no return lane posts\n'---- the LE's mechs: the diverter on the center ramp sends the ball to the\n' lock behind the arch (Karche, LOCK 1-3, the post), and the pops' drop target\nSub PadDiverter(e)\n\tIf e Then\n\t\tguideramp.RotZ = -50 : guideramp.Collidable = 0 : guideramp1.Collidable = 1\n\tElse\n\t\tguideramp.RotZ = 0 : guideramp.Collidable = 1 : guideramp1.Collidable = 0\n\tEnd If\nEnd Sub\nSub PadLockPost(e) : lockarche.IsDropped = CBool(e) : PadHeldKarche_Sol e : End Sub\nSub Targetclub_Dropped : Controller.Switch(1081) = True : End Sub\nSub Targetclub_Raised : Controller.Switch(1081) = False : End Sub\nSub PadDropTrip(e) : If e Then Targetclub.IsDropped = 1 : PlaySoundAt \"fx_droptarget\", Targetclub : End If : End Sub\nSub PadDropReset(e) : If e Then Targetclub.IsDropped = 0 : PlaySoundAt \"fx_resetdrop\", Targetclub : End If : End Sub\n",
+  "extra_vbs": "'---- PAD (PAD-905): John Wick's switches the shadow game kept for its missions\nTenemy7.Enabled = 1 : Tkatia.Enabled = 1          ' the skill shot, in the shooter lane\nTargetsave.Collidable = 1                        ' MID RIGHT TGT BOT\nTpostG.Enabled = 0 : TpostD.Enabled = 0          ' the machine has no return lane posts\n'---- the LE's mechs: the diverter on the center ramp sends the ball to the\n' lock behind the arch (Karche, LOCK 1-3, the post), and the pops' drop target\nSub PadDiverter(e)\n\tIf e Then\n\t\tguideramp.RotZ = -50 : guideramp.Collidable = 0 : guideramp1.Collidable = 1\n\tElse\n\t\tguideramp.RotZ = 0 : guideramp.Collidable = 1 : guideramp1.Collidable = 0\n\tEnd If\nEnd Sub\n' LOCK POST: the game pulses it once a ball (a frame or so), where Deadpool holds its\n' post down. Dropped only while the coil was on, the post was back up before the ball\n' kicked out of KArche3 got past it: Deconsecrated's balls sat behind it, Lock 1 open,\n' until a ball search held the coil 3 s. So the post stays down 1.5 s after the coil.\nDim PadPostOffAt\nSub PadLockPost(e)\n\tIf CBool(e) Then\n\t\tlockarche.IsDropped = True\n\tElse\n\t\tPadPostOffAt = GameTime\n\t\tvpmTimer.AddTimer 1500, \"PadLockPostUp '\"\n\tEnd If\n\tPadHeldKarche_Sol e\nEnd Sub\nSub PadLockPostUp\n\tIf PadHeldKarche Then Exit Sub\n\tIf GameTime - PadPostOffAt < 1400 Then Exit Sub\n\tlockarche.IsDropped = False\nEnd Sub\nSub Targetclub_Dropped : Controller.Switch(1081) = True : End Sub\nSub Targetclub_Raised : Controller.Switch(1081) = False : End Sub\nSub PadDropTrip(e) : If e Then Targetclub.IsDropped = 1 : PlaySoundAt \"fx_droptarget\", Targetclub : End If : End Sub\nSub PadDropReset(e) : If e Then Targetclub.IsDropped = 0 : PlaySoundAt \"fx_resetdrop\", Targetclub : End If : End Sub\n",
   "retrofit_triggers": {
     "_": "switches with no table object: a Trigger cloned from `clone`, given `shape` (its drag points), live and drawn as nothing",
     "PadCarHit": {"clone": "Tclub6", "shape": [[478, 474], [557, 449], [571, 492], [492, 517]], "name": "the car's nose (the table's invisible wall Ramp034 in front of the car), 5 to 50 units out"}
@@ -285,7 +289,8 @@
     "GiEffect",
     "LightEffect",
     "FlashEffect",
-    "checkarche"
+    "checkarche",
+    "StartBattle"
   ],
   "orig_hits": false,
   "orig_keep": [

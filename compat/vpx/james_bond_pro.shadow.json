@@ -55,7 +55,8 @@
   "keys_skip_orig": [
     "StartGameKey",
     "AddCreditKey",
-    "AddCreditKey2"
+    "AddCreditKey2",
+    "PlungerKey"
   ],
   "switches": {
     "_": "object -> Spike 2 switch id; event hit (pulse), hold (Hit/UnHit), spin, slingshot. GUESS = placed by the table's geometry, not seen on the machine",
@@ -124,11 +125,6 @@
       "event": "spin",
       "name": "LEFT SPINNER OPTO"
     },
-    "Trigger018": {
-      "id": 84,
-      "event": "hit",
-      "name": "LEFT ORBIT"
-    },
     "Trigger017": {
       "id": 53,
       "event": "hit",
@@ -169,40 +165,25 @@
       "event": "hit",
       "name": "SIDE LOOP (GUESS)"
     },
-    "Trigger005": {
-      "id": 100,
-      "event": "hit",
-      "name": "RIGHT ORBIT (GUESS: above the shooter lane's one-way gate)"
-    },
     "Trigger016": {
       "id": 77,
       "event": "hit",
       "name": "BACK RAMP OPTO (GUESS: the tribute's 'left ramp done', top right)"
-    },
-    "Trigger013": {
-      "id": 47,
-      "event": "hit",
-      "name": "SIDE RAMP ENTER OPTO"
     },
     "Target001": {
       "id": 49,
       "event": "hit",
       "name": "SIDE RAMP TARGET"
     },
-    "Trigger017b": {
-      "id": 46,
+    "Trigger005": {
+      "id": 100,
       "event": "hit",
-      "name": "RIGHT RAMP ENTER OPTO"
+      "name": "RIGHT ORBIT (the right orbit lane's top, where the shooter lane joins it: plunges and orbit shots both cross it, as on the machine)"
     },
-    "Trigger015": {
-      "id": 48,
+    "Trigger018": {
+      "id": 84,
       "event": "hit",
-      "name": "RIGHT RAMP EXIT OPTO (GUESS: the tribute's 'right ramp done')"
-    },
-    "scoop": {
-      "id": 93,
-      "event": "hold",
-      "name": "RIGHT VUK OPTO (held until the RIGHT VUK coil; PadScoopOut)"
+      "name": "LEFT ORBIT"
     }
   },
   "plunger": {
@@ -228,7 +209,10 @@
       4
     ]
   },
-  "saucers": {},
+  "saucers": {
+    "_": "The right VUK as a VUK: the ball leaves the table as it sinks into scoop (a held ball in the kicker bounced the next one off, like a post) and the coil brings it back out of scoop1",
+    "scoop": {"switch": 93, "kick_from": "scoop1", "dir": 270, "power": 3}
+  },
   "solenoids": {
     "1": {
       "coil": [
@@ -252,7 +236,7 @@
         1
       ],
       "name": "RIGHT VUK",
-      "callback": "PadScoopOut"
+      "callback": "bsscoop.SolOut"
     },
     "5": {
       "coil": [
@@ -321,7 +305,7 @@
     "BallRelease.Kick",
     "PlungerIM.AutoFire"
   ],
-  "extra_vbs": "B2SOff = True   ' PAD: the bridge owns Controller; DOF calls must not reach it\nSub PadLFlip(e)\n\tbFlippersEnabled = True\n\tSolLFlipper e\nEnd Sub\nSub PadRFlip(e)\n\tbFlippersEnabled = True\n\tSolRFlipper e\nEnd Sub\nSub PadScoopOut(e)   ' the RIGHT VUK: the ball sank into scoop, it comes back out of scoop1\n\tIf e Then\n\t\tController.Switch(1093) = False\n\t\tIf scoop.BallCntOver > 0 Then\n\t\t\tscoop.DestroyBall\n\t\t\tscoop1.CreateSizedBallWithMass BallSize / 2, BallMass\n\t\t\tscoop1.Kick 270, 3\n\t\t\tPlaySoundAt \"fx_popper\", scoop\n\t\tEnd If\n\tEnd If\nEnd Sub\n",
+  "extra_vbs": "B2SOff = True   ' PAD: the bridge owns Controller; DOF calls must not reach it\nSub PadLFlip(e)\n\tbFlippersEnabled = True\n\tSolLFlipper e\nEnd Sub\nSub PadRFlip(e)\n\tbFlippersEnabled = True\n\tSolRFlipper e\nEnd Sub\nSub PadScoopOut(e)   ' the RIGHT VUK: the ball sank into scoop, it comes back out of scoop1\n\tIf e Then\n\t\tController.Switch(1093) = False\n\t\tIf scoop.BallCntOver > 0 Then\n\t\t\tscoop.DestroyBall\n\t\t\tscoop1.CreateSizedBallWithMass BallSize / 2, BallMass\n\t\t\tscoop1.Kick 270, 3\n\t\t\tPlaySoundAt \"fx_popper\", scoop\n\t\tEnd If\n\tEnd If\nEnd Sub\n\n' The two right-side ramps share one return wire (see retrofit_triggers). A ramp counts when a ball goes UP its foot;\n' the wire's Trigger015 is the RIGHT RAMP EXIT only for a ball that came up the right ramp, so a side ramp shot\n' coming down the same wire is not a right ramp as well.\nDim PadRightRampUp : PadRightRampUp = False\nSub PadRightRampEnter_Hit : If ActiveBall.VelY < 0 Then PadRightRampUp = True : vpmTimer.PulseSw 1046\nEnd Sub\nSub PadSideRampEnter_Hit : If ActiveBall.VelY < 0 Then PadRightRampUp = False : vpmTimer.PulseSw 1047\nEnd Sub\nSub Trigger015_Hit : If PadRightRampUp Then PadRightRampUp = False : vpmTimer.PulseSw 1048\nEnd Sub\n\n' PadLampSyncTimer (1 s): every mapped light set to what the machine has for it NOW (Controller.Lamp), not only\n' from the change list. The attract show ended with every insert lit and the start of a game kept them; any light\n' the change list left on (or off) is put right within a second, the start of a game included.\nSub PadLampSyncTimer_Timer\n\tOn Error Resume Next\n\tIf Not IsObject(PadLamps) Then Exit Sub\n\tDim k, lit, o\n\tFor Each k In PadLamps.Keys\n\t\tErr.Clear\n\t\tlit = Controller.Lamp(CLng(k))\n\t\tIf Err Then Exit Sub   ' no game up yet\n\t\tIf lit Then\n\t\t\tIf IsEmpty(PadLampState(k)) Or PadLampState(k) = 0 Then PadLampState(k) = 1\n\t\t\tFor Each o In PadLamps(k) : If o.State = 0 Then PadLampSet o, PadLampState(k)\n\t\t\tNext\n\t\tElse\n\t\t\tPadLampState(k) = 0\n\t\t\tFor Each o In PadLamps(k) : If o.State <> 0 Then o.State = 0\n\t\t\tNext\n\t\tEnd If\n\tNext\nEnd Sub\n",
   "retrofit_timers": {
     "PinMAMETimer": {
       "clone": "PulseTimer",
@@ -330,6 +314,10 @@
     "PadTestTimer": {
       "clone": "PulseTimer",
       "interval_ms": 100
+    },
+    "PadLampSyncTimer": {
+      "clone": "PulseTimer",
+      "interval_ms": 1000
     }
   },
   "lamps": {
@@ -1394,7 +1382,27 @@
     "StartRainbow",
     "GiEffect",
     "LightEffect",
-    "FlashEffect"
+    "FlashEffect",
+    "Trigger013_Hit",
+    "Trigger017b_Hit",
+    "SelectMode",
+    "UpdateModeLights",
+    "Trigger008_Hit",
+    "Gate001_Hit",
+    "Trigger012_Hit",
+    "Trigger017a_Hit",
+    "Target002_Hit",
+    "Target003_Hit",
+    "Spinner001_Spin",
+    "Spinner002_Spin",
+    "aLoopTargets_Hit",
+    "ResetSkillShotTimer_Timer",
+    "SuperJackpotTimer_Timer",
+    "SuperJackpotSpeedTimer_Timer",
+    "TommyHurryUpTimer_Timer",
+    "PoliceHurryUpTimer_Timer",
+    "BlueTargetsTimer_Timer",
+    "FollowTheLights_Timer"
   ],
   "orig_hits": false,
   "orig_keep": [
@@ -1405,5 +1413,52 @@
     {"old": "Sub swPlungerRest_UnHit : Controller.Switch(1065) = False : swPlungerRest_UnHit_orig : End Sub", "why": "the table's own rules ran at every launch: its skill shot, songs and light effects, over the machine's lights", "since": "PAD-1099: the plunger lane's own subs stay out of the way"},
     {"old": "Sub swPlungerRest_Hit : Controller.Switch(1065) = True : swPlungerRest_Hit_orig : End Sub", "why": "the table's own rules ran at every launch: its skill shot, songs and light effects, over the machine's lights", "since": "PAD-1099: the plunger lane's own subs stay out of the way"},
     {"old": "If o.ColorFull <> v Then o.ColorFull = v", "why": "its colour inserts (the shot arrows and the like) never light", "since": "PAD-1113: a light's colour is read the way Visual Pinball hands it over"}
-  ]
+  ],
+  "retrofit_triggers": {
+    "_": "The right side, traced in Visual Pinball (a plunge, and shots up each entrance): two ramps rise from the playfield - the spinner lane at (786, 985) and the one at (657, 766) - and both come down ONE return wire (Trigger015, Trigger017b) to the right return lane. The plunge goes over Trigger005, the top loop and the left orbit and never reaches that wire. Trigger013 is the outer right orbit lane, not a ramp. Each ramp is read at its own foot here (copies of the timblo table's StartRamp2 / StartRamp1, which the original bond.vpx lacks): the spinner lane is where the machine's RIGHT RAMP ENTER is, the other where its SIDE RAMP ENTER is.",
+    "PadRightRampEnter": {
+      "clone": "Trigger013",
+      "shape": [
+        [
+          756,
+          955
+        ],
+        [
+          756,
+          1015
+        ],
+        [
+          816,
+          1015
+        ],
+        [
+          816,
+          955
+        ]
+      ],
+      "name": "RIGHT RAMP ENTER: the foot of the spinner-lane ramp"
+    },
+    "PadSideRampEnter": {
+      "clone": "Trigger013",
+      "shape": [
+        [
+          627,
+          736
+        ],
+        [
+          627,
+          796
+        ],
+        [
+          687,
+          796
+        ],
+        [
+          687,
+          736
+        ]
+      ],
+      "name": "SIDE RAMP ENTER: the foot of the ramp left of it"
+    }
+  }
 }

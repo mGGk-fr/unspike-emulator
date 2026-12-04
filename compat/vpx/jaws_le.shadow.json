@@ -329,7 +329,8 @@
   },
   "round_lights": ["gi001", "gi006", "gi002", "gi003", "gi004", "gi005", "gi008", "gi1", "gi2", "gi4", "gi5"],
   "item_fields": {
-    "_": ["PAD-1339: the sling GI pairs gi1/gi2 and gi4/gi5 (falloff 230) each lit half a circle, cut along a straight line 31-41 units from",
+    "_": [
+      "PAD-1339: the sling GI pairs gi1/gi2 and gi4/gi5 (falloff 230) each lit half a circle, cut along a straight line 31-41 units from",
       "the bulb at a third of its brightness: the square yellow glow over each sling. Round now (round_lights), each at 18 not 25 so the pair",
       "is no brighter than JP's halves. The sling lanterns (Lightlantern1-4, intensity 200) had a falloff 3-5x their outline: a hard yellow",
       "disc on each post; their falloff ends at the outline now, at 60. KsaveR (JP's bait bucket under the left outlane, which fired the ball",
@@ -340,9 +341,14 @@
       "steady, at 8 (the GI bulbs beside them are 15-25): a small warm glow on the plastic.",
       "PAD-1362: f4 and f5, JP's backboard flashers (25, for a 1 s flash), are the Orca board, lit all game: at 15, as his f2, f7 and f9 are.",
       "PAD-1445: the machine has no center post between the flippers (Mike). JP's is three items: Rubber007 (its red rubber, drawn",
-      "only), Primitive034 (its metal post, drawn only) and zCol_Rubber_Sleeve010 (unseen, the part the ball hits): all off."],
-    "gi1": {"BWTH": 18.0}, "gi2": {"BWTH": 18.0}, "gi4": {"BWTH": 18.0}, "gi5": {"BWTH": 18.0},
-    "f4": {"BWTH": 15.0}, "f5": {"BWTH": 15.0},
+      "only), Primitive034 (its metal post, drawn only) and zCol_Rubber_Sleeve010 (unseen, the part the ball hits): all off."
+    ],
+    "gi1": {"BWTH": 18.0},
+    "gi2": {"BWTH": 18.0},
+    "gi4": {"BWTH": 18.0},
+    "gi5": {"BWTH": 18.0},
+    "f4": {"BWTH": 15.0},
+    "f5": {"BWTH": 15.0},
     "Lightlantern1": {"RADI": 9.0, "BWTH": 8.0, "SHBM": 0, "STAT": 1, "STTF": 1.0},
     "Lightlantern2": {"RADI": 9.0, "BWTH": 8.0, "SHBM": 0, "STAT": 1, "STTF": 1.0},
     "Lightlantern3": {"RADI": 9.0, "BWTH": 8.0, "SHBM": 0, "STAT": 1, "STTF": 1.0},
@@ -359,7 +365,7 @@
     "Tsmimerfinal": {"TVIS": 0},
     "Rubber007": {"RVIS": 0},
     "Primitive034": {"TVIS": 0},
-    "zCol_Rubber_Sleeve010": {"CLDR": 0}
+    "?zCol_Rubber_Sleeve010": {"CLDR": 0}
   },
   "dark": [
     "fcroco",
@@ -393,7 +399,8 @@
     "FlashEffect",
     "FollowTheLights_Timer",
     "ChangeOutlanes",
-    "CheckBumpers"
+    "CheckBumpers",
+    "Shark_SetRulesVisibility"
   ],
   "orig_hits": false,
   "orig_keep": [

@@ -37,7 +37,12 @@ def convert(fname, text):
     lines = credit(fname, m)
     head = "".join("\n    %s," % json.dumps(s) for s in lines)
     mo = re.search(r'^(\s*)"_":\s*\[', text, re.M)
-    if mo and mo.start() < text.index('"title"'):
+    one = re.search(r'^(\s*)"_":\s*("(?:[^"\\]|\\.)*")', text, re.M)
+    if one and one.start() < text.index('"title"') and not (mo and mo.start() < one.start()):
+        # a single-string note (deadpool_pro_mod): a list of the credit, then it
+        text = text[:one.start()] + one.group(1) + '"_": [' + head + "\n" + one.group(1) + "  " + one.group(2) \
+            + "\n" + one.group(1) + "]" + text[one.end():]
+    elif mo and mo.start() < text.index('"title"'):
         text = text[:mo.end()] + head + ("" if text[mo.end():].startswith("\n") else "\n    ") + text[mo.end():]
     else:   # no notes before the title: a "_" of its own, first
         brace = text.index("{") + 1
