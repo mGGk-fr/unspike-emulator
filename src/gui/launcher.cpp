@@ -946,7 +946,7 @@ int vpx_main(const std::wstring& game, const std::wstring& handoff) {
 // unspike-launcher --command <card> <file>: the command line a run of that card
 // would use (as Visual Pinball starts it: the options of config\launcher.ini),
 // written to <file> in UTF-8, without starting it; the card may be anywhere.
-// For tools (tools/site-shot.py). Exit code 0, or 1 with the reason in <file>.
+// For tools (tools/shot.py). Exit code 0, or 1 with the reason in <file>.
 int command_main(const std::wstring& card, const std::wstring& out) {
     g_vpx = true;
     auto say = [&](const std::string& text, int code) {
