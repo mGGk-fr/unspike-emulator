@@ -96,7 +96,8 @@
     "10": {"coil": [9, 2], "name": "KICK TARGET", "callback": "PadKickTarget"},
     "46": {"coil": [8, 0], "name": "RIGHT FLIPPER", "callback": null},
     "48": {"coil": [8, 5], "name": "LEFT FLIPPER", "callback": null},
-    "34": {"coil": [8, 7], "name": "UP R FLIP", "callback": null}
+    "34": {"coil": [8, 7], "name": "UP R FLIP", "callback": null},
+    "35": {"coil": [1, 0], "name": "SHAKER", "callback": "PadShaker"}
   },
   "neuter": [
     "BallRelease.CreateSizedBallWithMass",
@@ -104,7 +105,7 @@
     "BallRelease.Kick",
     "PlungerIM.AutoFire"
   ],
-  "extra_vbs": "Sub PadSavePost(e) : SavePost.IsDropped = Not e : End Sub\nSub PadVanPost(e) : VanPost.IsDropped = Not e : End Sub\nSub PadResetDrops(e) : If e Then PlaySoundAt \"fx_resetdrop\", dt2 : dt1.IsDropped = 0 : dt2.IsDropped = 0 : dt3.IsDropped = 0 : End If : PadDropsUp e : End Sub\nSub PadForkPost(e) : OverPost1.IsDropped = Not e : OverPost2.IsDropped = Not e : End Sub\nSub PadKickTarget(e) : If e Then PlaySoundAt \"fx_slingshot_EM\", Target004 : DOF 104, DOFPulse : DOF 107, DOFPulse : End If : End Sub\n",
+  "extra_vbs": "Sub PadSavePost(e) : SavePost.IsDropped = Not e : End Sub\nSub PadVanPost(e) : VanPost.IsDropped = Not e : End Sub\nSub PadResetDrops(e) : If e Then PlaySoundAt \"fx_resetdrop\", dt2 : dt1.IsDropped = 0 : dt2.IsDropped = 0 : dt3.IsDropped = 0 : End If : PadDropsUp e : End Sub\nSub PadForkPost(e) : OverPost1.IsDropped = Not e : OverPost2.IsDropped = Not e : End Sub\nSub PadKickTarget(e) : If e Then PlaySoundAt \"fx_slingshot_EM\", Target004 : DOF 104, DOFPulse : DOF 107, DOFPulse : End If : End Sub\nSub PadShaker(e) : If e Then DOF 126, DOFOn Else DOF 126, DOFOff : End If : End Sub\n",
   "item_fields": {
     "_": "PAD-982, PAD-1119: the kick target (LightningTarget, a slingshot wall) kicks half again as hard as JP's 240 (300 was still weak): Mike found it weaker than the real one, which can send the ball up the ramp",
     "LightningTarget": {"SLGF": 360.0}

@@ -5,7 +5,7 @@
 // kind: 'rom' (a table built for another ROM, rewired to the SPIKE 2 machine) or
 // 'tribute' (a scripted table, kept as a shadow game while the machine plays).
 
-export const SPIKE2VPX_MAPS = '0.6.1';
+export const SPIKE2VPX_MAPS = 'main (after 0.6.1)';
 
 export const tables = [
   { game: 'Aerosmith', editions: 'Pro', kind: 'tribute',

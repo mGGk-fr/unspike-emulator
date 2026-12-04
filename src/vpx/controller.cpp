@@ -3,7 +3,8 @@
 // A COM object, UnSpike.Controller, that a table script drives exactly as it
 // would drive VPinMAME.Controller (core.vbs's cvpmBallStack, vpmTimer and
 // friends work unchanged): Switch(n) in, ChangedLamps and ChangedSolenoids out,
-// Run / Stop. Behind it the SPIKE 2 game runs in UnSpike - Run starts it with
+// Run / Stop. A table UnSpike patched also uses spike2-vpx's batched calls
+// (batch_script.h): PadLampFrame, PadSwitchBatch, PadGetSwitches. Behind it the SPIKE 2 game runs in UnSpike - Run starts it with
 // `unspike-launcher.exe --vpx <game>` - and the two talk through the guest's
 // shared blocks, which are plain files of the run's volatile folder
 // (tmp\<id>\dev\shm), mapped here directly:
@@ -254,6 +255,7 @@ public:
 enum : DISPID {
     D_SWITCH = 1, D_CHANGEDLAMPS, D_CHANGEDSOLENOIDS, D_EMPTY, D_LAMP, D_SOLENOID, D_RUN, D_STOP, D_PAUSE, D_RUNNING,
     D_VERSION, D_GAMENAME, D_ROMNAME, D_ANYTHING, D_GETMECH, D_ZERO, D_STATUS, D_TRUE, D_FALSE, D_NOTHING, D_NOTE,
+    D_BATCHVERSION, D_GETSWITCHES, D_FRAMELAMPS, D_SWITCHBATCH, D_LAMPFRAME,
     D_DYNAMIC = 1000,
 };
 struct Name { const wchar_t* name; DISPID id; };
@@ -268,6 +270,10 @@ const Name kNames[] = {
     {L"timefence", D_ZERO}, {L"padstatus", D_STATUS}, {L"padexternalstartup", D_TRUE},
     {L"paddofinit", D_FALSE}, {L"padb2s", D_FALSE}, {L"paddof", D_NOTHING}, {L"paddoffinish", D_NOTHING},
     {L"padb2sfinish", D_NOTHING}, {L"padsolenoid", D_NOTHING}, {L"padnote", D_NOTE},
+    // the batched calls of a patched table's generated script (batch_script.h): one frame of
+    // lamps and steppers per tick, several switches in one call
+    {L"padbatchversion", D_BATCHVERSION}, {L"padgetswitches", D_GETSWITCHES}, {L"padframelamps", D_FRAMELAMPS},
+    {L"padswitchbatch", D_SWITCHBATCH}, {L"padlampframe", D_LAMPFRAME},
 };
 
 class Controller : public IDispatch {
@@ -301,6 +307,9 @@ class Controller : public IDispatch {
     std::map<int, int> lamp_state_;
     std::map<int, int> mech_pos_;                 // GetMech(n): the map's steppers and magnet mode
     std::set<int> lamp_pending_;
+    bool frame_filter_ = false;                   // PadFrameLamps named the lamps PadLampFrame reports
+    std::set<int> frame_lamps_;
+    std::map<int, int> frame_mechs_;              // the stepper positions PadLampFrame last reported
     std::map<int, int> sol_state_;
     std::set<int> sol_pending_, sol_unread_on_;
     struct Seen { bool valid = false; u8 count = 0; u32 until = 0; } seen_[NODES][COILS];
@@ -332,6 +341,9 @@ public:
             }
         fake_st_.assign(map_.fakes.size(), FakeSt{});
         mech_pos_.clear();
+        frame_filter_ = false;
+        frame_lamps_.clear();
+        frame_mechs_.clear();
         logf("map %s: %zu solenoids, %zu lamp groups (%zu RGB)", map_.title.c_str(), map_.solenoids.size(),
              map_.lamp_groups.size(), map_.rgb_groups.size());
         return true;
@@ -426,6 +438,72 @@ private:
             ix[1] = 1;
             v.lVal = rows[k].second;
             SafeArrayPutElement(sa, ix, &v);
+        }
+        r->vt = VT_ARRAY | VT_VARIANT;
+        r->parray = sa;
+    }
+    // the elements of a 1-D array argument (VBScript's Array(), a Dictionary's Keys), as variants
+    // the caller clears; false when it is not an array
+    static bool arg_list(VARIANT* v, std::vector<VARIANT>& out) {
+        while (v && v->vt == (VT_BYREF | VT_VARIANT)) v = v->pvarVal;
+        if (!v || !(v->vt & VT_ARRAY)) return false;
+        SAFEARRAY* sa = (v->vt & VT_BYREF) ? (v->pparray ? *v->pparray : nullptr) : v->parray;
+        if (!sa || SafeArrayGetDim(sa) != 1) return sa == nullptr;
+        VARTYPE et = VT_EMPTY;
+        if (FAILED(SafeArrayGetVartype(sa, &et))) return false;
+        LONG lo = 0, hi = -1;
+        SafeArrayGetLBound(sa, 1, &lo);
+        SafeArrayGetUBound(sa, 1, &hi);
+        for (LONG i = lo; i <= hi; i++) {
+            VARIANT e;
+            VariantInit(&e);
+            if (et == VT_VARIANT) {
+                SafeArrayGetElement(sa, &i, &e);
+            } else {
+                e.vt = et;
+                if (FAILED(SafeArrayGetElement(sa, &i, &e.lVal))) e.vt = VT_EMPTY;
+            }
+            out.push_back(e);
+        }
+        return true;
+    }
+    static void clear_list(std::vector<VARIANT>& l) {
+        for (auto& e : l) VariantClear(&e);
+        l.clear();
+    }
+    // a 2-D array of variants, n rows by 2, whose first column is a lamp number or "mech:<n>"
+    static void ret_frame(VARIANT* r, const std::vector<std::pair<std::wstring, int>>& mechs,
+                          const std::vector<std::pair<int, int>>& lamps) {
+        const size_t n = lamps.size() + mechs.size();
+        if (!r || !n) return;   // VT_EMPTY: nothing changed
+        SAFEARRAYBOUND b[2] = {{ULONG(n), 0}, {2, 0}};
+        SAFEARRAY* sa = SafeArrayCreate(VT_VARIANT, 2, b);
+        LONG k = 0;
+        auto put = [&](VARIANT& key, int value) {
+            LONG ix[2] = {k, 0};
+            SafeArrayPutElement(sa, ix, &key);
+            VARIANT v;
+            VariantInit(&v);
+            v.vt = VT_I4;
+            v.lVal = value;
+            ix[1] = 1;
+            SafeArrayPutElement(sa, ix, &v);
+            k++;
+        };
+        for (auto& [num, value] : lamps) {
+            VARIANT key;
+            VariantInit(&key);
+            key.vt = VT_I4;
+            key.lVal = num;
+            put(key, value);
+        }
+        for (auto& [name, value] : mechs) {
+            VARIANT key;
+            VariantInit(&key);
+            key.vt = VT_BSTR;
+            key.bstrVal = SysAllocString(name.c_str());
+            put(key, value);   // SafeArrayPutElement copies the string
+            VariantClear(&key);
         }
         r->vt = VT_ARRAY | VT_VARIANT;
         r->parray = sa;
@@ -792,6 +870,18 @@ private:
             }
         }
     }
+    // padcontroller.lamp_frame: the changed lamps PadFrameLamps named (all, if it named none),
+    // then every stepper whose position moved since the last frame; the other changes are dropped
+    void lamp_frame(std::vector<std::pair<int, int>>& lamps, std::vector<std::pair<std::wstring, int>>& mechs) {
+        for (int n : lamp_pending_)
+            if (!frame_filter_ || frame_lamps_.count(n)) lamps.push_back({n, lamp_state_[n]});
+        lamp_pending_.clear();
+        for (auto& [n, pos] : mech_pos_) {
+            auto it = frame_mechs_.find(n);
+            if (it == frame_mechs_.end() || it->second != pos) mechs.push_back({L"mech:" + std::to_wstring(n), pos});
+            frame_mechs_[n] = pos;
+        }
+    }
     std::vector<std::pair<int, int>> changed_lamps() {
         std::vector<std::pair<int, int>> out;
         for (int n : lamp_pending_) out.push_back({n, lamp_state_[n]});
@@ -910,6 +1000,57 @@ HRESULT Controller::Invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, 
     case D_NOTE:   // the table's own report of a call that failed under On Error Resume Next
         if (put) logf("table: %s", narrow(arg_str(val)).c_str());
         return S_OK;
+    case D_BATCHVERSION:
+        if (!put) ret_int(res, 1);
+        return S_OK;
+    case D_GETSWITCHES: {   // PadGetSwitches(Array(n, ...)): each switch's level, in order
+        if (put) return S_OK;
+        std::vector<VARIANT> ns;
+        if (!arg_list(arg(0), ns)) return fail(ei, L"PadGetSwitches expects an array of switch numbers");
+        SAFEARRAYBOUND b = {ULONG(ns.size()), 0};
+        SAFEARRAY* sa = SafeArrayCreate(VT_VARIANT, 1, &b);
+        for (LONG k = 0; k < LONG(ns.size()); k++) {
+            VARIANT v;
+            VariantInit(&v);
+            v.vt = VT_BOOL;
+            v.boolVal = get_switch(arg_int(&ns[k])) ? VARIANT_TRUE : VARIANT_FALSE;
+            SafeArrayPutElement(sa, &k, &v);
+        }
+        clear_list(ns);
+        if (res) { res->vt = VT_ARRAY | VT_VARIANT; res->parray = sa; }
+        else SafeArrayDestroy(sa);
+        return S_OK;
+    }
+    case D_FRAMELAMPS: {    // PadFrameLamps lights.Keys, callbacks.Keys: the lamps a frame reports
+        frame_lamps_.clear();
+        for (VARIANT* g : a) {
+            std::vector<VARIANT> ns;
+            arg_list(g, ns);
+            for (auto& n : ns) frame_lamps_.insert(arg_int(&n));
+            clear_list(ns);
+        }
+        frame_filter_ = true;
+        return S_OK;
+    }
+    case D_SWITCHBATCH: {   // PadSwitchBatch Array(n, level, n, level, ...)
+        std::vector<VARIANT> e;
+        if (!arg_list(arg(0), e) || e.size() % 2) {
+            clear_list(e);
+            return fail(ei, L"PadSwitchBatch expects number and level pairs");
+        }
+        for (size_t k = 0; k + 1 < e.size(); k += 2) set_switch(arg_int(&e[k]), arg_bool(&e[k + 1]));
+        clear_list(e);
+        return S_OK;
+    }
+    case D_LAMPFRAME: {
+        if (put) return S_OK;
+        poll();
+        std::vector<std::pair<int, int>> lamps;
+        std::vector<std::pair<std::wstring, int>> mechs;
+        lamp_frame(lamps, mechs);
+        ret_frame(res, mechs, lamps);
+        return S_OK;
+    }
     default: break;
     }
     if (id >= D_DYNAMIC) {  // a property this object does not know: kept, read back

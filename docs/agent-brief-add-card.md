@@ -27,7 +27,7 @@ JAWS LE 1.02.0 was added this way on 2026-12-02. Its entry, commit `32f3ea3`, is
 | Repository | `d:\spike2-native` |
 | Card images (git-ignored) | `roms\` in the repo; `dist\roms\` holds hard links to them |
 | Build output | `C:\Users\mggk\spike2-work\build\s2run` (`unspike.exe`, `unspike-vpxtool.exe`, ...) |
-| spike2-vpx reference clone (tag v0.6.1) | `C:\Users\mggk\spike2-work\dl\spike2-vpx`; its analysis tools are in `tools\spike2_emu\` |
+| spike2-vpx reference clone (main, 0e45dc42d) | `C:\Users\mggk\spike2-work\dl\spike2-vpx`; its analysis tools are in `tools\spike2_emu\` |
 | Card list | `compat/roms.ini`; its header documents every key. It is compiled into the launcher, so rebuild after editing |
 | Table maps (30 maps, 19 Stern games) | `compat/vpx/*.shadow.json`, `compat/vpx/*.vpxmap.json` |
 

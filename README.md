@@ -95,7 +95,7 @@ The file name is only a hint: UnSpike matches the image by size (7,861,174,272 b
 
 SPIKE 3 cards are not supported: their partitions are encrypted with a key kept inside the machine.
 
-**Tables.** The patcher has all 31 table maps of spike2-vpx 0.6.1 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out. A title plays once its card image is in `compat/roms.ini` too, and today all 19 do. Stranger Things LE, Venom Pro and JAWS Pro are recognised cards without a table map.
+**Tables.** The patcher has all 31 table maps of spike2-vpx built in (its main after 0.6.1), for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out, batched controller calls included. A title plays once its card image is in `compat/roms.ini` too, and today all 19 do. Stranger Things LE, Venom Pro and JAWS Pro are recognised cards without a table map.
 
 | Stern game | Table release | Kind |
 |---|---|---|
@@ -138,7 +138,7 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Installation | A folder to unzip; it can be moved or copied | A Windows installer; separate folders for the WSL runtime and the card cache |
 | Card image | Read in place from `roms\`; recognised by size and MD5 | Imported into a card cache (raw images or ZIP); option to get the image from Stern |
 | Visual Pinball X connector | `UnSpike.Controller` | `Spike2Vpx.Controller` |
-| Tables mapped | 19 titles (31 maps), the same as spike2-vpx 0.6.1; a title plays once its card is known (28 cards today) | 19 titles (31 maps) |
+| Tables mapped | 19 titles (31 maps), the same as spike2-vpx main; a title plays once its card is known (28 cards today) | 19 titles (31 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
 | VR | — | VPX OpenGL build, Stern LCD in the VR backbox |
 | Cabinet lighting | — | Expression lighting (blades, speakers, topper) |

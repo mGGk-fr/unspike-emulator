@@ -26,6 +26,7 @@
 // Everything else - art, physics, the physical trough, the toys - is VPW's.
 #include <set>
 
+#include "batch_script.h"
 #include "patch_rom.h"
 #include "textutil.h"
 
@@ -457,7 +458,7 @@ bool retrofit_items(const Table& t, const json::Value& m, std::vector<Bytes>& it
 bool patch_metallica(const Table& t, const json::Value& m, Patched& out, std::string& err) {
     string text;
     if (!patch_script(t.script(), m, text, out.report, err)) return false;
-    out.script = mute_music(text, out.report);
+    out.script = mute_music(batch_table_script(text), out.report);
     out.streams = mute_sounds(t, m, out.report);
     return retrofit_items(t, m, out.items, err);
 }

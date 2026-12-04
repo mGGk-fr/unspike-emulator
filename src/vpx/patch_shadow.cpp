@@ -40,6 +40,8 @@
 #include <set>
 #include <tuple>
 
+#include "batch_script.h"
+
 namespace unspike::vpx {
 namespace {
 
@@ -2504,7 +2506,7 @@ bool patch_shadow(const Table& t, json::Value m, Patched& out, string& err) {
     }
     Bytes text = join(lines, "\n") + gen({m, had, quiet, dof, lightseqs}) + stub;
     if (!unlit.empty()) rep.insert(rep.begin(), "left out light(s) this copy of the table does not have: " + join(unlit, ", "));
-    out.script = mute_music(text, rep);
+    out.script = mute_music(batch_table_script(text), rep);
     out.streams = mute_sounds(t, m, rep);
     if (!retrofit_items(t, m, out.items, err) || !auto_plunger_item(t, m, out.streams, err) || !item_fields(t, m, out.streams, out.report, err)) return false;
     if (has_plunger && truthy(plunger.get("auto_plunger"), false))
