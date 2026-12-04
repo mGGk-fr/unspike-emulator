@@ -48,12 +48,16 @@ constexpr u32 PAGE = 4096;
 enum { P_R = 1, P_W = 2, P_X = 4 };
 
 // The whole 32-bit guest address space is one 4 GiB host range: guest address
-// g lives at base()+g, which is what dynarmic's fastmem expects. It is made of
-// two ordinary reservations, where private pages are committed / protected at
-// 4 KiB granularity, around a pool of placeholders [POOL_LO, POOL_HI) where
-// MAP_SHARED mappings of host files become real file views: coherent with the
-// other threads and with the other processes mapping the same file (the
-// renderer, the launcher's switch and lamp panels).
+// g lives at base()+g, which is what dynarmic's fastmem expects. Around a pool
+// of placeholders [POOL_LO, POOL_HI), where MAP_SHARED mappings of host files
+// become real file views (coherent with the other threads and with the other
+// processes mapping the same file: the renderer, the launcher's switch and lamp
+// panels), private pages are committed / protected at 4 KiB granularity.
+// Below the pool, the space is a grid of PIECE-sized reservations: a run of
+// unused ones can be turned back into placeholders and replaced by views of the
+// card image (map_image), which a single reservation would not allow.
+class File;
+struct ImageRun { u64 file_off, len, img_off; };  // a file's bytes [file_off, +len) at img_off in the card image
 class Memory {
 public:
     bool init();
@@ -77,6 +81,11 @@ public:
     // a view of a host file in the pool; returns the guest address or a negative
     // errno (-L_ENODEV: not possible here, use a private copy instead)
     s64 map_shared(u32 len, int prot, void* file, u64 off);
+    // a read-only mapping of a file of the card image: views of the image where
+    // its extents allow, then private pages for the rest ([viewed, len): the
+    // caller fills them and sets their protection). Returns the guest address,
+    // -L_ENODEV (not possible: copy instead) or -L_ENOMEM.
+    s64 map_image(u32 len, File& f, u64 off, u32& viewed);
     bool shared(u32 addr) const { return info_[addr >> 12] & SHARED; }
     std::recursive_mutex mu;
     std::function<void(u32, u32)> on_invalidate;  // guest code range changed
@@ -84,11 +93,19 @@ public:
     static constexpr u32 STACK_TOP = 0xbf000000;
     static constexpr u32 POOL_LO = 0xc0000000, POOL_HI = 0xe0000000;  // shared views, above the 3 GiB of a Linux user space
     static constexpr u32 MMAP_FLOOR = 0x10000000;  // private top-down mmaps stop here
+    static constexpr u32 PIECE = 16u << 20;          // the grid of reservations below the pool
 private:
     enum : u8 { MAPPED = 0x80, COMMITTED = 0x40, SHARED = 0x20 };
     struct View { u32 len; };
-    std::map<u32, View> views_;  // guest address -> file view
+    std::map<u32, View> views_;  // guest address -> file view (the pool's and the image's)
+    struct Piece { u32 len; bool view; };
+    std::map<u32, Piece> pieces_;  // [0, POOL_LO) as host allocations: reservations and image views
     void unmap_view(u32 addr);
+    u64 alloc_end(u32 a) const;  // where the host allocation holding a ends (Virtual* calls stop there)
+    bool unused(u32 addr, u32 len) const;
+    void reserve_span(u32 lo, u32 hi);  // one placeholder -> reservations on the grid
+    void release_pieces(u32 lo, u32 hi);  // whole unused reservations -> one placeholder
+    void regrid(u32 addr, u32 len);
     static bool in_pool(u32 addr, u32 len) { return addr < POOL_HI && u64(addr) + len > POOL_LO; }
     void set_pages(u32 addr, u32 len, int prot);
     u32 find_free(u32 len) const;
@@ -115,6 +132,10 @@ class File {
 public:
     virtual ~File() = default;
     virtual void* host_handle() { return nullptr; }  // a Win32 file handle, for coherent MAP_SHARED
+    // where [off, off+len) lies in the card image, as long as it is in place
+    // there (runs in order, stopping at a hole); returns the image's section
+    // handle, or nullptr if the file is not in a card image
+    virtual void* image_runs(u64 /*off*/, u64 /*len*/, std::vector<ImageRun>& /*out*/) { return nullptr; }
     virtual s64 read(void*, u32) { return -L_EINVAL; }
     virtual s64 write(const void*, u32) { return -L_EINVAL; }
     virtual s64 pread(void*, u32, s64) { return -L_ESPIPE; }

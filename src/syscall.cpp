@@ -536,6 +536,25 @@ s64 Process::syscall(Thread& t) {
                 break;
             }
         }
+        // a big read-only mapping of a file of the card (an asset archive):
+        // views of the card image, no copy (UNSPIKE_NO_VIEWS=1: copied whole)
+        static const bool no_views = getenv("UNSPIKE_NO_VIEWS") != nullptr;
+        if (prot == P_R && !(a3 & MAP_FIXED) && a1 >= (1u << 20) && !no_views) {
+            const u64 off = u64(a5) * 4096;
+            u32 viewed = 0;
+            const s64 v = mem.map_image(a1, *f, off, viewed);
+            if (v >= 0) {
+                if (viewed < a1) {  // the rest, private: the end of the file, an extent out of step
+                    const s64 n = f->pread(mem.ptr(u32(v) + viewed), a1 - viewed, s64(off + viewed));
+                    if (n < 0) { mem.unmap(u32(v), a1); ret = n; break; }
+                    mem.protect(u32(v) + viewed, a1 - viewed, prot);
+                }
+                if (g_verbose) logf("[unspike] %s: %u KiB as views of the card image at %08x, %u KiB copied\n", f->path.c_str(),
+                                    viewed >> 10, u32(v), (a1 - std::min(a1, viewed)) >> 10);
+                ret = v;
+                break;
+            }
+        }
         s64 at = mem.map(a0, a1, P_R | P_W, a3 & MAP_FIXED);
         if (at < 0) { ret = at; break; }
         s64 n = f->pread(mem.ptr(u32(at)), a1, s64(a5) * 4096);

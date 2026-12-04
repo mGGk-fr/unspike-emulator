@@ -14,7 +14,9 @@ static u64 hash_path(const std::string& s) {
     return ((h ^ (h >> 31)) & 0x7fffffffULL) | 0x40000000ULL;  // < 2^31: 32-bit readdir/stat fail with EOVERFLOW above
 }
 
-static const u8* map_whole_file(const std::string& path, u64& size) {
+// section: if given, receives the file's section handle, kept open (for views
+// of the card image in the guest's memory: Memory::map_image)
+static const u8* map_whole_file(const std::string& path, u64& size, HANDLE* section = nullptr) {
     HANDLE h = CreateFileW(widen(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) return nullptr;
     LARGE_INTEGER sz;
@@ -23,7 +25,8 @@ static const u8* map_whole_file(const std::string& path, u64& size) {
     CloseHandle(h);
     if (!m) return nullptr;
     const u8* p = static_cast<const u8*>(MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0));
-    CloseHandle(m);
+    if (section && p) *section = m;
+    else CloseHandle(m);
     size = u64(sz.QuadPart);
     return p;
 }
@@ -188,6 +191,7 @@ public:
         : fs_(fs), ext_(std::move(ext)), ln_(ln), inline_(inline_data) {}
     s64 read(void* b, u32 n) override { s64 r = pread(b, n, pos_); if (r > 0) pos_ += r; return r; }
     s64 pread(void* b, u32 n, s64 off) override;
+    void* image_runs(u64 off, u64 len, std::vector<ImageRun>& out) override;
     s64 lseek(s64 off, int whence) override {
         const s64 np = whence == 0 ? off : whence == 1 ? pos_ + off : whence == 2 ? s64(ln_.size) + off : -1;
         if (np < 0) return -L_EINVAL;
@@ -210,7 +214,7 @@ class Ext4Fs : public LowerFs {
 public:
     bool load(const std::string& card, int part, const std::string& subdir) {
         u64 size;
-        img_ = map_whole_file(card, size);
+        img_ = map_whole_file(card, size, &section_);
         if (!img_ || size < 512 || part < 1 || part > 4) return false;
         const u8* pe = img_ + 446 + (part - 1) * 16;
         base_ = u64(le32(pe + 8)) * 512;
@@ -231,6 +235,8 @@ public:
         return walk(sub_.empty() ? "/" : sub_, ino);
     }
     const u8* block(u64 b) const { return img_ + base_ + b * bs_; }
+    u64 block_offset(u64 b) const { return base_ + b * bs_; }  // in the image file
+    void* section() const { return section_; }
     u32 bs() const { return bs_; }
 
     bool lookup(const std::string& rel, LNode& n) override {
@@ -396,6 +402,7 @@ private:
     }
 
     const u8* img_ = nullptr;
+    HANDLE section_ = nullptr;
     u64 base_ = 0, gdt_ = 0;
     u32 bs_ = 0, ipg_ = 0, isz_ = 0, dsz_ = 32;
     bool is64_ = false, filetype_ = true;
@@ -435,6 +442,22 @@ s64 Ext4File::pread(void* b, u32 n, s64 off) {
         done += chunk;
     }
     return s64(total);
+}
+
+void* Ext4File::image_runs(u64 off, u64 len, std::vector<ImageRun>& out) {
+    if (inline_ || !fs_->section()) return nullptr;
+    const u32 bs = fs_->bs();
+    const u64 end = std::min<u64>(off + len, ln_.size);
+    for (u64 pos = off; pos < end;) {
+        const u64 lb = pos / bs;
+        auto it = std::upper_bound(ext_.begin(), ext_.end(), lb, [](u64 v, const Extent& e) { return v < e.lblk; });
+        if (it == ext_.begin() || lb >= (it - 1)->lblk + (it - 1)->len || (it - 1)->uninit) break;  // a hole: stop
+        const Extent& e = *(it - 1);
+        const u64 n = std::min<u64>(end, (e.lblk + e.len) * bs) - pos;
+        out.push_back({pos, n, fs_->block_offset(e.pblk + (lb - e.lblk)) + pos % bs});
+        pos += n;
+    }
+    return fs_->section();
 }
 
 std::unique_ptr<LowerFs> open_ext4_fs(const std::string& card_path, int partition, const std::string& subdir) {
