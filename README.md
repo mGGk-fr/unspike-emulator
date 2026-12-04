@@ -323,7 +323,6 @@ tools/          build and packaging scripts, dist README; tools/ref, tools/vm, t
 licenses/       third-party licences shipped with the program
 assets/         the UnSpike logo and icon (full size)
 site/           the website (Astro): pages, layout, and the game and comparison data
-.github/        the workflow that builds the website and publishes it to GitHub Pages
 ```
 
 Card metadata (`compat/roms.ini`), table maps and `UnSpike.vbs` are compiled into the executables.
@@ -339,7 +338,7 @@ npm run dev      # local preview with live reload
 npm run build    # writes the static pages into site/dist
 ```
 
-The game list is `site/src/data/games.js` and the comparison table `site/src/data/comparison.js`; links shared by the pages are in `site/src/data/links.js`. The pages need no JavaScript and link to each other relatively, so `site/dist/` also opens straight from the disk. On every push to `main` that touches `site/`, the `Website` workflow builds the site and publishes it to GitHub Pages (in the repository's Settings › Pages, set Source to "GitHub Actions").
+The game list is `site/src/data/games.js` and the comparison table `site/src/data/comparison.js`; links shared by the pages are in `site/src/data/links.js`. The pages need no JavaScript and link to each other relatively, so `site/dist/` also opens straight from the disk.
 
 ## Adding a card or a table
 

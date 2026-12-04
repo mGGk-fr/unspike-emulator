@@ -2,7 +2,7 @@
   "name": "unspike-site",
   "private": true,
   "type": "module",
-  "description": "UnSpike's website: static pages built with Astro into dist/ (published to GitHub Pages)",
+  "description": "UnSpike's website: static pages built with Astro into dist/",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",

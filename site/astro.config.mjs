@@ -1,6 +1,4 @@
-// UnSpike's website. `npm run build` writes plain HTML pages into dist/; the
-// GitHub Actions workflow .github/workflows/pages.yml builds and publishes them
-// to GitHub Pages on every push to main.
+// UnSpike's website. `npm run build` writes plain HTML pages into dist/.
 //
 // The pages sit side by side (index.html, compatibility.html, comparison.html)
 // and link to each other and to their assets with relative URLs, so the site
