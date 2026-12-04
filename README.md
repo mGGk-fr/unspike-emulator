@@ -275,6 +275,15 @@ Then:
 
 `make` refuses to run while UnSpike or the launcher is running, because Windows locks the files in use.
 
+**Publishing a GitHub release** (maintainers), from Git Bash with `local.mk` and `gh` signed in:
+
+```sh
+tools/release.sh 0.2.0          # bump version.h, make full zip, tag v0.2.0, push, gh release + changelog
+tools/release.sh 0.2.0 --dry-run
+```
+
+See the header of [`tools/release.sh`](tools/release.sh) for `--no-push`, `--skip-build` and `--notes-file`.
+
 `unspike-vpxtool` is a development tool: `verify`, `script`, `items`, `patch <table.vpx> <out dir>`. It runs the same patcher as the launcher's button, from a console.
 
 ## Repository layout
