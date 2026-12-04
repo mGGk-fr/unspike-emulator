@@ -21,6 +21,7 @@
 #include <psapi.h>
 #include <wincodec.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <string>
@@ -34,8 +35,11 @@
 namespace unspike {
 bool g_display_noactivate = false;  // --no-activate: the window opens without the keyboard
 bool g_display_splash = false;      // --splash: Powered by UnSpike, then fade into game frames
+std::wstring g_display_state;       // <upper>\unspike\screen.ini: the window's place, the guide shown or not
+std::wstring g_display_title;       // --title: the game, at the top of the guide
 bool input_key(unsigned vk, bool down);
 void input_release_all();
+unsigned input_vk(const char* action);
 const u8* video_ring();  // video.cpp
 u64 video_ring_bytes();
 namespace {
@@ -349,6 +353,211 @@ struct Hud {
         if (rowlen) gl.PixelStorei(0x0CF2, rowlen);
         if (unpack_buf) gl.BindBuffer(0x88EC, unsigned(unpack_buf));
         gl.ActiveTexture(unsigned(active));
+    }
+};
+
+// ------------------------------------------------------------- screen.ini
+// Per machine (it lives in the NVRAM's folder: a factory-fresh machine starts
+// over): where the window was and whether the guide is hidden. Written as soon
+// as it changes, since the run always ends by being killed.
+int state_get(const wchar_t* key, int def) {
+    return g_display_state.empty() ? def : int(GetPrivateProfileIntW(L"screen", key, def, g_display_state.c_str()));
+}
+void state_set(const wchar_t* key, long v) {
+    if (g_display_state.empty()) return;
+    wchar_t b[24];
+    swprintf(b, 24, L"%ld", v);
+    WritePrivateProfileStringW(L"screen", key, b, g_display_state.c_str());
+}
+
+bool g_placed = false;  // the window is shown in its first place: changes from now on are the user's
+bool g_sizing = false;  // inside a drag or a resize (saved once, at the end)
+bool g_zoomed = false;  // maximized, as last seen: WM_SIZE saves only when that changes
+
+// the restored rectangle (workspace coordinates, as GetWindowPlacement gives it) and maximized or not
+void save_placement(HWND h) {
+    if (!g_placed || g_sizing || IsIconic(h)) return;
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof wp;
+    if (!GetWindowPlacement(h, &wp)) return;
+    const RECT& r = wp.rcNormalPosition;
+    state_set(L"x", r.left);
+    state_set(L"y", r.top);
+    state_set(L"w", r.right - r.left);
+    state_set(L"h", r.bottom - r.top);
+    state_set(L"maximized", IsZoomed(h) ? 1 : 0);
+}
+
+// The saved place, if it is still on a monitor (one may have been unplugged
+// since): restored rectangle set while the window is hidden; true if it is to
+// open maximized.
+bool restore_placement(HWND h) {
+    const int w = state_get(L"w", 0), ht = state_get(L"h", 0);
+    if (w < 160 || ht < 90) return false;
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof wp;
+    GetWindowPlacement(h, &wp);
+    wp.rcNormalPosition.left = state_get(L"x", 0);
+    wp.rcNormalPosition.top = state_get(L"y", 0);
+    wp.rcNormalPosition.right = wp.rcNormalPosition.left + w;
+    wp.rcNormalPosition.bottom = wp.rcNormalPosition.top + ht;
+    if (!MonitorFromRect(&wp.rcNormalPosition, MONITOR_DEFAULTTONULL)) return false;
+    wp.showCmd = SW_HIDE;
+    wp.flags = 0;
+    SetWindowPlacement(h, &wp);
+    return state_get(L"maximized", 0) != 0;
+}
+
+// ---------------------------------------------------------------------- guide
+// A panel in the middle of the screen: how to move and resize it, the
+// shortcuts, the service menu of a fresh machine, the volume. Shown until F2
+// hides it (saved in screen.ini); F2 brings it back. Drawn with GDI into a
+// bitmap the size the window calls for, uploaded once per size and blitted
+// over each frame like the HUD.
+std::atomic<bool> g_guide_on{true};
+
+struct Guide {
+    HDC dc = nullptr;
+    HBITMAP bmp = nullptr;
+    u32* bits = nullptr;
+    unsigned tex = 0, fbo = 0;
+    int w = 0, h = 0;          // the bitmap
+    int for_w = 0, for_h = 0;  // the window size it was made for
+    bool ok = false;           // a bitmap for that size is in the texture
+    enum Kind { TITLE, SUB, HEAD, BODY, FOOT };
+    struct Line { Kind k; std::wstring t; };
+
+    static std::wstring key(const char* action) {
+        const unsigned vk = input_vk(action);
+        if (!vk) return L"";
+        wchar_t n[64];
+        key_name(vk, n, 64);
+        return n;
+    }
+    static std::vector<Line> content() {
+        std::vector<Line> l;
+        l.push_back({TITLE, g_display_title.empty() ? std::wstring(L"UnSpike") : g_display_title});
+        l.push_back({SUB, g_display_noactivate ? L"Visual Pinball table  \x00B7  quick guide" : L"Test run  \x00B7  quick guide"});
+        l.push_back({HEAD, L"This screen"});
+        l.push_back({BODY, L"Drag anywhere to move it, drag an edge or a corner to resize it, double-click to maximize "
+                           L"or restore it. Its place and size are remembered for this game."});
+        l.push_back({HEAD, L"Shortcuts"});
+        l.push_back({BODY, L"F1:  performance stats (frame rate, CPU, memory)"});
+        l.push_back({BODY, L"F2:  show or hide this guide"});
+        if (g_display_noactivate)
+            l.push_back({BODY, L"Click this screen first: until then the keyboard stays with the table."});
+        else
+            l.push_back({BODY, L"Esc:  stop the game"});
+        const std::wstring sel = key("service_select"), back = key("service_back"), minus = key("service_minus"),
+                           plus = key("service_plus");
+        if (!sel.empty() && !back.empty() && !minus.empty() && !plus.empty()) {
+            l.push_back({HEAD, L"First start of a machine"});
+            l.push_back({BODY, L"A new machine (empty NVRAM) can stop in Stern's service menu. Move with " + minus +
+                                   L" and " + plus + L", open or confirm with " + sel + L", go back with " + back +
+                                   L". The cabinet keys can be changed in the launcher (Config, Cabinet keys)."});
+            l.push_back({HEAD, L"Volume"});
+            l.push_back({BODY, L"Outside the service menu, " + minus + L" lowers and " + plus +
+                                   L" raises the volume. The game keeps it in its NVRAM."});
+        }
+        l.push_back({FOOT, L"Press F2 to hide this guide."});
+        return l;
+    }
+
+    // (re)draw the bitmap and the texture for a window of ww x wh; false: too small
+    bool render(int ww, int wh) {
+        for_w = ww;
+        for_h = wh;
+        const int pw = std::min(ww - 16, std::max(420, ww * 62 / 100));
+        if (pw < 240 || wh < 160) return false;
+        if (!dc) dc = CreateCompatibleDC(nullptr);
+        const std::vector<Line> lines = content();
+        HFONT f[5] = {};
+        int fh = std::clamp(wh / 36, 11, 24), pad = 0, total = 0;
+        auto make = [&](int px) {
+            for (HFONT& x : f) if (x) DeleteObject(x);
+            auto mk = [](int px, int wt) {
+                return CreateFontW(-px, 0, 0, 0, wt, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+            };
+            f[TITLE] = mk(px * 3 / 2, FW_BOLD);
+            f[SUB] = mk(px, FW_NORMAL);
+            f[HEAD] = mk(px * 11 / 10, FW_SEMIBOLD);
+            f[BODY] = mk(px, FW_NORMAL);
+            f[FOOT] = mk(px, FW_BOLD);
+        };
+        auto gap = [&](Kind k) { return k == HEAD ? fh * 3 / 4 : k == FOOT ? fh : fh / 5; };
+        for (int tries = 0; tries < 6; tries++) {  // smaller type until it fits the window's height
+            make(fh);
+            pad = fh * 5 / 4;
+            total = 0;
+            for (size_t i = 0; i < lines.size(); i++) {
+                SelectObject(dc, f[lines[i].k]);
+                RECT r{0, 0, pw - 2 * pad, 0};
+                DrawTextW(dc, lines[i].t.c_str(), -1, &r, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+                total += (i ? gap(lines[i].k) : 0) + r.bottom;
+            }
+            if (total + 2 * pad <= wh - 16 || fh <= 9) break;
+            fh = fh * 85 / 100;
+        }
+        const int ph = std::min(wh - 16, total + 2 * pad);
+        if (pw != w || ph != h || !bmp) {
+            if (bmp) DeleteObject(bmp);
+            BITMAPINFO bi{};
+            bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+            bi.bmiHeader.biWidth = pw;
+            bi.bmiHeader.biHeight = -ph;  // top-down
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, reinterpret_cast<void**>(&bits), nullptr, 0);
+            if (!bmp) { for (HFONT& x : f) DeleteObject(x); return false; }
+            SelectObject(dc, bmp);
+            w = pw;
+            h = ph;
+        }
+        RECT all{0, 0, w, h};
+        HBRUSH bg = CreateSolidBrush(RGB(16, 16, 24)), edge = CreateSolidBrush(RGB(90, 150, 230));
+        FillRect(dc, &all, bg);
+        FrameRect(dc, &all, edge);
+        DeleteObject(bg);
+        DeleteObject(edge);
+        SetBkMode(dc, TRANSPARENT);
+        int y = pad;
+        for (size_t i = 0; i < lines.size(); i++) {
+            const Line& ln = lines[i];
+            if (i) y += gap(ln.k);
+            SelectObject(dc, f[ln.k]);
+            SetTextColor(dc, ln.k == TITLE ? RGB(255, 255, 255) : ln.k == SUB ? RGB(150, 160, 180)
+                           : ln.k == HEAD ? RGB(110, 180, 250) : ln.k == FOOT ? RGB(250, 210, 80) : RGB(230, 230, 230));
+            RECT r{pad, y, w - pad, h};
+            y += DrawTextW(dc, ln.t.c_str(), -1, &r, DT_WORDBREAK | DT_NOPREFIX);
+        }
+        GdiFlush();
+        for (HFONT& x : f) DeleteObject(x);
+        std::vector<u32> rgba(size_t(w) * h);
+        for (size_t i = 0; i < rgba.size(); i++) {  // GDI's BGRx -> RGBA, opaque
+            const u32 p = bits[i];
+            rgba[i] = ((p >> 16) & 0xff) | (p & 0xff00) | ((p & 0xff) << 16) | 0xff000000u;
+        }
+        int bound = 0, active = 0, rowlen = 0, unpack_buf = 0;
+        gl.GetIntegerv(0x84E0, &active);      // ACTIVE_TEXTURE
+        gl.ActiveTexture(0x84C0);             // TEXTURE0
+        gl.GetIntegerv(0x8069, &bound);       // TEXTURE_BINDING_2D
+        gl.GetIntegerv(0x0CF2, &rowlen);      // UNPACK_ROW_LENGTH
+        gl.GetIntegerv(0x88EF, &unpack_buf);  // PIXEL_UNPACK_BUFFER_BINDING
+        if (unpack_buf) gl.BindBuffer(0x88EC, 0);
+        if (rowlen) gl.PixelStorei(0x0CF2, 0);
+        if (!tex) gl.GenTextures(1, &tex);
+        gl.BindTexture(0x0DE1, tex);
+        gl.TexImage2D(0x0DE1, 0, 0x1908, w, h, 0, 0x1908, 0x1401, rgba.data());
+        gl.TexParameteri(0x0DE1, 0x2801, 0x2600);  // NEAREST: blitted 1:1
+        gl.TexParameteri(0x0DE1, 0x2800, 0x2600);
+        gl.BindTexture(0x0DE1, unsigned(bound));
+        if (rowlen) gl.PixelStorei(0x0CF2, rowlen);
+        if (unpack_buf) gl.BindBuffer(0x88EC, unsigned(unpack_buf));
+        gl.ActiveTexture(unsigned(active));
+        if (!fbo) gl.GenFramebuffers(1, &fbo);
+        gl.BindFramebuffer(0x8D40, fbo);
+        gl.FramebufferTexture2D(0x8D40, 0x8CE0, 0x0DE1, tex, 0);
+        return true;
     }
 };
 
@@ -668,6 +877,7 @@ struct Renderer {
     u64 frames = 0, unknown_ops = 0, skipped_draws = 0;
     std::vector<u8> rgba_tmp;
     Hud hud;
+    Guide guide;
     Splash splash;
     u64 splash_hold_until = 0;  // opaque until this time
     u64 splash_until = 0;       // fully gone after this; 0 = inactive
@@ -769,6 +979,16 @@ struct Renderer {
         gl.Clear(0x4000);
         gl.BindFramebuffer(0x8CA8, fbo_screen);  // READ
         gl.BlitFramebuffer(0, 0, fb_w, fb_h, dx, dy, dx + dw, dy + dh, 0x4000, 0x2601);
+        if (g_guide_on) {
+            if (guide.for_w != ww || guide.for_h != wh) guide.ok = guide.render(ww, wh);
+            if (guide.ok) {
+                gl.BindFramebuffer(0x8D40, 0);
+                gl.BindFramebuffer(0x8CA8, guide.fbo);
+                // centered; the bitmap is top-down, GL bottom-up: flipped
+                const int x0 = (ww - guide.w) / 2, y0 = (wh + guide.h) / 2;
+                gl.BlitFramebuffer(0, 0, guide.w, guide.h, x0, y0, x0 + guide.w, y0 - guide.h, 0x4000, 0x2600);
+            }
+        }
         if (g_hud_on) {
             if (!hud.ready && !hud.dc) hud.init();
             if (hud.ready) {
@@ -1164,6 +1384,21 @@ struct Renderer {
             g_hud_on = !g_hud_on;
             return 0;
         }
+        if (m == WM_KEYDOWN && w == VK_F2 && !(l & (1 << 30))) {  // F2: the guide on/off, remembered
+            g_guide_on = !g_guide_on;
+            state_set(L"guide", g_guide_on ? 1 : 0);
+            return 0;
+        }
+        // the window's place, saved when a move or a resize ends, and on maximize / restore
+        if (m == WM_ENTERSIZEMOVE) g_sizing = true;
+        if (m == WM_EXITSIZEMOVE) {
+            g_sizing = false;
+            save_placement(h);
+        }
+        if (m == WM_SIZE && (w == SIZE_MAXIMIZED || w == SIZE_RESTORED) && (w == SIZE_MAXIMIZED) != g_zoomed) {
+            g_zoomed = w == SIZE_MAXIMIZED;
+            save_placement(h);
+        }
         // Test mode (not --no-activate / VPX): Escape closes the screen and stops the run
         if (m == WM_KEYDOWN && w == VK_ESCAPE && !(l & (1 << 30)) && !g_display_noactivate) {
             PostMessageW(h, WM_CLOSE, 0, 0);
@@ -1196,16 +1431,33 @@ struct Renderer {
         if (cw > maxw) { ch = ch * maxw / cw; cw = maxw; }
         if (ch > maxh) { cw = cw * maxh / ch; ch = maxh; }
         // always on top: the game's screen stays over the Visual Pinball table (or any other window)
-        wnd = CreateWindowExW(kWndExStyle, wc.lpszClassName, UNSPIKE_WNAME L" - Screen (F1: stats)", kWndStyle,
-                              CW_USEDEFAULT, CW_USEDEFAULT, cw, ch, nullptr, nullptr, wc.hInstance, nullptr);
+        wnd = CreateWindowExW(kWndExStyle, wc.lpszClassName, UNSPIKE_WNAME L" - Screen (F1: stats, F2: guide)",
+                              kWndStyle, CW_USEDEFAULT, CW_USEDEFAULT, cw, ch, nullptr, nullptr, wc.hInstance, nullptr);
         if (!wnd) { why = "CreateWindow failed"; return false; }
+        // where it was last time, for this machine (screen.ini)
+        g_guide_on = state_get(L"guide", 1) != 0;
+        const bool maximized = restore_placement(wnd);
         // twice: the first ShowWindow of a process follows its STARTUPINFO, and
         // the launcher starts unspike hidden (it has no console to show).
         // --no-activate (a run Visual Pinball started): shown without taking the
         // keyboard from the table
-        const int how = g_display_noactivate ? SW_SHOWNOACTIVATE : SW_SHOWNORMAL;
+        const int how = g_display_noactivate ? SW_SHOWNOACTIVATE : maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL;
         ShowWindow(wnd, how);
         ShowWindow(wnd, how);
+        if (maximized && g_display_noactivate) {
+            // no way to show a window maximized without activating it: mark it
+            // maximized and give it its monitor's work area, without activation
+            // (a double-click restores it to its saved rectangle as usual)
+            MONITORINFO mi{};
+            mi.cbSize = sizeof mi;
+            GetMonitorInfoW(MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST), &mi);
+            SetWindowLongW(wnd, GWL_STYLE, GetWindowLongW(wnd, GWL_STYLE) | WS_MAXIMIZE);
+            const RECT& r = mi.rcWork;
+            SetWindowPos(wnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                         SWP_NOACTIVATE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        }
+        g_zoomed = IsZoomed(wnd) != FALSE;
+        g_placed = true;
 
         dpy = egl.GetDisplay(nullptr);  // EGL_DEFAULT_DISPLAY: ANGLE on Direct3D 11
         EGLint maj = 0, min = 0;

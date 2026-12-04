@@ -48,7 +48,7 @@ add_executable(unspike
     src/unspike.rc
 )
 target_include_directories(unspike PRIVATE src)
-target_link_libraries(unspike PRIVATE dynarmic Synchronization dbghelp onecore mfplat mfreadwrite mfuuid shlwapi propsys ole32 windowscodecs)
+target_link_libraries(unspike PRIVATE dynarmic Synchronization dbghelp onecore mfplat mfreadwrite mfuuid shlwapi shell32 propsys ole32 windowscodecs)
 set_target_properties(unspike PROPERTIES OUTPUT_NAME ${S2_EXE_NAME})
 target_compile_definitions(unspike PRIVATE S2_JIT_NAME="${S2_JIT_NAME}")
 if(MSVC)

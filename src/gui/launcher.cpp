@@ -595,6 +595,10 @@ std::wstring build_command(const Rom& r) {
         append_arg(cmd, L"--display");
     }
     if ((g_vpx || ui::on(g_display)) && opt(g_splash, L"splash", L"1", L"1")) append_arg(cmd, L"--splash");
+    if (g_vpx || ui::on(g_display)) {  // the game, at the top of the screen's guide
+        append_arg(cmd, L"--title");
+        append_arg(cmd, c.title);
+    }
     if (opt(g_strace, L"strace", L"1", L"0")) append_arg(cmd, L"--strace");
     if (opt(g_verbose, L"verbose", L"1", L"0")) append_arg(cmd, L"-v");
     append_arg(cmd, L"--");
@@ -2074,9 +2078,11 @@ bool capture_key(const MSG& msg) {
     const int a = g_capture;
     g_capture = -1;
     if (vk == VK_ESCAPE) { refresh_keys(); return true; }
-    if (vk == VK_F1) {  // the screen window's stats panel
-        MessageBoxW(g_wnd, L"F1 shows the statistics panel in the game window; choose another key.", L"UnSpike",
-                    MB_ICONINFORMATION);
+    if (vk == VK_F1 || vk == VK_F2) {  // the screen window's stats panel and guide
+        MessageBoxW(g_wnd,
+                    vk == VK_F1 ? L"F1 shows the statistics panel in the game window; choose another key."
+                                : L"F2 shows or hides the guide in the game window; choose another key.",
+                    L"UnSpike", MB_ICONINFORMATION);
         refresh_keys();
         return true;
     }

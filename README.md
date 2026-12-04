@@ -172,6 +172,8 @@ licenses\                     component licences
    | `End` | Coin door interlock |
    | `T` | Tilt |
 
+   On the game screen, **F1** shows the FPS / CPU / RAM panel and **F2** the quick guide (shown at a game's first start until you hide it); **Esc** stops a Test run. F1 and F2 cannot be bound to cabinet functions. The screen's position and size are remembered per game.
+
 On the Windows "N" editions, install Microsoft's Media Feature Pack for the videos. Without it the games run, but without video.
 
 ### Command line
@@ -181,7 +183,7 @@ The launcher builds this command for you. It is documented here for other front 
 ```
 unspike (--tar <guest.tar> | --card <card.raw> --root-part N [--boot-part N])
         [--part N:<dir>:<guest path>]... [--overlay <host dir>:<guest path>]...
-        [--upper <dir>] [--volatile <dir>] [--null-dev <path>]... [--display [--no-activate]]
+        [--upper <dir>] [--volatile <dir>] [--null-dev <path>]... [--display [--no-activate] [--splash] [--title <text>]]
         [--switches <fn>=<ids>,...] [--keys <fn>=<vk>,...]
         [--strace] [-v] [--cwd <dir>] [--env K=V]... [--clearenv] -- <guest program> [args...]
 ```

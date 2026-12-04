@@ -144,6 +144,15 @@ bool start_input(const std::wstring& padsw_path, const std::string& switches, co
     return true;
 }
 
+// The key that presses a cabinet function ("service_plus"), or 0: none bound,
+// or the title has no switch for it (the screen's guide names the keys)
+unsigned input_vk(const char* action) {
+    Input* in = g_in;
+    const int a = action_index(action);
+    if (!in || a < 0 || in->ids[a].empty()) return 0;
+    return in->vk[a];
+}
+
 // From the screen window's thread. Returns true if the key is a cabinet key.
 bool input_key(unsigned vk, bool down) {
     Input* in = g_in;

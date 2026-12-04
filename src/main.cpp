@@ -12,6 +12,7 @@
 //                                                  (guest libGLESv2 = spike2-vpx's glbridge)
 //         [--splash]                               with --display: "Powered by" UnSpike, then a
 //                                                  short fade into the live game frames
+//         [--title <text>]                         with --display: the game, at the top of the screen's guide
 //         [--switches <function>=<ids>,...]        the cabinet's buttons on the keyboard: which of the
 //                                                  title's switch ids each function is (compat/roms.ini)
 //         [--keys <function>=<vk>,...]             which key presses it (default: keys.h)
@@ -20,6 +21,7 @@
 #include <windows.h>
 
 #include <dbghelp.h>
+#include <shellapi.h>
 
 #include <cstdio>
 #include <mutex>
@@ -34,6 +36,8 @@ bool prepare_volatile(const std::wstring& dir, int mains_hz, bool own_dir);
 bool start_display(const std::wstring& ring_path, int fb_w, int fb_h, u32 ring_mb);
 extern bool g_display_noactivate;  // display.cpp: --no-activate
 extern bool g_display_splash;      // display.cpp: --splash
+extern std::wstring g_display_state;  // display.cpp: <upper>\unspike\screen.ini
+extern std::wstring g_display_title;  // display.cpp: --title
 bool start_input(const std::wstring& padsw_path, const std::string& switches, const std::string& keys);
 void start_audio(Vfs& vfs, const std::wstring& fmt_host_path);
 bool start_video(const std::wstring& host_path, std::function<FilePtr(const std::string&)> open_clip);
@@ -77,7 +81,8 @@ static void usage() {
             UNSPIKE_NAME "\n"
             "usage: unspike (--tar <guest.tar> | --card <card.raw> --root-part N [--boot-part N])\n"
             "             [--part N:<dir>:<guest path>]... [--overlay <host dir>:<guest path>]...\n"
-            "             [--upper <dir>] [--volatile <dir>] [--null-dev <path>]... [--display [--no-activate] [--splash]]\n"
+            "             [--upper <dir>] [--volatile <dir>] [--null-dev <path>]...\n"
+            "             [--display [--no-activate] [--splash] [--title <text>]]\n"
             "             [--switches <fn>=<ids>,...] [--keys <fn>=<vk>,...]\n"
             "             [--strace] [-v] [--cwd <dir>] [--env K=V]... [--clearenv] -- <guest program> [args...]\n");
     exit(2);
@@ -117,6 +122,15 @@ int main(int argc, char** argv) {
         else if (a == "--display") display = true;
         else if (a == "--no-activate") g_display_noactivate = true;
         else if (a == "--splash") g_display_splash = true;
+        else if (a == "--title" && i + 1 < argc) {  // read again from the UTF-16 command line: any title
+            const int at = ++i;
+            int wn = 0;
+            if (LPWSTR* wa = CommandLineToArgvW(GetCommandLineW(), &wn)) {
+                if (at < wn) g_display_title = wa[at];
+                LocalFree(wa);
+            }
+            if (g_display_title.empty()) g_display_title = widen(argv[at]);
+        }
         else if (a == "--switches" && i + 1 < argc) switches = argv[++i];
         else if (a == "--keys" && i + 1 < argc) keys = argv[++i];
         else if (a == "--mains-hz" && i + 1 < argc) mains_hz = atoi(argv[++i]) == 50 ? 50 : 60;
@@ -162,6 +176,11 @@ int main(int argc, char** argv) {
     }
     if (upper.empty()) fatal("--upper is required (the writable layer: /data, /dump, /sys, /tmp...)");
     p->vfs.set_upper(widen(upper));
+    {  // the screen's own settings for this machine (display.cpp): next to its NVRAM
+        const std::wstring dir = widen(upper) + L"\\unspike";
+        CreateDirectoryW(dir.c_str(), nullptr);
+        g_display_state = dir + L"\\screen.ini";
+    }
     if (!vol.empty()) {
         p->vfs.set_volatile(widen(vol), {"/sys", "/run", "/dev/shm", "/tmp", "/var/volatile", "/dump"});
         if (!prepare_volatile(widen(vol), mains_hz, true))

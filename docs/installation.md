@@ -53,7 +53,9 @@ Which titles UnSpike knows, and which reach attract mode, is listed in the [READ
 1. Start `unspike-launcher.exe`.
 2. The launcher creates `nvram\`, `config\`, `logs\` and `tmp\` if they are missing, then scans `roms\`. The first MD5 check of a card takes a few seconds (longer for 16 GB); the result is cached in `config\romcache.ini`.
 3. Open **Test**, select a game marked *ready*, and press **Start** (or double-click it).
-4. The game's screen opens in its own borderless window (always on top). Drag anywhere to move it; drag the edges to resize. **Esc** stops the run; **F1** shows or hides the FPS / CPU / RAM panel.
+4. The game's screen opens in its own borderless window (always on top). Drag anywhere to move it; drag the edges to resize; double-click to maximize. Its place and size are remembered per game (in `nvram\<id>\unspike\screen.ini`, so emptying the NVRAM resets them). **Esc** stops the run; **F1** shows or hides the FPS / CPU / RAM panel.
+
+   At a game's first start a quick guide covers the screen: how to move it, the shortcuts, Stern's service menu on a fresh machine and the volume keys. Press **F2** to hide it; F2 brings it back at any time.
 
 Default cabinet keys follow Visual Pinball's layout (change them under **Config › Cabinet keys**):
 
@@ -76,7 +78,7 @@ UnSpike can drive a VPX table as the playfield in place of Visual PinMAME. **Add
 1. Put the matching card image in `roms\` and confirm it shows as *ready* in **Test**.
 2. In the launcher: **Config › Prepare table**, then pick your copy of a supported table. The original is only read. UnSpike writes `vpx\<name> (UnSpike).vpx` and registers `UnSpike.Controller` for your Windows user (HKCU; no elevation for Prepare table).
 3. After moving or copying the UnSpike folder, run `register-vpx.exe` once (UAC). It can Install, Update, Reinstall or Uninstall. Shortcuts: `register-vpx.exe /install`, `/u`, `/status`.
-4. Open the prepared `.vpx` in Visual Pinball X **64-bit**. The game starts with the table; the SPIKE LCD opens in UnSpike's screen window. Closing the table stops the game.
+4. Open the prepared `.vpx` in Visual Pinball X **64-bit**. The game starts with the table; the SPIKE LCD opens in UnSpike's screen window. Closing the table stops the game. Click the screen window once before using F1 / F2: until then the keyboard stays with Visual Pinball.
 
 Supported tables and card pairings are in the [README](../README.md#status).
 
@@ -113,6 +115,8 @@ README.txt                  short notes shipped in the zip
 | Black screen / no video | Install the Media Feature Pack on Windows N. |
 | `libEGL.dll` / `libGLESv2.dll` missing | Restore them from the release zip next to `unspike.exe`. |
 | VPX table does not start the game | Run `register-vpx.exe /status`, then Install or Update; open the `*(UnSpike).vpx` copy, not the original. |
+| Screen window off-screen or the wrong size | Delete `nvram\<id>\unspike\screen.ini` to get the default place back. A saved position on a monitor that is gone is ignored automatically. |
+| F1 / F2 do nothing under VPX | Click the screen window first; Visual Pinball has the keyboard. |
 | Esc does nothing while playing a VPX table | Esc-to-quit is for Test mode only; close the table in Visual Pinball. |
 
 Logs: `logs\<id>.log` for the game, `logs\vpx.log` for the connector, `%TEMP%\unspike-vpx.log` for the table side.
