@@ -943,6 +943,53 @@ int vpx_main(const std::wstring& game, const std::wstring& handoff) {
     return int(code);
 }
 
+// unspike-launcher --command <card> <file>: the command line a run of that card
+// would use (as Visual Pinball starts it: the options of config\launcher.ini),
+// written to <file> in UTF-8, without starting it; the card may be anywhere.
+// For tools (tools/site-shot.py). Exit code 0, or 1 with the reason in <file>.
+int command_main(const std::wstring& card, const std::wstring& out) {
+    g_vpx = true;
+    auto say = [&](const std::string& text, int code) {
+        if (FILE* f = _wfopen(out.c_str(), L"wb")) {
+            fwrite(text.data(), 1, text.size(), f);
+            fclose(f);
+        }
+        return code;
+    };
+    load_keys();
+    for (const wchar_t* d : {L"nvram", L"config", L"logs", L"tmp"}) CreateDirectoryW(in_root(d).c_str(), nullptr);
+    if (!load_compat()) return say("no compat/roms.ini\n", 1);
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW(card.c_str(), GetFileExInfoStandard, &fa)) return say("no such file\n", 1);
+    const unsigned long long size = (unsigned long long)(fa.nFileSizeHigh) << 32 | fa.nFileSizeLow;
+    bool sized = false;
+    for (auto& c : g_compat) sized |= c.size == size;
+    if (!sized) return say("not a known card size\n", 1);
+    const std::wstring name = card.substr(card.find_last_of(L"\\/") + 1);
+    const std::wstring cache = in_root(L"config\\romcache.ini");
+    wchar_t stamp[64];
+    swprintf(stamp, 64, L"%llu|%08lx%08lx", size, fa.ftLastWriteTime.dwHighDateTime, fa.ftLastWriteTime.dwLowDateTime);
+    std::wstring md5;
+    const std::wstring cached = ini_read(cache, L"md5", name.c_str());
+    if (cached.size() > wcslen(stamp) + 1 && cached.compare(0, wcslen(stamp), stamp) == 0) md5 = cached.substr(wcslen(stamp) + 1);
+    if (md5.empty()) {
+        md5 = md5_file(card, size, -1);
+        if (!md5.empty()) WritePrivateProfileStringW(L"md5", name.c_str(), (std::wstring(stamp) + L"|" + md5).c_str(), cache.c_str());
+    }
+    Rom pick;
+    for (size_t i = 0; i < g_compat.size(); i++)
+        if (g_compat[i].size == size && g_compat[i].md5 == md5) {
+            pick.path = card;
+            pick.name = name;
+            pick.size = size;
+            pick.st = St::Ok;
+            pick.compat = int(i);
+        }
+    if (pick.compat < 0) return say("unknown card (MD5 " + narrow(md5) + ")\n", 1);
+    write_nodes(g_compat[pick.compat]);
+    return say(narrow(g_compat[pick.compat].id) + "\n" + narrow(build_command(pick)) + "\n", 0);
+}
+
 // Preparing a table: the user's own copy of the table becomes vpx\<name> (UnSpike).vpx
 // with UnSpike.vbs beside it, and UnSpike.Controller is registered for this user.
 // The source is only read; Visual Pinball opens the copy. Config > Prepare table
@@ -2759,12 +2806,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     {  // unspike-launcher --vpx <game> [--handoff <file>]: Visual Pinball's connector starting a game
         int argc = 0;
         wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-        std::wstring game, handoff;
+        std::wstring game, handoff, card, out;
         for (int i = 1; i + 1 < argc; i++) {
             if (wcscmp(argv[i], L"--vpx") == 0) game = argv[++i];
             else if (wcscmp(argv[i], L"--handoff") == 0) handoff = argv[++i];
+            else if (wcscmp(argv[i], L"--command") == 0 && i + 2 < argc) { card = argv[++i]; out = argv[++i]; }
         }
         LocalFree(argv);
+        if (!card.empty()) return command_main(card, out);  // --command <card> <file>: the command line, for tools
         if (!game.empty()) {
             g_vpx = true;
             return vpx_main(game, handoff);

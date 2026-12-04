@@ -37,6 +37,10 @@ bool g_display_noactivate = false;  // --no-activate: the window opens without t
 bool g_display_splash = false;      // --splash: Powered by UnSpike, then fade into game frames
 std::wstring g_display_state;       // <upper>\unspike\screen.ini: the window's place, the guide shown or not
 std::wstring g_display_title;       // --title: the game, at the top of the guide
+std::wstring g_display_shot;        // --shot <file.bmp>: one frame at the game's size, stats panel on, guide off
+double g_display_shot_at = 60;      // --shot-at <s>: that long after the screen opened
+std::wstring g_display_ctl;         // --shot-ctl <dir>: driven by <dir>\cmd.txt (press / shot), for tools
+std::string g_display_press;        // --shot-press <action>@<s>,...: cabinet keys pressed, timed like --shot-at
 bool input_key(unsigned vk, bool down);
 void input_release_all();
 unsigned input_vk(const char* action);
@@ -121,7 +125,9 @@ struct Egl {
     X(void, GetBooleanv, (unsigned, unsigned char*))                                                 \
     X(void, ColorMask, (unsigned char, unsigned char, unsigned char, unsigned char))                \
     X(void, BlitFramebuffer, (int, int, int, int, int, int, int, int, unsigned, unsigned))          \
-    X(const unsigned char*, GetString, (unsigned)) X(void, PixelStorei, (unsigned, int))
+    X(const unsigned char*, GetString, (unsigned)) X(void, PixelStorei, (unsigned, int))             \
+    X(void, ReadPixels, (int, int, int, int, unsigned, unsigned, void*))                             \
+    X(void, DeleteFramebuffers, (int, const unsigned*))
 
 struct Gl {
 #define X(ret, name, args) ret(__stdcall* name) args;
@@ -247,7 +253,8 @@ bool dxt_decode(u32 fmt, const u8* src, u32 n, u32 w, u32 h, std::vector<u8>& ou
 }
 
 // ----------------------------------------------------------------------- HUD
-// The stats panel in the screen's top-left corner: frame rate, host CPU, RAM.
+// The stats panel in the screen's top-left corner: the game's frame rate and
+// what OpenGL could sustain, host CPU, RAM.
 // Drawn with GDI into a small bitmap twice a second, uploaded to a texture
 // and blitted over each presented frame (no shader, no blending: an opaque
 // panel). Hidden until F1; F1 toggles it.
@@ -260,7 +267,7 @@ struct Hud {
     u32* bits = nullptr;
     HFONT font = nullptr;
     unsigned tex = 0, fbo = 0;
-    u64 t_last = 0, frames_last = 0;
+    u64 t_last = 0, frames_last = 0, waited_last = 0;
     ULONGLONG cpu_last = 0;
     bool ready = false;
     std::vector<u32> rgba = std::vector<u32>(W * H);
@@ -298,14 +305,21 @@ struct Hud {
 
     static ULONGLONG ft(const FILETIME& f) { return ULONGLONG(f.dwHighDateTime) << 32 | f.dwLowDateTime; }
 
-    // refresh the panel's numbers (twice a second); the caller restores GL state
-    void update(u64 now, u64 frames) {
+    // refresh the panel's numbers (twice a second); the caller restores GL state.
+    // frames = the game's swaps (each is presented once: the screen never draws
+    // a frame of its own, so game and OpenGL rates are the same number);
+    // waited = time the screen thread spent waiting on the ring, so the rest is
+    // the time OpenGL took to draw those frames: what it could sustain.
+    void update(u64 now, u64 frames, u64 waited) {
         if (t_last && now - t_last < 500000000ULL) return;
         const double dt = t_last ? (now - t_last) / 1e9 : 0;
         FILETIME c, e, k, u;
         GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
         const ULONGLONG cpu = ft(k) + ft(u);
         const double fps = dt > 0 ? (frames - frames_last) / dt : 0;
+        const double busy = dt - (waited - waited_last) / 1e9;
+        const double gl_fps = dt > 0 && busy > 1e-4 ? std::min((frames - frames_last) / busy, 9999.0) : 0;
+        waited_last = waited;
         const double cores = dt > 0 ? (cpu - cpu_last) / 1e7 / dt : 0;
         static const DWORD ncpu = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
         PROCESS_MEMORY_COUNTERS_EX pm{};
@@ -320,7 +334,7 @@ struct Hud {
         FillRect(dc, &r, bg);
         DeleteObject(bg);
         wchar_t l1[64], l2[64], l3[64];
-        swprintf(l1, 64, L"FPS  %5.1f", fps);
+        swprintf(l1, 64, L"Game %4.1f fps   GL max %4.0f fps", fps, gl_fps);
         swprintf(l2, 64, L"CPU  %4.2f cores  %3.0f%%", cores, ncpu ? cores * 100.0 / ncpu : 0.0);
         // private = memory UnSpike committed (guest RAM, JIT, GL); the working set
         // also counts the card image's pages read through its file mapping
@@ -875,6 +889,75 @@ struct Renderer {
     int cur_tgt = 0;
     unsigned fbo_screen = 0, tex_screen = 0, fbo_screen2 = 0, tex_screen2 = 0;
     u64 frames = 0, unknown_ops = 0, skipped_draws = 0;
+    u64 waited_ns = 0;  // the screen thread idle, waiting on the ring (the HUD's GL capacity)
+    u64 shot_at = 0;    // --shot: when; 0 = none or done
+    std::wstring shot_file;  // the next screenshot (--shot, or a shot of --shot-ctl)
+    u64 ctl_next = 0;        // --shot-ctl: next look at cmd.txt
+
+    // --shot-ctl: each line of <dir>\cmd.txt, read then deleted:
+    //   press <function> [ms]   a cabinet key, held ms (150)
+    //   shot <name>             the next frame, as <dir>\<name>.bmp
+    void poll_ctl() {
+        const u64 now = mono_ns();
+        if (g_display_ctl.empty() || now < ctl_next) return;
+        ctl_next = now + 100000000ULL;
+        const std::wstring path = g_display_ctl + L"\\cmd.txt";
+        FILE* f = _wfopen(path.c_str(), L"rb");
+        if (!f) return;
+        std::string text;
+        char b[512];
+        for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) text.append(b, n);
+        fclose(f);
+        DeleteFileW(path.c_str());
+        size_t i = 0;
+        while (i < text.size()) {
+            size_t j = text.find('\n', i);
+            if (j == std::string::npos) j = text.size();
+            std::string line = text.substr(i, j - i);
+            i = j + 1;
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            char verb[16] = {}, arg[64] = {};
+            int ms = 150;
+            if (sscanf(line.c_str(), "%15s %63s %d", verb, arg, &ms) < 2) continue;
+            if (!strcmp(verb, "press")) {
+                presses.push_back({arg, now, true});
+                presses.push_back({arg, now + u64(ms) * 1000000ULL, false});
+                std::stable_sort(presses.begin(), presses.end(), [](const Press& a, const Press& b) { return a.at < b.at; });
+            } else if (!strcmp(verb, "shot")) {
+                shot_file = g_display_ctl + L"\\" + widen(arg) + L".bmp";
+            }
+        }
+    }
+    struct Press { std::string action; u64 at; bool down; };
+    std::vector<Press> presses;  // --shot-press, in time order: each press, then its release 150 ms later
+
+    void plan_presses(u64 t0) {
+        size_t i = 0;
+        while (i < g_display_press.size()) {
+            size_t j = g_display_press.find(',', i);
+            if (j == std::string::npos) j = g_display_press.size();
+            const std::string item = g_display_press.substr(i, j - i);
+            i = j + 1;
+            const size_t at = item.find('@');
+            if (at == std::string::npos) continue;
+            const u64 t = t0 + u64(atof(item.c_str() + at + 1) * 1e9);
+            presses.push_back({item.substr(0, at), t, true});
+            presses.push_back({item.substr(0, at), t + 150000000ULL, false});
+        }
+        std::stable_sort(presses.begin(), presses.end(), [](const Press& a, const Press& b) { return a.at < b.at; });
+    }
+    void run_presses() {
+        if (presses.empty() || mono_ns() < presses.front().at) return;
+        const Press p = presses.front();
+        presses.erase(presses.begin());
+        const unsigned vk = input_vk(p.action.c_str());  // the keyboard is set up after the screen
+        if (!vk) {
+            if (p.down) logf("[display] --shot-press %s: no such key on this title\n", p.action.c_str());
+            return;
+        }
+        input_key(vk, p.down);
+        if (p.down) logf("[display] --shot-press %s\n", p.action.c_str());
+    }
     std::vector<u8> rgba_tmp;
     Hud hud;
     Guide guide;
@@ -950,6 +1033,61 @@ struct Renderer {
         gl.BindFramebuffer(0x8D40, map_fbo[cur_guest_fbo < MAXFBO ? cur_guest_fbo : 0]);
     }
 
+    // --shot: the game's frame at its own size with the stats panel in its
+    // top-left corner, as the window shows them, written as a 32-bit BMP
+    // (bottom-up, like GL's rows). Called inside present(), which restores state.
+    void take_shot(const std::wstring& file) {
+        unsigned tex = 0, fbo = 0;
+        int bound = 0, active = 0, pack_buf = 0, pack_align = 0;
+        gl.GetIntegerv(0x84E0, &active);
+        gl.ActiveTexture(0x84C0);
+        gl.GetIntegerv(0x8069, &bound);
+        gl.GenTextures(1, &tex);
+        gl.BindTexture(0x0DE1, tex);
+        gl.TexImage2D(0x0DE1, 0, 0x1908, fb_w, fb_h, 0, 0x1908, 0x1401, nullptr);
+        gl.BindTexture(0x0DE1, unsigned(bound));
+        gl.ActiveTexture(unsigned(active));
+        gl.GenFramebuffers(1, &fbo);
+        gl.BindFramebuffer(0x8CA9, fbo);  // DRAW
+        gl.FramebufferTexture2D(0x8CA9, 0x8CE0, 0x0DE1, tex, 0);
+        gl.BindFramebuffer(0x8CA8, fbo_screen);
+        gl.BlitFramebuffer(0, 0, fb_w, fb_h, 0, 0, fb_w, fb_h, 0x4000, 0x2600);
+        gl.BindFramebuffer(0x8CA8, hud.fbo);
+        gl.BlitFramebuffer(0, 0, Hud::W, Hud::H, 8, fb_h - 8, 8 + Hud::W, fb_h - 8 - Hud::H, 0x4000, 0x2600);
+        gl.BindFramebuffer(0x8CA8, fbo);
+        gl.GetIntegerv(0x88ED, &pack_buf);    // PIXEL_PACK_BUFFER_BINDING
+        gl.GetIntegerv(0x0D05, &pack_align);  // PACK_ALIGNMENT
+        if (pack_buf) gl.BindBuffer(0x88EB, 0);
+        gl.PixelStorei(0x0D05, 4);
+        std::vector<u32> px(size_t(fb_w) * fb_h);
+        gl.ReadPixels(0, 0, fb_w, fb_h, 0x1908, 0x1401, px.data());
+        gl.PixelStorei(0x0D05, pack_align);
+        if (pack_buf) gl.BindBuffer(0x88EB, unsigned(pack_buf));
+        gl.BindFramebuffer(0x8D40, 0);
+        gl.DeleteFramebuffers(1, &fbo);
+        gl.DeleteTextures(1, &tex);
+        for (u32& p : px) p = (p & 0xff00ff00u) | ((p & 0xff) << 16) | ((p >> 16) & 0xff) | 0xff000000u;  // RGBA -> BGRA
+        BITMAPFILEHEADER fh{};
+        BITMAPINFOHEADER ih{};
+        ih.biSize = sizeof ih;
+        ih.biWidth = fb_w;
+        ih.biHeight = fb_h;  // bottom-up
+        ih.biPlanes = 1;
+        ih.biBitCount = 32;
+        const DWORD bytes = DWORD(px.size() * 4);
+        fh.bfType = 0x4D42;
+        fh.bfOffBits = sizeof fh + sizeof ih;
+        fh.bfSize = fh.bfOffBits + bytes;
+        const std::wstring tmp = file + L".tmp";  // whole or not at all: a tool polls for the file
+        HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        DWORD n = 0;
+        const bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, &fh, sizeof fh, &n, nullptr) &&
+                        WriteFile(f, &ih, sizeof ih, &n, nullptr) && WriteFile(f, px.data(), bytes, &n, nullptr);
+        if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+        if (ok) MoveFileExW(tmp.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING);
+        logf("[display] screenshot %s (%dx%d, frame %llu)\n", ok ? "written" : "NOT written", fb_w, fb_h, frames);
+    }
+
     // guest FBO 0 is an offscreen texture of the game's size; the window gets
     // it scaled to fit, letterboxed, at every swap
     void present() {
@@ -992,13 +1130,21 @@ struct Renderer {
         if (g_hud_on) {
             if (!hud.ready && !hud.dc) hud.init();
             if (hud.ready) {
-                hud.update(mono_ns(), frames);
+                hud.update(mono_ns(), frames, waited_ns);
                 gl.BindFramebuffer(0x8D40, 0);
                 gl.BindFramebuffer(0x8CA8, hud.fbo);
                 // the bitmap is top-down, GL is bottom-up: flip, top-left corner of the window
                 const int x0 = 8, y0 = wh - 8;
                 gl.BlitFramebuffer(0, 0, Hud::W, Hud::H, x0, y0, x0 + Hud::W, y0 - Hud::H, 0x4000, 0x2600);
             }
+        }
+        if (shot_at && mono_ns() >= shot_at) {
+            shot_at = 0;
+            shot_file = g_display_shot;
+        }
+        if (!shot_file.empty() && hud.ready) {
+            take_shot(shot_file);
+            shot_file.clear();
         }
         egl.SwapBuffers(dpy, surf);
         gl.BindFramebuffer(0x8D40, map_fbo[cur_guest_fbo < MAXFBO ? cur_guest_fbo : 0]);
@@ -1436,6 +1582,11 @@ struct Renderer {
         if (!wnd) { why = "CreateWindow failed"; return false; }
         // where it was last time, for this machine (screen.ini)
         g_guide_on = state_get(L"guide", 1) != 0;
+        if (!g_display_shot.empty() || !g_display_ctl.empty()) {  // screenshots: stats panel on from the start, so its numbers are settled
+            g_guide_on = false;
+            g_hud_on = true;
+            if (!g_display_shot.empty()) shot_at = mono_ns() + u64(g_display_shot_at * 1e9);
+        }
         const bool maximized = restore_placement(wnd);
         // twice: the first ShowWindow of a process follows its STARTUPINFO, and
         // the launcher starts unspike hidden (it has no console to show).
@@ -1509,7 +1660,10 @@ struct Renderer {
         u64 last_frames = 0;
         u64 last_report = mono_ns();
         u64 last_splash = 0;
+        if (!g_display_shot.empty()) plan_presses(shot_at - u64(g_display_shot_at * 1e9));
         for (;;) {
+            run_presses();
+            poll_ctl();
             const u64 head = hdr->head, tail = hdr->tail;
             if (head < tail || head - tail > ring_bytes) {
                 logf("[display] ring counters out of order (head %llu tail %llu): resync\n", head, tail);
@@ -1518,6 +1672,7 @@ struct Renderer {
             }
             struct { u32 op, len; } c;
             if (head - tail < sizeof c) {
+                const u64 w0 = mono_ns();
                 if (!pump()) return;
                 if (splash_active()) {
                     const u64 now = mono_ns();
@@ -1531,6 +1686,7 @@ struct Renderer {
                     splash_hold_until = 0;
                 }
                 sleep_ns(++idle > 16 ? 2000000 : 200000);
+                waited_ns += mono_ns() - w0;
                 continue;
             }
             ring_get(tail, &c, sizeof c);
@@ -1540,7 +1696,12 @@ struct Renderer {
                 continue;
             }
             const u32 adv = u32(sizeof c) + ((c.len + 7u) & ~7u);
-            if (head - tail < adv) { sleep_ns(200000); continue; }
+            if (head - tail < adv) {
+                const u64 w0 = mono_ns();
+                sleep_ns(200000);
+                waited_ns += mono_ns() - w0;
+                continue;
+            }
             idle = 0;
             if (c.len) ring_get(tail + sizeof c, payload.data(), c.len);
             dispatch(c.op, payload.data(), c.len);

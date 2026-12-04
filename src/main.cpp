@@ -12,6 +12,11 @@
 //                                                  (guest libGLESv2 = spike2-vpx's glbridge)
 //         [--splash]                               with --display: "Powered by" UnSpike, then a
 //                                                  short fade into the live game frames
+//         [--shot <file.bmp> [--shot-at <s>]]      with --display: one frame, stats panel on, written
+//                                                  <s> seconds (default 60) after the screen opened
+//         [--shot-press <function>@<s>,...]        with --shot: cabinet keys pressed on the way (start@40)
+//         [--shot-ctl <dir>]                       with --display: stats panel on, driven by <dir>\cmd.txt
+//                                                  (press <function> [ms] / shot <name>: <dir>\<name>.bmp)
 //         [--title <text>]                         with --display: the game, at the top of the screen's guide
 //         [--switches <function>=<ids>,...]        the cabinet's buttons on the keyboard: which of the
 //                                                  title's switch ids each function is (compat/roms.ini)
@@ -38,6 +43,10 @@ extern bool g_display_noactivate;  // display.cpp: --no-activate
 extern bool g_display_splash;      // display.cpp: --splash
 extern std::wstring g_display_state;  // display.cpp: <upper>\unspike\screen.ini
 extern std::wstring g_display_title;  // display.cpp: --title
+extern std::wstring g_display_shot;   // display.cpp: --shot
+extern double g_display_shot_at;      // display.cpp: --shot-at
+extern std::string g_display_press;   // display.cpp: --shot-press
+extern std::wstring g_display_ctl;    // display.cpp: --shot-ctl
 bool start_input(const std::wstring& padsw_path, const std::string& switches, const std::string& keys);
 void start_audio(Vfs& vfs, const std::wstring& fmt_host_path);
 bool start_video(const std::wstring& host_path, std::function<FilePtr(const std::string&)> open_clip);
@@ -122,6 +131,10 @@ int main(int argc, char** argv) {
         else if (a == "--display") display = true;
         else if (a == "--no-activate") g_display_noactivate = true;
         else if (a == "--splash") g_display_splash = true;
+        else if (a == "--shot" && i + 1 < argc) g_display_shot = widen(argv[++i]);
+        else if (a == "--shot-at" && i + 1 < argc) g_display_shot_at = atof(argv[++i]);
+        else if (a == "--shot-press" && i + 1 < argc) g_display_press = argv[++i];
+        else if (a == "--shot-ctl" && i + 1 < argc) g_display_ctl = widen(argv[++i]);
         else if (a == "--title" && i + 1 < argc) {  // read again from the UTF-16 command line: any title
             const int at = ++i;
             int wn = 0;
