@@ -20,6 +20,22 @@ for f in libc.so.6 libdl.so.2 libgcc_s.so.1; do
     [ -f "$SYS/lib/$f" ] || { echo "missing $SYS/lib/$f" >&2; exit 1; }
 done
 mkdir -p "$OUT/lib" "$OUT/gl" "$OUT/sw"
+# patches/spike2-vpx-*/*.patch: spike2-vpx changes not in its main (see their
+# README), applied to a copy of the sources; one the sources already contain
+# is skipped
+STAGE="$OUT/.src"
+rm -rf "$STAGE"
+mkdir -p "$STAGE"
+cp "$SRC"/*.c "$SRC"/*.h "$STAGE"/
+for p in "$HERE"/patches/spike2-vpx-*/*.patch; do
+    [ -f "$p" ] || continue
+    if patch -p3 -s -f -R --dry-run -d "$STAGE" < "$p" > /dev/null 2>&1; then
+        echo "already in the sources: $p"
+    else
+        patch -p3 -s -f -d "$STAGE" < "$p" || { echo "cannot apply $p" >&2; exit 1; }
+    fi
+done
+SRC=$STAGE
 # -mthumb -mfpu=neon: the card's own code is Thumb-2 with NEON (i.MX6, ARMv7-A)
 # -funwind-tables: the game's C++ exceptions unwind THROUGH the shim's hooks
 # (a throw that meets a frame without .ARM.exidx ends in std::terminate);
