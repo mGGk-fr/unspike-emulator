@@ -5,14 +5,14 @@
 
 #define UNSPIKE_VERSION_MAJOR 1
 #define UNSPIKE_VERSION_MINOR 0
-#define UNSPIKE_VERSION_PATCH 0
+#define UNSPIKE_VERSION_PATCH 1
 
-#define UNSPIKE_VERSION "1.0.0"
+#define UNSPIKE_VERSION "1.0.1"
 #define UNSPIKE_AUTHOR "mGGk"
 #define UNSPIKE_COPYRIGHT "Copyright (c) mGGk"
 
 #define UNSPIKE_W_(s) L##s
 #define UNSPIKE_W(s) UNSPIKE_W_(s)
-// "UnSpike 1.0.0 by mGGk", narrow and wide
+// "UnSpike 1.0.1 by mGGk", narrow and wide
 #define UNSPIKE_NAME "UnSpike " UNSPIKE_VERSION " by " UNSPIKE_AUTHOR
 #define UNSPIKE_WNAME UNSPIKE_W(UNSPIKE_NAME)
