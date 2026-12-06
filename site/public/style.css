@@ -123,14 +123,6 @@ td i { color: var(--muted); }
 .compat code { font-size: .8rem; word-break: break-all; }
 .compat .md5 { display: block; margin-top: 6px; color: var(--muted); font-size: .8rem; font-family: var(--mono); word-break: break-all; }
 
-/* ---- comparison */
-.cmp th[scope="row"] {
-  width: 22%; color: var(--text); background: #141828; font-size: .9rem; vertical-align: top;
-  text-transform: none; letter-spacing: 0; font-weight: 600;
-}
-.cmp td { width: 39%; color: var(--muted); font-size: .95rem; vertical-align: top; }
-.cmp thead th:not(:first-child) { color: var(--text); font-size: .85rem; }
-
 /* ---- get started */
 .steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .steps li { counter-increment: s; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
@@ -314,3 +306,10 @@ footer .fine { font-size: .82rem; opacity: .8; }
   html { scroll-behavior: auto; }
   .btn { transition: none; }
 }
+
+/* ---- legal notice, at the top of every page */
+.legal-notice { padding-top: 20px; }
+.legal-card { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--pink); border-radius: var(--radius); padding: 14px 20px; }
+.legal-card h2 { font-size: 1rem; margin: 0 0 4px; }
+.legal-card h2::after { content: none; }
+.legal-card p { color: var(--muted); font-size: .92rem; margin: 0; }

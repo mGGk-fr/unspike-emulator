@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { games } from '../data/games.js';
-import { GITHUB, DISCORD, DISCORD_CHANNEL, SPIKE2VPX, DECRYPTOR, VPX, PINMAME, DYNARMIC, DYNARMIC_AZAHAR, ANGLE } from '../data/links.js';
+import { GITHUB, DISCORD, DISCORD_CHANNEL, VPX, PINMAME, DYNARMIC, DYNARMIC_AZAHAR, ANGLE } from '../data/links.js';
 
 const ext = { target: '_blank', rel: 'noopener' };
 // one credit per table release (Guardians Pro and LE share theirs)
@@ -49,7 +49,7 @@ for (const g of games) {
     </article>
     <article class="info">
       <h3>Report a table</h3>
-      <p>A supported table misbehaves? Say which release it is, what you did and what happened, with <code>logs\vpx.log</code>. New table maps come from <a href={SPIKE2VPX} {...ext}>spike2-vpx</a>.</p>
+      <p>A supported table misbehaves? Say which release it is, what you did and what happened, with <code>logs\vpx.log</code>.</p>
     </article>
     <article class="info">
       <h3>Contribute</h3>
@@ -62,7 +62,6 @@ for (const g of games) {
   <div class="wrap">
       <h2>Credits</h2>
       <ul class="credits">
-        <li><b><a href={SPIKE2VPX} {...ext}>spike2-vpx</a></b> (MIT, A.&nbsp;J. Bergh), after <b><a href={DECRYPTOR} {...ext}>pinball-asset-decryptor</a></b> (MIT, D.&nbsp;Vanderburgh): hardware shim, GL bridge, controller design, table patchers and maps.</li>
         <li><b><a href={DYNARMIC} {...ext}>dynarmic</a></b> (0BSD; Vita3K's and <a href={DYNARMIC_AZAHAR} {...ext}>Azahar's</a> forks) and its dependencies: <a href="https://github.com/fmtlib/fmt" {...ext}>fmt</a>, <a href="https://github.com/merryhime/mcl" {...ext}>mcl</a>, <a href="https://github.com/Tessil/robin-map" {...ext}>robin-map</a>, <a href="https://github.com/herumi/xbyak" {...ext}>xbyak</a>, <a href="https://github.com/zyantific/zycore-c" {...ext}>zycore</a>, <a href="https://github.com/zyantific/zydis" {...ext}>zydis</a>.</li>
         <li><b><a href={ANGLE} {...ext}>ANGLE</a></b> (BSD-3-Clause) &middot; <b><a href="https://www.boost.org" {...ext}>Boost</a></b> (BSL-1.0).</li>
         <li><b><a href={VPX} {...ext}>Visual Pinball X</a></b> and <b><a href={PINMAME} {...ext}>PinMAME</a></b>: the table player, and the ROM emulator whose controller interface the connector follows.</li>

@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { SPIKE2VPX, VPX, PINMAME, DYNARMIC, ANGLE } from '../data/links.js';
+import { VPX, PINMAME, DYNARMIC, ANGLE } from '../data/links.js';
 
 const ext = { target: '_blank', rel: 'noopener' };
 ---
@@ -25,7 +25,7 @@ const ext = { target: '_blank', rel: 'noopener' };
       <div><span>CPU</span><p>ARMv7 code (ARM, Thumb, VFP, NEON) recompiled to x64 on the fly by <a href={DYNARMIC} {...ext}>dynarmic</a>.</p></div>
       <div><span>Linux</span><p>The card's own loader and libc, with Linux system calls translated to Win32: files, memory, threads, clocks, signals, sockets.</p></div>
       <div><span>Files</span><p>The card's ext4 and FAT partitions read straight from the image, its big files mapped in place; writes go to the machine's own folder.</p></div>
-      <div><span>Hardware</span><p>The display processor, NVRAM and node-board bus simulated by <a href={SPIKE2VPX} {...ext}>spike2-vpx</a>'s hardware shim.</p></div>
+      <div><span>Hardware</span><p>The display processor, NVRAM and node-board bus simulated by UnSpike's hardware shim.</p></div>
       <div><span>Screen</span><p>The game's OpenGL ES drawn in a Windows window through <a href={ANGLE} {...ext}>ANGLE</a>, on Direct3D&nbsp;11.</p></div>
       <div><span>Video &amp; sound</span><p>H.264 clips decoded by Windows' Media Foundation; the game's sound played through WASAPI.</p></div>
       <div><span>Cabinet</span><p>Keyboard keys become flippers, start, coins and the coin door's service buttons.</p></div>
@@ -55,26 +55,7 @@ const ext = { target: '_blank', rel: 'noopener' };
     </div>
   </div>
 </section>
-<section id="build">
-  <div class="wrap">
-    <h2>Build from source</h2>
-    <p class="intro"><a href="https://visualstudio.microsoft.com" {...ext}>Visual Studio 2022</a> with CMake and Ninja, GNU make from <a href="https://gitforwindows.org" {...ext}>Git Bash</a> or <a href="https://www.msys2.org" {...ext}>MSYS2</a>, and <a href="https://llvm.org" {...ext}>LLVM</a> for the small ARM guest libraries. No GCC, no WSL.</p>
-<pre><code>{`# local.mk: where the dependencies are on this machine
-BUILD           = C:/work/build/unspike
-DYNARMIC        = C:/work/ext/dynarmic
-DYNARMIC_AZAHAR = C:/work/ext/dynarmic-azahar   # optional: unspike-azahar.exe
-BOOST           = C:/work/ext/boost_1_86_0
-VPX             = C:/work/ext/spike2-vpx
-LLVM            = C:/work/ext/LLVM
-SYSROOT         = C:/work/guest/sysroot
-
-make                     # the exes and unspike-vpx.dll into dist/
-make full zip            # plus guest libraries and licences: release/UnSpike-<version>.zip
-tools/release.sh 0.2.0   # bump, build, tag and publish a GitHub release`}</code></pre>
-    <p class="note">The repository's README has the details: every dependency, the repository layout, and how to add a card or a table.</p>
-  </div>
-</section>
-<section class="alt legal">
+<section class="legal">
   <div class="wrap two">
     <div>
       <h2>No Stern code inside</h2>

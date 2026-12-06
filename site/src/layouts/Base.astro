@@ -1,6 +1,6 @@
 ---
 // The frame every page shares: head, navigation bar, footer.
-// Pages are flat (index.html, compatibility.html, comparison.html), so every
+// Pages are flat (index.html, compatibility.html, install.html), so every
 // link is relative and the site works under any base path and from the disk.
 import Icon from '../components/Icon.astro';
 import { GITHUB, DISCORD, DISCORD_CHANNEL, RELEASES } from '../data/links.js';
@@ -10,7 +10,7 @@ import { GITHUB, DISCORD, DISCORD_CHANNEL, RELEASES } from '../data/links.js';
 interface Props {
   title: string;
   description: string;
-  page: 'home' | 'how' | 'install' | 'compatibility' | 'comparison' | 'community';
+  page: 'home' | 'how' | 'install' | 'compatibility' | 'community';
 }
 const { title, description, page } = Astro.props;
 
@@ -19,7 +19,6 @@ const nav = [
   { href: 'how-it-works.html', label: 'How it works', page: 'how' },
   { href: 'install.html', label: 'Install', page: 'install' },
   { href: 'compatibility.html', label: 'Compatibility', page: 'compatibility' },
-  { href: 'comparison.html', label: 'vs spike2-vpx', page: 'comparison' },
   { href: 'community.html', label: 'Community', page: 'community' },
 ];
 const discordLabel = `Ballzy Discord, ${DISCORD_CHANNEL}`;
@@ -59,6 +58,12 @@ const discordLabel = `Ballzy Discord, ${DISCORD_CHANNEL}`;
 </header>
 
 <main>
+  <aside class="wrap legal-notice" aria-label="Legal use">
+    <div class="legal-card">
+      <h2>Only play games you own</h2>
+      <p>UnSpike is an emulator and contains no game software. A SPIKE&nbsp;2 card image is Stern's copyrighted software, licensed to the owner of the machine. Only run images of games you legally own: a copy of your own machine's SD card, or an image Stern provides for it. Downloading, sharing or selling images of games you do not own is copyright infringement in most countries, including the US and the EU.</p>
+    </div>
+  </aside>
   <slot />
 </main>
 

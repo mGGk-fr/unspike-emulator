@@ -2,8 +2,8 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { games, IMAGE_SIZE } from '../data/games.js';
-import { tables, MAP_COUNT, SPIKE2VPX_MAPS } from '../data/tables.js';
-import { DISCORD, DISCORD_CHANNEL, SPIKE2VPX } from '../data/links.js';
+import { tables, MAP_COUNT } from '../data/tables.js';
+import { DISCORD, DISCORD_CHANNEL } from '../data/links.js';
 
 const ext = { target: '_blank', rel: 'noopener' };
 ---
@@ -66,7 +66,7 @@ const ext = { target: '_blank', rel: 'noopener' };
 <section class="tight">
   <div class="wrap">
     <h2>Tables the patcher can prepare</h2>
-    <p>UnSpike builds in all {MAP_COUNT} table maps of <a href={SPIKE2VPX} {...ext}>spike2-vpx</a> {SPIKE2VPX_MAPS}, for {tables.length} Stern games, and checks every patch against spike2-vpx's own patchers. A table plays once its game's card image is in the list above too: the other titles need a card entry first.</p>
+    <p>UnSpike builds in {MAP_COUNT} table maps, for {tables.length} Stern games. A table plays once its game's card image is in the list above too: the other titles need a card entry first.</p>
     <div class="table">
       <table class="compat">
         <thead><tr><th>Stern game</th><th>Card edition</th><th>Table release</th></tr></thead>
@@ -111,7 +111,7 @@ const ext = { target: '_blank', rel: 'noopener' };
     <div class="discord-mark small"><Icon name="discord" size={40} /></div>
     <div>
       <h2>More titles</h2>
-      <p>New maps come from <a href={SPIKE2VPX} {...ext}>spike2-vpx</a>, and each one is checked against its patcher. Your card or table is not listed? Say so on the Ballzy Discord, in <b>{DISCORD_CHANNEL}</b>.</p>
+      <p>New maps are added as tables are tested. Your card or table is not listed? Say so on the Ballzy Discord, in <b>{DISCORD_CHANNEL}</b>.</p>
       <p class="cta left">
         <a class="btn primary icon" href={DISCORD} {...ext}><Icon name="discord" /> Join {DISCORD_CHANNEL}</a>
       </p>

@@ -1,11 +1,9 @@
-// The Visual Pinball tables UnSpike's patcher can prepare: the maps built in from
-// spike2-vpx (compat/vpx, src/vpx/maps_list.h), by Stern game. A table plays once
+// The Visual Pinball tables UnSpike's patcher can prepare: the built-in maps
+// (compat/vpx, src/vpx/maps_list.h), by Stern game. A table plays once
 // its game's card image is known too (games.js, compat/roms.ini).
 //
 // kind: 'rom' (a table built for another ROM, rewired to the SPIKE 2 machine) or
 // 'tribute' (a scripted table, kept as a shadow game while the machine plays).
-
-export const SPIKE2VPX_MAPS = 'main (after 0.6.1)';
 
 export const tables = [
   { game: 'Aerosmith', editions: 'Pro', kind: 'tribute',
