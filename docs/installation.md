@@ -92,7 +92,7 @@ Default cabinet keys follow Visual Pinball's layout (change them under **Config 
 
 1. Download the newer `UnSpike-<version>.zip` and unzip it to a **new** folder (or replace the program files in place).
 2. Keep your data: copy over `roms\`, `nvram\`, `config\` and `vpx\` from the old folder if you unzipped fresh.
-3. Run `register-vpx.exe` again so that `UnSpike.Controller` points at the new `unspike-vpx.dll`.
+3. Run `register-vpx.exe` again so that `UnSpike.Controller` points at the new `unspike-vpx.dll`. The launcher checks this when it starts: if the registered DLL is another folder's, it explains how to update it and offers to do it for you.
 
 ## Folder layout
 

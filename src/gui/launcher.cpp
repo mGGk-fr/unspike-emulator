@@ -79,7 +79,8 @@ enum : int {
 constexpr const wchar_t* kVersion = UNSPIKE_W(UNSPIKE_VERSION);
 enum Page { PAGE_MENU, PAGE_TEST, PAGE_CONFIG, PAGE_ABOUT, PAGE_WIZARD, PAGE_COUNT };
 constexpr int kTiles = 5;  // the menu: Test, Add game, Config, About, Exit
-constexpr UINT WM_APP_EXITED = WM_APP + 1, WM_APP_SCANNED = WM_APP + 2, WM_APP_WIZARD = WM_APP + 3;
+constexpr UINT WM_APP_EXITED = WM_APP + 1, WM_APP_SCANNED = WM_APP + 2, WM_APP_WIZARD = WM_APP + 3,
+               WM_APP_VPXCHECK = WM_APP + 4;
 constexpr UINT_PTR TIMER_ID = 1;
 
 // --- strings -----------------------------------------------------------------
@@ -1024,6 +1025,62 @@ PrepResult prepare_vpx_core(const std::wstring& src, const std::vector<std::stri
     }
     r.registered = SUCCEEDED(hr);
     return r;
+}
+
+// At start: if UnSpike.Controller is registered for this user (a table was
+// prepared once) but not to this folder's unspike-vpx.dll - UnSpike updated into
+// a new folder, or moved - tables would start the other folder's UnSpike, or
+// nothing at all. Say so, how to fix it, and offer to do it now (HKCU, no UAC).
+void check_vpx_registration() {
+    const std::wstring local = in_root(L"unspike-vpx.dll");
+    if (GetFileAttributesW(local.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER,
+                      L"Software\\Classes\\CLSID\\{6F3B2A1E-8C4D-4E7A-9B15-2D7E0C9A4F61}\\InprocServer32", 0,
+                      KEY_READ, &key) != ERROR_SUCCESS)
+        return;  // never registered: Visual Pinball is not used with UnSpike
+    wchar_t buf[MAX_PATH * 2] = {};
+    DWORD type = 0, bytes = sizeof buf - sizeof(wchar_t);
+    const LONG st = RegQueryValueExW(key, nullptr, nullptr, &type, reinterpret_cast<BYTE*>(buf), &bytes);
+    RegCloseKey(key);
+    if (st != ERROR_SUCCESS) return;
+    const std::wstring registered = buf;
+    auto full = [](const std::wstring& p) {
+        wchar_t f[MAX_PATH * 2];
+        const DWORD n = GetFullPathNameW(p.c_str(), MAX_PATH * 2, f, nullptr);
+        return n && n < MAX_PATH * 2 ? std::wstring(f) : p;
+    };
+    if (!registered.empty() &&
+        CompareStringOrdinal(full(registered).c_str(), -1, full(local).c_str(), -1, TRUE) == CSTR_EQUAL)
+        return;  // this folder's DLL: up to date
+    const bool gone = registered.empty() || GetFileAttributesW(registered.c_str()) == INVALID_FILE_ATTRIBUTES;
+    std::wstring msg =
+        L"The Visual Pinball connector registered for Windows (UnSpike.Controller) is not this UnSpike's.\n\n"
+        L"Registered:\n    " + (registered.empty() ? std::wstring(L"(no file)") : registered) +
+        (gone ? L"\n    (this file no longer exists)" : L"") +
+        L"\nThis UnSpike:\n    " + local +
+        L"\n\nUntil it is updated, prepared tables start " +
+        (gone ? L"nothing" : L"the other folder's UnSpike") +
+        L", not this one.\n\n"
+        L"To update it, do one of these:\n"
+        L"  \x2022 click Yes below;\n"
+        L"  \x2022 run register-vpx.exe in this folder and choose Update;\n"
+        L"  \x2022 prepare a table again (Config > Prepare table).\n\n"
+        L"Register this folder's unspike-vpx.dll now?";
+    if (MessageBoxW(g_wnd, msg.c_str(), L"UnSpike: Visual Pinball connector", MB_ICONWARNING | MB_YESNO) != IDYES)
+        return;
+    HRESULT hr = E_FAIL;
+    if (HMODULE dll = LoadLibraryW(local.c_str())) {
+        if (auto reg = reinterpret_cast<HRESULT(__stdcall*)()>(GetProcAddress(dll, "DllRegisterServer"))) hr = reg();
+        FreeLibrary(dll);
+    }
+    if (SUCCEEDED(hr))
+        MessageBoxW(g_wnd, L"UnSpike.Controller now points at this folder's unspike-vpx.dll.",
+                    L"UnSpike: Visual Pinball connector", MB_ICONINFORMATION);
+    else
+        MessageBoxW(g_wnd, L"unspike-vpx.dll could not be registered. Run register-vpx.exe in this folder and choose "
+                    L"Update (it asks for administrator rights).",
+                    L"UnSpike: Visual Pinball connector", MB_ICONERROR);
 }
 
 // Config > Prepare table: any table UnSpike has a map for
@@ -2673,6 +2730,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_TIMER: on_timer(); return 0;
     case WM_APP_EXITED: on_exited(); return 0;
     case WM_APP_WIZARD: wz_on_progress(w == 1); return 0;
+    case WM_APP_VPXCHECK: check_vpx_registration(); return 0;
     case WM_APP_SCANNED:
         if (w == 1) {
             refresh_list();  // final: rebuild (adds the missing cards)
@@ -2838,6 +2896,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     ui::fit_width(500, ui::S(660));
     ShowWindow(h, show);
     ui::fit_width(500);  // again, now that the frame is real
+    PostMessageW(h, WM_APP_VPXCHECK, 0, 0);  // once the window is up
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0)) {
         if (capture_key(msg)) continue;  // a key for the Config page's key list
