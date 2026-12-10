@@ -64,7 +64,7 @@ Version **1.0.0**. These card images are known (`compat/roms.ini`). A card is re
 |---|---|---|
 | **Aerosmith** (Pro) — runs | `aerosmith-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `3ddd330d45894b848f2c606a715e7e80` | — (Allknowing2012's *Aerosmith (Original 2021)* 1.01) |
 | **Batman 66** — runs | `batman-1_14_0.Release.8G.sdcard.raw`<br>v1.14.0, MD5 `4b448cd37e796c187db6285dcfd062c8` | [*Batman 66* 1.1.0](https://vpuniverse.com/files/file/6868-batman-66-stern-tribute/) by Daphishbowl and Mr H. (VPUniverse), tested |
-| **The Beatles** — runs | `beatles-1_29_0.Release.8G.sdcard.raw`<br>v1.29.0, MD5 `e162134cf2073a3987d4ea4e7ab23e65` | [*The Beatles (Original 2018)* v007](https://vpuniverse.com/files/file/27903-the-beatles/) by an unnamed author (VPUniverse) |
+| **The Beatles** — runs | `beatles-1_29_0.Release.8G.sdcard.raw`<br>v1.29.0, MD5 `e162134cf2073a3987d4ea4e7ab23e65` | [*The Beatles (Original 2018)* v007](https://vpuniverse.com/files/file/27903-the-beatles/) by an unnamed author (VPUniverse). The page lists 1.0.0: take v007 from its version history. |
 | **Black Knight: Sword of Rage** (Limited Edition) — runs | `sword_of_rage_le-1_19_0.Release.8G.sdcard.raw`<br>v1.19.0, MD5 `4ef63fee7791d9fb9dc5fb5a9917f98e` | [*Black Knight Sword Of Rage LE*](https://vpuniverse.com/files/file/32118-black-knight-sword-of-rage-stern-2019/) by Vinch52 / Meakin68 (VPUniverse) |
 | **Deadpool** (Pro) — runs | `deadpool_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `da6bad2e4d08330250667eb1cf94fae8` | [*JP's Deadpool* 6.1.0](https://www.vpforums.org/index.php?app=downloads&showfile=15967) by jpsalas (VPForums), or masonm's *Deadpool v610 nfozzy Color Rush* 1.0.0 (VPUniverse) |
 | **Foo Fighters** (Limited Edition) — runs | `foo_fighters_le-1_05_0_spike2.Release.16G.sdcard.raw`<br>v1.05.0, MD5 `c54e35b04917c533970cb354ed36f80d` | [*JP's Foo Fighters* 0.5.0](https://www.vpforums.org/index.php?app=downloads&showfile=19519) by jpsalas (VPForums) |
@@ -87,7 +87,7 @@ Version **1.0.0**. These card images are known (`compat/roms.ini`). A card is re
 | **Rush** (Limited Edition) — runs | `rush_le-1_19_0.Release.16G.sdcard.raw`<br>v1.19.0, MD5 `82bdd6df8cc2fc2fd2eb6da0e4c3ac45` | [*Rush LE Tribute* 2.0.2](https://vpuniverse.com/files/file/32514-rush-le-tribute-20/) by drhotwing (VPUniverse) |
 | **Star Wars** (Pro) — runs | `star_wars_pro-1_31_0.Release.8G.sdcard.raw`<br>v1.31.0, MD5 `1a69b9a395307a44e35af4c9ec7a279c` | [*Star Wars (Stern layout)*, build of July 13, 2025](https://vpuniverse.com/forums/topic/6988-star-wars-2017-stern-inspired/page/2/) by Llyrric (VPUniverse forums) |
 | **Stranger Things** (Limited Edition) — known card | `stranger_things_le-1_13_0.Release.8G.sdcard.raw`<br>v1.13.0, MD5 `3329984fbdb04e58fa120024f7ca1873` | — |
-| **Teenage Mutant Ninja Turtles** (Limited Edition) — runs | `turtles_le-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `846e8eefd3cdd5ca1cc1b6e68fa6cf8a` | [*TMNT (Stern–Data East mash-up)* v2.86d](https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/) by Bigus / Cheese3075 (VPUniverse) |
+| **Teenage Mutant Ninja Turtles** (Limited Edition) — known card | `turtles_le-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `846e8eefd3cdd5ca1cc1b6e68fa6cf8a` | — (the card boots, but no game starts on it: the table plays with the Pro card) |
 | **Teenage Mutant Ninja Turtles** (Pro) — runs | `turtles_pro-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `2afb796c83325b373148010484e51d8c` | [*TMNT (Stern–Data East mash-up)* v2.86d](https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/) by Bigus / Cheese3075 (VPUniverse) |
 | **Venom** (Pro) — known card | `venom_pro-1_07_0.Release.8G.sdcard.raw`<br>v1.07.0, MD5 `d8fc6a20b1a176ab4a3f435db6b65678` | — |
 
@@ -117,7 +117,7 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 | The Munsters (Pro) | Munsters (Original 2020) 1.05, or The Munsters Pro MOD 1.0.0 | tribute |
 | Rush (LE) | Rush LE Tribute 2.0.2 | tribute |
 | Star Wars 2017 (Pro) | Llyrric’s Stern-layout build of July 13, 2025 | tribute |
-| Teenage Mutant Ninja Turtles (Pro, LE) | TMNT (Stern–Data East mash-up) v2.86d | ROM table |
+| Teenage Mutant Ninja Turtles (Pro) | TMNT (Stern–Data East mash-up) v2.86d | ROM table |
 
 A *ROM table* was built for another machine's ROM and is rewired to the SPIKE 2 game. A *tribute* is a scripted table: its script stays as a shadow game while the real game plays. spike2-vpx's [Supported Tables](https://github.com/ajbergh/spike2-vpx/blob/main/Docs/Supported-Tables.md) page has the download links.
 

@@ -1,13 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
-import { games } from '../data/games.js';
-import { MAP_COUNT, tables } from '../data/tables.js';
+import { games, MAP_COUNT } from '../data/games.js';
 import { GITHUB, RELEASES, DISCORD, DISCORD_CHANNEL, VPX, DYNARMIC, DYNARMIC_AZAHAR, VERSION } from '../data/links.js';
 
 const ext = { target: '_blank', rel: 'noopener' };
 const runs = games.filter((g) => g.status === 'runs');
 const known = games.filter((g) => g.status !== 'runs');
+const mapped = new Set(games.filter((g) => g.table).map((g) => g.name)).size;
 ---
 <Base
   page="home"
@@ -29,7 +29,7 @@ const known = games.filter((g) => g.status !== 'runs');
     <ul class="stats">
       <li><b>{runs.length}</b><span>card images that play</span></li>
       <li><b>{MAP_COUNT}</b><span>Visual Pinball table maps</span></li>
-      <li><b>{tables.length}</b><span>Stern games mapped</span></li>
+      <li><b>{mapped}</b><span>Stern games mapped</span></li>
       <li><b>1</b><span>folder, nothing installed</span></li>
     </ul>
   </div>

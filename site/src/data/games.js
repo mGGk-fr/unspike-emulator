@@ -1,5 +1,6 @@
 // The card images UnSpike knows (compat/roms.ini) and the Visual Pinball tables
-// it can rewire (compat/vpx, src/vpx/maps.h). Metadata only: no Stern data.
+// it can rewire (compat/vpx, src/vpx/maps_list.h): the site's one compatibility
+// table. Metadata only: no Stern data.
 //
 // status: 'runs' (plays, with its table when there is one) or 'known' (the
 // image is recognised, the game is not supported yet).
@@ -15,11 +16,11 @@ export const games = [
       md5: '3ddd330d45894b848f2c606a715e7e80',
     },
     table: {
-      title: 'Aerosmith (Original 2021)',
-      version: '1.01',
+      title: 'Aerosmith Pro Sterntribute 2017',
+      version: '1.02 with VR',
       authors: 'Allknowing2012',
-      site: 'Google Drive',
-      url: '',
+      site: 'VPUniverse',
+      url: 'https://vpuniverse.com/files/file/13403-aerosmith-pro-sterntribute-2017-v102zip-with-vr/',
       kind: 'Scripted tribute, kept as a shadow game',
     },
   },
@@ -56,6 +57,7 @@ export const games = [
       authors: 'an unnamed author',
       site: 'VPUniverse',
       url: 'https://vpuniverse.com/files/file/27903-the-beatles/',
+      note: 'The page lists 1.0.0: take v007 from its version history.',
       kind: 'ROM table, rewired to the SPIKE 2 machine',
     },
   },
@@ -88,7 +90,7 @@ export const games = [
     },
     table: {
       title: 'JP\'s Deadpool',
-      version: '6.1.0',
+      version: '7.0.1, 7.0.0 or 6.1.0',
       authors: 'jpsalas',
       site: 'VPForums',
       url: 'https://www.vpforums.org/index.php?app=downloads&showfile=15967',
@@ -156,6 +158,13 @@ export const games = [
       site: 'VPUniverse',
       url: 'https://vpuniverse.com/files/file/8449-godzilla-limited-edition/',
       kind: 'ROM table, rewired to the SPIKE 2 machine',
+      alt: {
+        title: 'Godzilla 70th Anniversary Premium',
+        version: 'v3.1',
+        authors: 'marty02',
+        site: 'VPUniverse',
+        url: 'https://vpuniverse.com/files/file/26391-godzilla-70th-anniversary-premium/',
+      },
     },
   },
   {
@@ -482,20 +491,15 @@ export const games = [
   {
     name: 'Teenage Mutant Ninja Turtles',
     edition: 'Limited Edition',
-    status: 'runs',
+    // the card boots, but no game starts on it (spike2-vpx PAD-811): turtles_le.vpxmap.json
+    // stays unlisted and the table is prepared for the Pro card only
+    status: 'known',
     image: {
       file: 'turtles_le-1_59_0.Release.8G.sdcard.raw',
       version: '1.59.0',
       md5: '846e8eefd3cdd5ca1cc1b6e68fa6cf8a',
     },
-    table: {
-      title: 'TMNT (Stern–Data East mash-up)',
-      version: 'v2.86d',
-      authors: 'Bigus / Cheese3075',
-      site: 'VPUniverse',
-      url: 'https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/',
-      kind: 'ROM table, rewired to the SPIKE 2 machine',
-    },
+    table: null,
   },
   {
     name: 'Teenage Mutant Ninja Turtles',
@@ -530,3 +534,6 @@ export const games = [
 
 // The 8 GB cards above are all of this exact size (an image with its own `size` differs).
 export const IMAGE_SIZE = '7,861,174,272';
+
+// the built-in table maps the launcher lists (compat/vpx, less "listed": false)
+export const MAP_COUNT = 31;
