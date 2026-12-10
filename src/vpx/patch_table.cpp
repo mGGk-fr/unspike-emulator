@@ -216,19 +216,30 @@ bool prepare_table(const std::wstring& src,const std::wstring& out_dir, Prepared
     const Bytes script = t.script();
     const BuiltinMap* pick = nullptr;
     json::Value m;
+    // several maps may know one table, a release each (JP's Deadpool 6.1.0, 7.0.0, 7.0.1):
+    // the first whose release the script declares, as padvpx.py does
+    std::string known;               // the table, when only its release is not one UnSpike patches
+    std::vector<std::string> releases;
     for (auto& b : kMaps) {
         if (!only.empty() && !in(only, b.stem)) continue;
         json::Value c;
         if (!::vpx::map_json(b, c)) continue;
         if (!detect(script, c)) continue;
         if (!release_matches(script, c)) {
-            err = "this is " + describe(c) + ", but not the release UnSpike's map is for (" +
-                  c["table"]["script_version"]["values"][0].str + ")";
-            return false;
+            if (known.empty()) known = describe(c);
+            for (auto& v : c["table"]["script_version"]["values"].arr)
+                if (!in(releases, v.str.c_str())) releases.push_back(v.str);
+            continue;
         }
         pick = &b;
         m = std::move(c);
         break;
+    }
+    if (!pick && !known.empty()) {
+        err = "this is " + known + ", but not a release UnSpike's maps are for (";
+        for (size_t i = 0; i < releases.size(); i++) err += (i ? ", " : "") + releases[i];
+        err += ")";
+        return false;
     }
     if (!pick && !only.empty()) {
         std::string other;  // which table it is, if UnSpike knows it for another card
