@@ -10,6 +10,7 @@
 #include <chrono>
 #include <thread>
 
+#include "perf.h"
 #include "unspike.h"
 
 namespace unspike {
@@ -35,6 +36,7 @@ struct Timers {
         std::thread([this] { loop(); }).detach();
     }
     void loop() {
+        perf::name_this_thread(L"host timers");
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
         for (;;) {
             std::vector<std::pair<PTimer, int>> fire;

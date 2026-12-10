@@ -193,6 +193,8 @@ public:
     std::map<std::string, std::function<FilePtr()>> dev_hooks;
     // contents of a synthesised /proc or /sys file ("" + false = absent)
     std::function<bool(const std::string& canon, std::string& out)> proc_gen;
+    // what is written to one (a thread's name into /proc/self/task/<tid>/comm)
+    std::function<void(const std::string& canon, const std::string& data)> proc_write;
     int open(const std::string& abs, int flags, u32 mode, FilePtr& out);
     int stat(const std::string& abs, Stat& st, bool follow);
     int readlink(const std::string& abs, std::string& out);
@@ -268,6 +270,9 @@ public:
     int run_main(u32 entry, u32 sp);
     Thread* new_thread();
     void invalidate_code(u32 addr, u32 len);
+    // the name the game gave a thread (prctl PR_SET_NAME, /proc/self/task/<tid>/comm)
+    void set_thread_name(u32 tid, const std::string& name);
+    std::string thread_name(u32 tid);
     s64 syscall(Thread& t);
     bool strace = false;
 };
@@ -296,6 +301,9 @@ public:
     size_t cpu_id;
     std::atomic<bool> halt_req{false};
     bool exited = false;
+    std::string name;      // the game's name for it (guarded by proc.thr_mu)
+    void* host = nullptr;  // its host thread (a HANDLE), while it runs
+    void describe();       // the host thread's description, "guest <name> [<tid>]" (thr_mu held)
     u32* regs();         // r0..r15
     u32* ext_regs();     // s0..s63 / d0..d31
     u32 cpsr();

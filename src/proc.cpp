@@ -46,6 +46,14 @@ static std::string maps(Process& p) {
 void install_proc(Process& p, const std::vector<std::string>& argv) {
     std::string cmdline;
     for (auto& a : argv) cmdline += a + '\0';
+    // pthread_setname_np for another thread: /proc/self/task/<tid>/comm (or /proc/<pid>/task/...)
+    p.vfs.proc_write = [&p](const std::string& c, const std::string& data) {
+        const size_t t = c.find("/task/");
+        if (t == std::string::npos || c.size() < 5 || c.compare(c.size() - 5, 5, "/comm") != 0) return;
+        std::string n = data.substr(0, 15);
+        while (!n.empty() && (n.back() == '\n' || n.back() == '\0')) n.pop_back();
+        p.set_thread_name(u32(strtoul(c.c_str() + t + 6, nullptr, 10)), n);
+    };
     p.vfs.proc_gen = [&p, cmdline](const std::string& c, std::string& out) -> bool {
         auto self = [&](const char* tail) {
             return c == std::string("/proc/self/") + tail || c == "/proc/" + std::to_string(p.pid) + "/" + tail;
@@ -54,7 +62,8 @@ void install_proc(Process& p, const std::vector<std::string>& argv) {
         if (self("cmdline")) { out = cmdline; return true; }
         if (self("comm")) { out = "game\n"; return true; }
         if (c.rfind("/proc/self/task/", 0) == 0 && c.size() > 5 && c.compare(c.size() - 5, 5, "/comm") == 0) {
-            out = "game\n";
+            const std::string n = p.thread_name(u32(strtoul(c.c_str() + 16, nullptr, 10)));
+            out = (n.empty() ? "game" : n) + "\n";
             return true;
         }
         if (c == "/proc/meminfo") {  // the host's memory, as the reference saw WSL's

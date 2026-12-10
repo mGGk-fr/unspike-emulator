@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "perf.h"
 #include "unspike.h"
 
 namespace unspike {
@@ -134,6 +135,7 @@ void Memory::regrid(u32 addr, u32 len) {
 s64 Memory::map_shared(u32 len, int prot, void* file, u64 off) {
     std::lock_guard lk(mu);
     len = page_up(len);
+    perf::count(perf::VIEW_BYTES, len);
     if (!len || (off & 0xffff)) return -L_ENODEV;  // file offsets: 64 KiB granularity on Windows
     LARGE_INTEGER fsize;
     if (!GetFileSizeEx(HANDLE(file), &fsize) || u64(fsize.QuadPart) < off + len) return -L_ENODEV;
@@ -205,6 +207,7 @@ void Memory::unmap_view(u32 addr) {
 s64 Memory::map_image(u32 len, File& f, u64 off, u32& viewed) {
     viewed = 0;
     const u32 l = page_up(len);
+    perf::count(perf::VIEW_BYTES, l);
     if (!l || (off % GRAN)) return -L_ENODEV;
     std::vector<ImageRun> runs;
     HANDLE sec = HANDLE(f.image_runs(off, l, runs));
@@ -307,6 +310,7 @@ s64 Memory::map(u32 addr, u32 len, int prot, bool fixed) {
     std::lock_guard lk(mu);
     if (len == 0) return -L_EINVAL;
     const u64 l = page_up(len);
+    perf::count(perf::MMAP_BYTES, l);
     if (l == 0 || l > SPACE) return -L_ENOMEM;
     len = u32(l);
     if (fixed) {
@@ -396,6 +400,7 @@ int Memory::protect(u32 addr, u32 len, int prot) {
 void Memory::zero(u32 addr, u32 len) {
     std::lock_guard lk(mu);
     len = page_up(len);
+    perf::count(perf::ZERO_BYTES, len);
     note(addr, len, 'z');
     for (u32 p = addr / PAGE, e = p + len / PAGE; p < e; p++) {
         if (!(info_[p] & COMMITTED) || (info_[p] & SHARED)) continue;  // a shared page keeps the file's data

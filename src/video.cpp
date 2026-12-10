@@ -1,5 +1,6 @@
 // video.cpp - the host half of the video bridge: decodes the game's clips with
-// Windows' own H.264 decoder (Media Foundation) into the padvid block that the
+// Windows' own H.264 decoder (Media Foundation, on the GPU when it can: see
+// Gpu below) into the padvid block that the
 // guest half (spike2-vpx's gstvid.c in hwshim.so, MIT, (c) A. J. Bergh) reads.
 //
 // The game plays its videos through GStreamer, filesrc -> qtdemux -> vpudec,
@@ -21,8 +22,11 @@
 // own file system, so nothing is extracted to disk. The screen (display.cpp)
 // reads frames straight out of the ring too: the GL bridge names a ring offset
 // instead of copying 1.5 MB of pixels through the GL ring (video_ring()).
+#include "perf.h"
 #include "unspike.h"
 
+#include <d3d11.h>
+#include <dxgi.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <mfidl.h>
@@ -32,6 +36,7 @@
 #include <winioctl.h>
 
 #include <atomic>
+#include <mutex>
 #include <thread>
 
 namespace unspike {
@@ -60,6 +65,7 @@ static_assert(sizeof(Chan) == 564 && sizeof(Shm) <= HDR, "padvid.h layout");
 u8* g_base;  // the whole block
 std::function<FilePtr(const std::string&)> g_open;
 bool g_verbose_vid;
+bool g_reopen;  // UNSPIKE_VIDEO_REOPEN=1: reopen the clip on every request, as before 1.0.2
 
 Shm* shm() { return reinterpret_cast<Shm*>(g_base); }
 u32 get(volatile u32& f) { return f; }
@@ -67,16 +73,78 @@ void put(volatile u32& f, u32 v) { MemoryBarrier(); f = v; }
 
 template <class T> struct Com {  // a minimal COM pointer
     T* p = nullptr;
-    ~Com() { if (p) p->Release(); }
+    Com() = default;
+    Com(const Com&) = delete;
+    Com& operator=(const Com&) = delete;
+    ~Com() { reset(); }
+    void reset() { if (p) p->Release(); p = nullptr; }
     T** operator&() { return &p; }
     T* operator->() const { return p; }
     explicit operator bool() const { return p != nullptr; }
 };
 
+// The GPU decoder: one D3D11 device for all the channels, made at the first
+// clip. Media Foundation's H.264 decoder decodes on it (DXVA) when the source
+// reader is given its device manager; frames come back as D3D11 textures and
+// are copied back to memory through a staging texture (Clip::next). Any
+// failure falls back to the software decoder, per clip; after 3 the GPU is
+// left alone for the session. UNSPIKE_VIDEO_HW=0 never tries it.
+struct Gpu {
+    std::mutex mu;  // the device's immediate context, shared by the channels
+    bool tried = false;
+    Com<ID3D11Device> dev;
+    Com<ID3D11DeviceContext> ctx;
+    Com<IMFDXGIDeviceManager> mgr;
+    std::atomic<int> fails{0};
+} g_gpu;
+
+IMFDXGIDeviceManager* gpu_manager() {
+    std::lock_guard<std::mutex> lk(g_gpu.mu);
+    if (!g_gpu.tried) {
+        g_gpu.tried = true;
+        const char* why = nullptr;
+        const char* env = getenv("UNSPIKE_VIDEO_HW");
+        UINT token = 0;
+        if (env && *env == '0') why = "UNSPIKE_VIDEO_HW=0";
+        else if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
+                                          D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                          nullptr, 0, D3D11_SDK_VERSION, &g_gpu.dev, nullptr, &g_gpu.ctx)))
+            why = "no D3D11 video device";
+        else if (FAILED(MFCreateDXGIDeviceManager(&token, &g_gpu.mgr)) ||
+                 FAILED(g_gpu.mgr->ResetDevice(g_gpu.dev.p, token)))
+            why = "no DXGI device manager";
+        if (!why) {
+            Com<ID3D10Multithread> mt;  // the decoder and the channels share the device
+            if (SUCCEEDED(g_gpu.dev->QueryInterface(IID_PPV_ARGS(&mt)))) mt->SetMultithreadProtected(TRUE);
+            char name[128] = "?";
+            Com<IDXGIDevice> dd;
+            Com<IDXGIAdapter> ad;
+            DXGI_ADAPTER_DESC desc;
+            if (SUCCEEDED(g_gpu.dev->QueryInterface(IID_PPV_ARGS(&dd))) && SUCCEEDED(dd->GetAdapter(&ad)) &&
+                SUCCEEDED(ad->GetDesc(&desc)))
+                WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof name, nullptr, nullptr);
+            logf("[video] decoder: hardware (%s)\n", name);
+        } else {
+            g_gpu.mgr.reset();
+            g_gpu.ctx.reset();
+            g_gpu.dev.reset();
+            logf("[video] decoder: software (%s)\n", why);
+        }
+    }
+    return g_gpu.fails < 3 ? g_gpu.mgr.p : nullptr;
+}
+void gpu_failed(u32 c, const char* why) {
+    const int n = ++g_gpu.fails;
+    logf("[video] ch%u GPU decoding failed (%s): software for this clip%s\n", c, why,
+         n == 3 ? "; the GPU is not used again this session" : "");
+}
+
 // A clip, decoded frame by frame as I420 at its visible size.
 class Clip {
 public:
-    bool open(const std::string& guest_path, u32 start_ms) {
+    // gpu: decode on it (its device manager), or null for software
+    bool open(const std::string& guest_path, u32 start_ms, IMFDXGIDeviceManager* gpu) {
+        hw_ = gpu != nullptr;
         FilePtr f = g_open(guest_path);
         if (!f) { why_ = "cannot open"; return false; }
         Stat st;
@@ -96,8 +164,14 @@ public:
             if (SUCCEEDED(bs->QueryInterface(IID_PPV_ARGS(&ba)))) ba->SetString(MF_BYTESTREAM_CONTENT_TYPE, L"video/mp4");
         }
         Com<IMFAttributes> attr;
-        MFCreateAttributes(&attr, 2);
-        attr->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE);  // any decoder output -> NV12
+        MFCreateAttributes(&attr, 3);
+        if (gpu) {
+            attr->SetUnknown(MF_SOURCE_READER_D3D_MANAGER, gpu);
+            attr->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE);
+            attr->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);  // the D3D-aware converter
+        } else {
+            attr->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE);  // any decoder output -> NV12
+        }
         if (FAILED(MFCreateSourceReaderFromByteStream(bs.p, attr.p, &rd_.p))) { why_ = "not a media file"; return false; }
         rd_->SetStreamSelection(DWORD(MF_SOURCE_READER_ALL_STREAMS), FALSE);
         rd_->SetStreamSelection(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), TRUE);
@@ -145,6 +219,7 @@ public:
             rd_->SetCurrentPosition(GUID_NULL, pos);
             PropVariantClear(&pos);
             skip_until_ = s64(start_ms) * 10000 - 5000;
+            floor_ = s64(start_ms) * 10000;
         }
         return true;
     }
@@ -154,13 +229,24 @@ public:
             DWORD fl = 0;
             LONGLONG ts = 0;
             Com<IMFSample> s;
-            if (FAILED(rd_->ReadSample(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), 0, nullptr, &fl, &ts, &s)))
+            if (FAILED(rd_->ReadSample(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), 0, nullptr, &fl, &ts, &s))) {
+                hw_error_ = hw_;
                 return false;
+            }
             if (fl & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) read_type();
-            if (fl & (MF_SOURCE_READERF_ENDOFSTREAM | MF_SOURCE_READERF_ERROR)) return false;
-            if (!s || ts < skip_until_) continue;
+            if (fl & MF_SOURCE_READERF_ERROR) { hw_error_ = hw_; return false; }
+            if (fl & MF_SOURCE_READERF_ENDOFSTREAM) return false;
+            if (!s || ts < skip_until_) continue;  // a skipped frame never leaves the GPU
+            floor_ = ts + 1;
             Com<IMFMediaBuffer> b;
-            if (FAILED(s->GetBufferByIndex(0, &b))) return false;
+            if (FAILED(s->GetBufferByIndex(0, &b))) { hw_error_ = hw_; return false; }
+            if (hw_) {
+                Com<IMFDXGIBuffer> db;
+                if (SUCCEEDED(b->QueryInterface(IID_PPV_ARGS(&db)))) {
+                    if (!from_gpu(db.p, dst)) { hw_error_ = true; return false; }
+                    return true;
+                }
+            }
             Com<IMF2DBuffer> b2;
             BYTE* p = nullptr;
             LONG pitch = 0;
@@ -170,16 +256,76 @@ public:
                 if (FAILED(b->Lock(&p, nullptr, &len))) return false;
                 pitch = stride_;
             }
-            nv12_to_i420(p, pitch, dst);
+            nv12_to_i420(p, pitch, plane_h_, dst);
             if (locked2d) b2->Unlock2D();
             else b->Unlock();
             return true;
         }
     }
+    // A new request for this same clip: from start_ms on. The game steps a clip
+    // it is syncing to its own clock a few hundred ms ahead at a time (Metallica:
+    // every ~320 ms during play); reopening and decoding from the keyframe
+    // before each time made every step take 200+ ms, so the game fell further
+    // behind and stepped again, at 6 fps. A short step forward reads on from
+    // where the decoder is; anything else seeks this reader.
+    bool reposition(u32 start_ms) {
+        const s64 target = s64(start_ms) * 10000;
+        const s64 frame = s64(10000000) * den_ / num_;
+        if (target >= floor_ - frame / 2 && target - floor_ <= 20000000) {  // up to 2 s ahead: read on
+            skip_until_ = target - 5000;
+            return true;
+        }
+        PROPVARIANT pos;
+        InitPropVariantFromInt64(target, &pos);
+        const HRESULT hr = rd_->SetCurrentPosition(GUID_NULL, pos);
+        PropVariantClear(&pos);
+        if (FAILED(hr)) return false;
+        skip_until_ = target - 5000;
+        floor_ = target;  // the reader starts at the keyframe before; frames before target are skipped
+        return true;
+    }
+    u32 position_ms() const { return u32(std::max<s64>(floor_, 0) / 10000); }
     u32 w_ = 0, h_ = 0, num_ = 0, den_ = 0, nframes_ = 0;
     const char* why_ = "";
+    bool hw_ = false;        // opened on the GPU
+    bool hw_error_ = false;  // next() failed on the GPU: worth reopening in software
 
 private:
+    // A decoded frame still on the GPU: copied to a staging texture, mapped,
+    // and converted from there. The decoder's texture is padded (1080 -> 1088
+    // rows); its UV plane starts after all of its rows.
+    bool from_gpu(IMFDXGIBuffer* db, u8* dst) {
+        Com<ID3D11Texture2D> tex;
+        UINT sub = 0;
+        if (FAILED(db->GetResource(IID_PPV_ARGS(&tex))) || FAILED(db->GetSubresourceIndex(&sub))) return false;
+        D3D11_TEXTURE2D_DESC d;
+        tex->GetDesc(&d);
+        if (d.Format != DXGI_FORMAT_NV12 || d.Width < w_ || d.Height < h_) return false;
+        if (!stage_ || stage_w_ != d.Width || stage_h_ != d.Height) {
+            stage_.reset();
+            D3D11_TEXTURE2D_DESC sd{};
+            sd.Width = d.Width;
+            sd.Height = d.Height;
+            sd.MipLevels = sd.ArraySize = 1;
+            sd.Format = DXGI_FORMAT_NV12;
+            sd.SampleDesc.Count = 1;
+            sd.Usage = D3D11_USAGE_STAGING;
+            sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            if (FAILED(g_gpu.dev->CreateTexture2D(&sd, nullptr, &stage_))) return false;
+            stage_w_ = d.Width;
+            stage_h_ = d.Height;
+        }
+        D3D11_MAPPED_SUBRESOURCE m;
+        {
+            std::lock_guard<std::mutex> lk(g_gpu.mu);
+            g_gpu.ctx->CopySubresourceRegion(stage_.p, 0, 0, 0, 0, tex.p, sub, nullptr);
+            if (FAILED(g_gpu.ctx->Map(stage_.p, 0, D3D11_MAP_READ, 0, &m))) return false;
+        }
+        nv12_to_i420(static_cast<const u8*>(m.pData), LONG(m.RowPitch), d.Height, dst);
+        std::lock_guard<std::mutex> lk(g_gpu.mu);
+        g_gpu.ctx->Unmap(stage_.p, 0);
+        return true;
+    }
     void read_type() {
         Com<IMFMediaType> t;
         if (FAILED(rd_->GetCurrentMediaType(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), &t))) return;
@@ -189,10 +335,11 @@ private:
         stride_ = LONG(MFGetAttributeUINT32(t.p, MF_MT_DEFAULT_STRIDE, fw));
         if (stride_ <= 0) stride_ = LONG(fw);
     }
-    void nv12_to_i420(const u8* src, LONG pitch, u8* dst) const {
+    // rows: the source's luma rows, padding included (where its UV plane starts)
+    void nv12_to_i420(const u8* src, LONG pitch, u32 rows, u8* dst) const {
         const u32 w = w_, h = h_;
         for (u32 y = 0; y < h; y++) memcpy(dst + size_t(y) * w, src + size_t(y) * pitch, w);
-        const u8* uv = src + size_t(pitch) * plane_h_;
+        const u8* uv = src + size_t(pitch) * rows;
         u8* U = dst + size_t(w) * h;
         u8* V = U + size_t(w / 2) * (h / 2);
         for (u32 y = 0; y < h / 2; y++) {
@@ -206,7 +353,38 @@ private:
     u32 plane_h_ = 0;
     LONG stride_ = 0;
     s64 skip_until_ = 0;
+    s64 floor_ = 0;  // the earliest time the next frame can have
+    Com<ID3D11Texture2D> stage_;  // GPU frames come back through it
+    u32 stage_w_ = 0, stage_h_ = 0;
 };
+
+// Each channel keeps its last clip open, so the game's steps through a clip
+// it is already playing (and its restarts of a looping one) need no reopen.
+struct Open {
+    std::string path;
+    std::unique_ptr<Clip> clip;
+    std::vector<u8> frame;
+    u64 idle_since = 0;
+};
+Open g_clips[CHANNELS];
+
+// Opens o's clip at path from at_ms: on the GPU when there is one, else (or
+// when that fails while software works) in software.
+bool open_clip(u32 c, Open& o, const char* path, u32 at_ms, bool software) {
+    o.clip.reset();  // the old decoder goes before the new one comes
+    o.path = path;
+    IMFDXGIDeviceManager* gpu = software ? nullptr : gpu_manager();
+    o.clip = std::make_unique<Clip>();
+    if (gpu) {
+        if (o.clip->open(path, at_ms, gpu)) return true;
+        const char* why = o.clip->why_;
+        o.clip = std::make_unique<Clip>();
+        if (!o.clip->open(path, at_ms, nullptr)) return false;  // not the GPU's fault
+        gpu_failed(c, why);
+        return true;
+    }
+    return o.clip->open(path, at_ms, nullptr);
+}
 
 // Serves one request until the guest stops, asks again, or the clip ends.
 void serve(u32 c, u32 gen, u32 old_read) {
@@ -219,25 +397,32 @@ void serve(u32 c, u32 gen, u32 old_read) {
     put(ch.read_idx, 0);
     put(ch.eos, 0);
     const u64 t0 = mono_ns();
-    Clip clip;
-    if (!clip.open(path, start_ms)) {
-        logf("[video] ch%u %s: %s\n", c, path, clip.why_);
+    Open& o = g_clips[c];
+    const bool reused = !g_reopen && o.clip && o.path == path && o.clip->reposition(start_ms);
+    if (!reused && !open_clip(c, o, path, start_ms, false)) {
+        logf("[video] ch%u %s: %s\n", c, path, o.clip->why_);
+        o.clip.reset();
         put(ch.status, ERR);
         put(ch.ack_gen, gen);
         return;
     }
-    const u32 fb = clip.w_ * clip.h_ * 3 / 2;
-    put(ch.width, clip.w_);
-    put(ch.height, clip.h_);
-    put(ch.nframes, clip.nframes_);
-    put(ch.fps_num, clip.num_);
-    put(ch.fps_den, clip.den_);
+    Clip* clip = o.clip.get();
+    const u32 fb = clip->w_ * clip->h_ * 3 / 2;
+    put(ch.width, clip->w_);
+    put(ch.height, clip->h_);
+    put(ch.nframes, clip->nframes_);
+    put(ch.fps_num, clip->num_);
+    put(ch.fps_den, clip->den_);
     put(ch.frame_bytes, fb);
     put(ch.status, OK);
     put(ch.ack_gen, gen);
+    // always: a few lines a minute, and what to look at when a wrong clip shows
+    const char* tail = strstr(path, "auto_loaded/");
+    logf("[video] ch%u %s at %u ms: %s, ready in %.0f ms, %s\n", c, tail ? tail + 12 : path, start_ms,
+         reused ? "same clip" : "opened", (mono_ns() - t0) / 1e6, clip->hw_ ? "hw" : "sw");
     if (g_verbose_vid)
-        logf("[video] ch%u %ux%u %u frames %.2f fps (ready in %.0f ms) %s%s\n", c, clip.w_, clip.h_, clip.nframes_,
-             double(clip.num_) / clip.den_, (mono_ns() - t0) / 1e6, path, start_ms ? " (seek)" : "");
+        logf("[video] ch%u %ux%u %u frames %.2f fps %s\n", c, clip->w_, clip->h_, clip->nframes_,
+             double(clip->num_) / clip->den_, path);
 
     u8* ring0 = g_base + HDR + size_t(c) * SLOTS * SLOT_BYTES;
     // The slot the game was showing before this request: not overwritten for
@@ -251,18 +436,32 @@ void serve(u32 c, u32 gen, u32 old_read) {
         if (produced - r >= SLOTS - 1) return true;  // one slot apart from the frame on screen
         return guard != ~0u && produced && r == 0 && produced % SLOTS == guard && mono_ns() < guard_end;
     };
-    std::vector<u8> frame(fb);
+    std::vector<u8>& frame = o.frame;  // kept: 1.5 MB of fresh pages a request otherwise
+    frame.resize(fb);
     for (u32 produced = 0;;) {
         if (gone()) return;
-        if (!clip.next(frame.data())) { put(ch.eos, 1); return; }
+        if (!clip->next(frame.data())) {
+            // the GPU failed mid-clip: the same clip in software, from where it was
+            if (clip->hw_error_) {
+                const u32 at = clip->position_ms();
+                gpu_failed(c, "decode error");
+                if (open_clip(c, o, path, at, true) && o.clip->w_ * o.clip->h_ * 3 / 2 == fb) {
+                    clip = o.clip.get();
+                    continue;
+                }
+                o.clip.reset();
+            }
+            put(ch.eos, 1);
+            return;
+        }
         while (must_wait(produced)) {
             if (gone()) return;
             sleep_ns(2000000);
         }
         if (g_verbose_vid && produced == 30) {  // is the picture there at all
             u64 sum = 0;
-            for (u32 i = 0; i < clip.w_ * clip.h_; i += 97) sum += frame[i];
-            logf("[video] ch%u frame 30: mean luma %u\n", c, u32(sum / (clip.w_ * clip.h_ / 97 + 1)));
+            for (u32 i = 0; i < clip->w_ * clip->h_; i += 97) sum += frame[i];
+            logf("[video] ch%u frame 30: mean luma %u\n", c, u32(sum / (clip->w_ * clip->h_ / 97 + 1)));
         }
         memcpy(ring0 + size_t(produced % SLOTS) * SLOT_BYTES, frame.data(), fb);
         put(ch.write_idx, ++produced);
@@ -270,17 +469,25 @@ void serve(u32 c, u32 gen, u32 old_read) {
 }
 
 void chan_loop(u32 c) {
+    perf::name_this_thread(L"host video " + std::to_wstring(c));
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     Chan& ch = shm()->ch[c];
     u64 hot_until = 0;
     for (;;) {
         const u32 req = get(ch.req_gen);
         if (req == get(ch.ack_gen)) {
-            sleep_ns(mono_ns() < hot_until ? 1000000 : 10000000);
+            const u64 now = mono_ns();
+            Open& o = g_clips[c];  // a clip idle for 10 s gives its decoder's memory back
+            if (o.clip && now - o.idle_since > 10000000000ULL) {
+                o.clip.reset();
+                o.frame = {};
+            }
+            sleep_ns(now < hot_until ? 1000000 : 10000000);
             continue;
         }
         hot_until = mono_ns() + 250000000ULL;
         serve(c, req, get(ch.read_idx));
+        g_clips[c].idle_since = mono_ns();
     }
 }
 
@@ -322,6 +529,7 @@ bool start_video(const std::wstring& host_path, std::function<FilePtr(const std:
     g_base = static_cast<u8*>(v);
     g_open = std::move(open_clip);
     g_verbose_vid = g_verbose > 0 || getenv("UNSPIKE_VIDEO_LOG");
+    g_reopen = getenv("UNSPIKE_VIDEO_REOPEN") && *getenv("UNSPIKE_VIDEO_REOPEN") == '1';
     memset(g_base, 0, HDR);
     shm()->version = VERSION;
     MemoryBarrier();

@@ -9,6 +9,7 @@
 #include <dynarmic/interface/A32/coprocessor.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 
+#include "perf.h"
 #include "unspike.h"
 
 namespace unspike {
@@ -140,6 +141,14 @@ struct Thread::Impl final : Dynarmic::A32::UserCallbacks {
         fatal("tid %u: interpreter fallback at %08x (%zu instructions) - not supported", t.tid, pc, n);
     }
     void CallSVC(u32) override {
+        if (perf::g_on) {  // the monitor: calls and time per syscall
+            const u32 nr = jit->Regs()[7];
+            const u64 t0 = perf::ticks();
+            const s64 r = p.syscall(t);
+            perf::syscall_done(nr, t0);
+            if (r != NORET) jit->Regs()[0] = u32(r);
+            return;
+        }
         const s64 r = p.syscall(t);
         if (r != NORET) jit->Regs()[0] = u32(r);
     }
@@ -177,7 +186,31 @@ Thread::Thread(Process& p, size_t id) : proc(p), cpu_id(id), impl(std::make_uniq
     impl->jit = std::make_unique<Dynarmic::A32::Jit>(c);
 }
 
-Thread::~Thread() = default;
+Thread::~Thread() {
+    if (host) CloseHandle(static_cast<HANDLE>(host));
+}
+
+// The host thread's description, which debuggers and the performance monitor
+// show: the game's name for the thread, the main thread "main", else "(unnamed)".
+// Called with proc.thr_mu held (name and host are guarded by it).
+void Thread::describe() {
+    const std::string n = !name.empty() ? name : tid == proc.pid ? "main" : "(unnamed)";
+    perf::name_thread(host, L"guest " + widen(n) + L" [" + std::to_wstring(tid) + L"]");
+}
+
+void Process::set_thread_name(u32 tid, const std::string& name) {
+    std::lock_guard lk(thr_mu);  // held throughout: the thread may end (and be freed) meanwhile
+    auto it = threads.find(tid);
+    if (it == threads.end()) return;
+    it->second->name = name;
+    it->second->describe();
+}
+
+std::string Process::thread_name(u32 tid) {
+    std::lock_guard lk(thr_mu);
+    auto it = threads.find(tid);
+    return it == threads.end() ? std::string() : it->second->name;
+}
 
 u32* Thread::regs() { return impl->jit->Regs().data(); }
 u32* Thread::ext_regs() { return impl->jit->ExtRegs().data(); }
@@ -189,6 +222,15 @@ void Thread::halt() { impl->jit->HaltExecution(); }
 
 void Thread::run() {
     t_current = this;
+    {  // this host thread, for its name (a pooled Thread runs on a new host thread each time)
+        HANDLE h = nullptr;
+        DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &h,
+                        THREAD_SET_LIMITED_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION, FALSE, 0);
+        std::lock_guard lk(proc.thr_mu);
+        if (host) CloseHandle(static_cast<HANDLE>(host));
+        host = h;
+        describe();
+    }
     while (!exited && !proc.exiting) {
         impl->jit->Run();
         impl->jit->ClearHalt();
@@ -238,6 +280,7 @@ void Thread::reset_for_reuse() {
     waiting_set = 0;
     halt_req = false;
     exited = false;
+    name.clear();  // (under thr_mu: new_thread holds it)
     impl->jit->Reset();
     impl->jit->ClearExclusiveState();
 }
@@ -251,10 +294,12 @@ Thread* Process::new_thread() {
         t = thread_pool.back();
         thread_pool.pop_back();
         t->reset_for_reuse();
+        perf::count(perf::THR_REUSE);
     } else {
         lk.unlock();
         t = new Thread(*this, alloc_cpu());
         lk.lock();
+        perf::count(perf::THR_NEW);
     }
     t->tid = next_tid++;
     threads[t->tid] = t;
@@ -263,6 +308,8 @@ Thread* Process::new_thread() {
 }
 
 void Process::invalidate_code(u32 a, u32 l) {
+    perf::count(perf::INVAL);
+    perf::count(perf::INVAL_BYTES, l);
     std::lock_guard lk(thr_mu);
     for (auto& [tid, t] : threads) t->impl->jit->InvalidateCacheRange(a, l);
     for (Thread* t : thread_pool) t->impl->jit->InvalidateCacheRange(a, l);

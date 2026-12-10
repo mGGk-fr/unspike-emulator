@@ -296,7 +296,8 @@ std::vector<std::pair<std::string, u8>> Vfs::list_dir(const std::string& canon) 
 // ---------------------------------------------------------------- files
 class StringFile : public File {  // a synthesised /proc or /sys file
 public:
-    explicit StringFile(std::string s) : s_(std::move(s)) {}
+    explicit StringFile(std::string s, const std::function<void(const std::string&, const std::string&)>* on_write = nullptr)
+        : s_(std::move(s)), on_write_(on_write) {}
     s64 read(void* b, u32 n) override { s64 r = pread(b, n, pos_); if (r > 0) pos_ += r; return r; }
     s64 pread(void* b, u32 n, s64 off) override {
         if (off < 0) return -L_EINVAL;
@@ -305,7 +306,10 @@ public:
         memcpy(b, s_.data() + off, k);
         return s64(k);
     }
-    s64 write(const void*, u32 n) override { return n; }  // e.g. /proc/self/task/N/comm
+    s64 write(const void* b, u32 n) override {  // e.g. /proc/self/task/N/comm
+        if (on_write_ && *on_write_) (*on_write_)(path, std::string(static_cast<const char*>(b), n));
+        return n;
+    }
     s64 lseek(s64 off, int whence) override {
         const s64 np = whence == 0 ? off : whence == 1 ? pos_ + off : s64(s_.size()) + off;
         if (np < 0) return -L_EINVAL;
@@ -315,6 +319,7 @@ public:
 private:
     std::string s_;
     s64 pos_ = 0;
+    const std::function<void(const std::string&, const std::string&)>* on_write_;
 };
 
 class HostFile : public File {
@@ -541,7 +546,7 @@ int Vfs::open(const std::string& abs, int flags, u32 mode, FilePtr& out) {
         } else {
             std::string s;
             if (!proc_gen || !proc_gen(canon, s)) return -L_ENOENT;
-            out = std::make_shared<StringFile>(std::move(s));
+            out = std::make_shared<StringFile>(std::move(s), &proc_write);
         }
         out->path = canon;
         return 0;

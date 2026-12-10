@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "keys.h"
+#include "perf.h"
 #include "unspike.h"
 #include "version.h"
 
@@ -1640,6 +1641,7 @@ struct Renderer {
     }
 
     void run() {
+        perf::name_this_thread(L"host screen");
         std::string why;
         if (!load_gl(why) || !open_window(why)) {
             logf("[display] no screen: %s\n", why.c_str());
@@ -1660,6 +1662,7 @@ struct Renderer {
         u64 last_frames = 0;
         u64 last_report = mono_ns();
         u64 last_splash = 0;
+        u64 perf_bytes = 0, perf_cmds = 0, perf_waited = 0;  // since the last swap (the monitor's frame record)
         if (!g_display_shot.empty()) plan_presses(shot_at - u64(g_display_shot_at * 1e9));
         for (;;) {
             run_presses();
@@ -1706,7 +1709,14 @@ struct Renderer {
             if (c.len) ring_get(tail + sizeof c, payload.data(), c.len);
             dispatch(c.op, payload.data(), c.len);
             hdr->tail = tail + adv;
+            perf_bytes += adv;
+            perf_cmds++;
             if (c.op == OP_SWAP) {
+                if (perf::g_on) {
+                    perf::frame(u32(std::min<u64>(perf_bytes, 0xffffffffu)), u32(perf_cmds), waited_ns - perf_waited);
+                    perf_bytes = perf_cmds = 0;
+                    perf_waited = waited_ns;
+                }
                 if (!pump()) return;
                 const u64 now = mono_ns();
                 if (now - last_report >= 10000000000ULL) {

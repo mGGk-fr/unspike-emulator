@@ -438,7 +438,18 @@ s64 Process::syscall(Thread& t) {
     case 205: ret = 0; break;                       // getgroups32
     case 256: t.clear_child_tid = a0; ret = t.tid; break;  // set_tid_address
     case 338: t.robust_list = a0; ret = 0; break;   // set_robust_list
-    case 172: ret = 0; break;                       // prctl
+    case 172: {  // prctl: the thread's name (PR_SET_NAME / PR_GET_NAME, 16 bytes with the NUL); the rest succeeds
+        ret = 0;
+        if (a0 == 15) {
+            char nm[17] = {};
+            for (u32 k = 0; k < 16 && mem.check(a1 + k, 1, P_R) && (nm[k] = char(*mem.ptr(a1 + k))); k++) {}
+            set_thread_name(t.tid, nm);
+        } else if (a0 == 16) {
+            const std::string nm = thread_name(t.tid).substr(0, 15);
+            if (!mem.copy_out(a1, nm.c_str(), u32(nm.size() + 1))) ret = -L_EFAULT;
+        }
+        break;
+    }
     case 60: ret = 022; break;                      // umask
     case 114: ret = -L_ECHILD; break;               // wait4
     case 11: ret = -L_ENOSYS; break;                // execve (fork is not supported either)

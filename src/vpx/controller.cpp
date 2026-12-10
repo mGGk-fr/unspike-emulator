@@ -31,15 +31,19 @@
 // The maps are compat/vpx/*.json, compiled in (maps.h): the table names its title in
 // Controller.GameName before Run (godzilla_le until it does).
 #include <windows.h>
+#include <intrin.h>
 #include <oleauto.h>
+#include <psapi.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdarg>
 #include <cstdio>
 #include <map>
 #include <mutex>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "maps.h"
@@ -276,6 +280,259 @@ const Name kNames[] = {
     {L"padswitchbatch", D_SWITCHBATCH}, {L"padlampframe", D_LAMPFRAME},
 };
 
+// --- the performance monitor, Visual Pinball's side ----------------------------------
+// With perf=1 in config\launcher.ini (the launcher's Config > Performance log), a
+// run writes logs\perf\<date>-<time>-vpx.jsonl: once a second, the table's calls
+// (count, total and longest ms per method), the gaps between its frame polls
+// (ChangedLamps, ChangedSolenoids, PadLampFrame: a gap is a late Visual Pinball
+// frame or script tick), Visual Pinball's CPU and memory, the CPU of the thread
+// that runs the script, and its busiest threads. unspike.exe's own file, written
+// beside it, has the game's side; tools/perf-report.py reads both.
+namespace perfmon {
+struct Stat {
+    unsigned long long n = 0;
+    double ms = 0, max = 0;
+};
+constexpr int NSTAT = D_LAMPFRAME + 2;  // the last one: every name the script made up
+struct Poll {
+    double last = 0;
+    std::vector<double> gaps;
+    std::string hitches;
+};
+std::mutex mu;
+Stat stats[NSTAT];
+Poll polls[3];  // ChangedLamps, ChangedSolenoids, PadLampFrame
+DWORD script_tid = 0;
+std::thread th;
+std::atomic<bool> running{false};
+double t0 = 0;
+
+bool enabled() {
+    return GetPrivateProfileIntW(L"launcher", L"perf", 0, (module_dir() + L"config\\launcher.ini").c_str()) != 0;
+}
+std::string label(int id) {
+    if (id == NSTAT - 1) return "(script's own names)";
+    for (auto& nm : kNames)
+        if (nm.id == DISPID(id)) return narrow(nm.name);
+    return "id" + std::to_string(id);
+}
+int poll_slot(DISPID id) { return id == D_CHANGEDLAMPS ? 0 : id == D_CHANGEDSOLENOIDS ? 1 : id == D_LAMPFRAME ? 2 : -1; }
+
+void note(DISPID id, double start, double end) {
+    const int k = id >= 0 && id < NSTAT - 1 ? int(id) : NSTAT - 1;
+    std::lock_guard lk(mu);
+    if (!script_tid) script_tid = GetCurrentThreadId();
+    Stat& s = stats[k];
+    s.n++;
+    s.ms += end - start;
+    s.max = std::max(s.max, end - start);
+    if (const int p = poll_slot(id); p >= 0) {
+        Poll& q = polls[p];
+        if (q.last) {
+            const double gap = start - q.last;
+            q.gaps.push_back(gap);
+            if (gap > 50) {
+                char b[48];
+                snprintf(b, sizeof b, "%s[%.2f,%.0f]", q.hitches.empty() ? "" : ",", (start - t0) / 1000, gap);
+                q.hitches += b;
+            }
+        }
+        q.last = start;
+    }
+}
+
+unsigned long long ft(const FILETIME& f) { return (unsigned long long)f.dwHighDateTime << 32 | f.dwLowDateTime; }
+
+// this process's threads, grouped by description or start module (in-process: GetModuleHandleEx works)
+struct ThreadSlot {
+    HANDLE h = nullptr;
+    unsigned long long last = 0;
+    std::string group;
+    bool seen = false;
+};
+std::map<DWORD, ThreadSlot> g_thr;
+std::string group_of(HANDLE h, DWORD tid) {
+    if (tid == script_tid) return "script thread";
+    PWSTR d = nullptr;
+    std::wstring s;
+    if (SUCCEEDED(GetThreadDescription(h, &d)) && d) {
+        s = d;
+        LocalFree(d);
+    }
+    if (!s.empty()) return narrow(s);
+    using NtQIT = LONG(NTAPI*)(HANDLE, int, void*, ULONG, ULONG*);
+    static auto q = reinterpret_cast<NtQIT>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
+    void* start = nullptr;
+    HMODULE m = nullptr;
+    wchar_t p[MAX_PATH];
+    if (q && q(h, 9, &start, sizeof start, nullptr) == 0 && start &&
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<LPCWSTR>(start), &m)) {
+        const DWORD n = GetModuleFileNameW(m, p, MAX_PATH);
+        std::wstring f(p, n);
+        return "(unnamed) " + narrow(f.substr(f.find_last_of(L"\\/") + 1));
+    }
+    return "(unnamed) ?";
+}
+
+void writer(std::wstring path) {
+    FILE* out = _wfopen(path.c_str(), L"wb");
+    if (!out) {
+        logf("perf: cannot write %s", narrow(path).c_str());
+        return;
+    }
+    logf("perf: writing %s", narrow(path).c_str());
+    SetThreadDescription(GetCurrentThread(), L"UnSpike perf");
+    FILETIME wall;
+    GetSystemTimeAsFileTime(&wall);
+    fprintf(out, "{\"hdr\":1,\"side\":\"vpx\",\"wall\":%llu}\n", (ft(wall) - 116444736000000000ULL) / 10000);
+    fflush(out);
+    using NtGNT = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, HANDLE*);
+    static auto next = reinterpret_cast<NtGNT>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtGetNextThread"));
+    double last = now_ms();
+    unsigned long long tsc_last = __rdtsc(), cpu_last = 0;
+    for (int tick = 1; running; tick++) {
+        const double due = t0 + tick * 1000.0;
+        while (running && now_ms() < due) Sleep(std::max(1, std::min(50, int(due - now_ms()))));
+        if (!running) break;
+        const double now = now_ms(), dt = (now - last) / 1000;
+        const unsigned long long tsc = __rdtsc();
+        const double tsc_per_ms = (tsc - tsc_last) / (dt * 1000);
+        last = now;
+        tsc_last = tsc;
+        Stat st[NSTAT];
+        Poll pl[3];
+        {
+            std::lock_guard lk(mu);
+            for (int i = 0; i < NSTAT; i++) st[i] = stats[i], stats[i] = Stat{};
+            for (int i = 0; i < 3; i++) {
+                pl[i].gaps.swap(polls[i].gaps);
+                pl[i].hitches.swap(polls[i].hitches);
+            }
+        }
+        std::string s;
+        char b[256];
+        GetSystemTimeAsFileTime(&wall);
+        snprintf(b, sizeof b, "{\"t\":%d,\"wall\":%llu", tick, (ft(wall) - 116444736000000000ULL) / 10000);
+        s += b;
+        FILETIME c, e, k, u;
+        GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+        PROCESS_MEMORY_COUNTERS_EX pm{};
+        pm.cb = sizeof pm;
+        GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof pm);
+        const unsigned long long cpu = ft(k) + ft(u);
+        if (cpu_last) {
+            snprintf(b, sizeof b, ",\"cpu\":%.2f,\"priv_mb\":%.0f,\"ws_mb\":%.0f", (cpu - cpu_last) / 1e7 / dt,
+                     pm.PrivateUsage / 1048576.0, pm.WorkingSetSize / 1048576.0);
+            s += b;
+        }
+        cpu_last = cpu;
+        // the frame polls
+        static const char* pname[3] = {"changedlamps", "changedsolenoids", "padlampframe"};
+        s += ",\"poll\":{";
+        bool first = true;
+        for (int i = 0; i < 3; i++) {
+            auto& g = pl[i].gaps;
+            if (g.empty()) continue;
+            std::sort(g.begin(), g.end());
+            double avg = 0;
+            for (double v : g) avg += v;
+            avg /= g.size();
+            snprintf(b, sizeof b, "%s\"%s\":{\"n\":%zu,\"avg\":%.1f,\"p95\":%.1f,\"max\":%.1f,\"hitch\":[", first ? "" : ",",
+                     pname[i], g.size(), avg, g[std::min(g.size() - 1, size_t(g.size() * 0.95))], g.back());
+            s += b;
+            s += pl[i].hitches + "]}";
+            first = false;
+        }
+        s += "},\"calls\":[";
+        first = true;
+        for (int i = 0; i < NSTAT; i++) {
+            if (!st[i].n) continue;
+            snprintf(b, sizeof b, "%s[\"%s\",%llu,%.2f,%.2f]", first ? "" : ",", label(i).c_str(), st[i].n, st[i].ms,
+                     st[i].max);
+            s += b;
+            first = false;
+        }
+        s += "]";
+        // threads
+        if (next) {
+            for (auto& [tid, sl] : g_thr) sl.seen = false;
+            std::map<std::string, std::pair<double, int>> groups;
+            HANDLE cur = nullptr;
+            for (HANDLE nh; next(GetCurrentProcess(), cur, THREAD_QUERY_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION, 0,
+                                 0, &nh) == 0;) {
+                if (cur) CloseHandle(cur);
+                cur = nh;
+                const DWORD tid = GetThreadId(nh);
+                ThreadSlot& sl = g_thr[tid];
+                if (!sl.h) DuplicateHandle(GetCurrentProcess(), nh, GetCurrentProcess(), &sl.h, 0, FALSE, DUPLICATE_SAME_ACCESS);
+                if (!sl.h) continue;
+                ULONG64 cyc = 0;
+                if (!QueryThreadCycleTime(sl.h, &cyc)) continue;
+                if (sl.group.empty() || tid == script_tid) sl.group = group_of(sl.h, tid);
+                auto& g = groups[sl.group];
+                g.first += sl.last && cyc >= sl.last ? (cyc - sl.last) / tsc_per_ms / dt : 0;
+                sl.last = cyc;
+                DWORD code = 0;
+                if (GetExitCodeThread(sl.h, &code) && code != STILL_ACTIVE) continue;
+                g.second++;
+                sl.seen = true;
+            }
+            if (cur) CloseHandle(cur);
+            for (auto it = g_thr.begin(); it != g_thr.end();) {
+                if (!it->second.seen) {
+                    if (it->second.h) CloseHandle(it->second.h);
+                    it = g_thr.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            std::vector<std::pair<std::string, std::pair<double, int>>> v(groups.begin(), groups.end());
+            std::sort(v.begin(), v.end(), [](auto& x, auto& y) { return x.second.first > y.second.first; });
+            s += ",\"thr\":[";
+            for (size_t i = 0; i < v.size() && i < 10; i++) {
+                snprintf(b, sizeof b, "%s[\"%s\",%.1f,%d]", i ? "," : "", v[i].first.c_str(), v[i].second.first,
+                         v[i].second.second);
+                s += b;
+            }
+            s += "]";
+        }
+        s += "}\n";
+        fputs(s.c_str(), out);
+        fflush(out);
+    }
+    fclose(out);
+    for (auto& [tid, sl] : g_thr)
+        if (sl.h) CloseHandle(sl.h);
+    g_thr.clear();
+}
+
+void start() {
+    if (running || !enabled()) return;
+    const std::wstring dir = module_dir() + L"logs\\perf";
+    CreateDirectoryW((module_dir() + L"logs").c_str(), nullptr);
+    CreateDirectoryW(dir.c_str(), nullptr);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t name[64];
+    swprintf(name, 64, L"\\%04u%02u%02u-%02u%02u%02u-vpx.jsonl", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    {
+        std::lock_guard lk(mu);
+        for (auto& s : stats) s = Stat{};
+        for (auto& p : polls) p = Poll{};
+        script_tid = 0;
+    }
+    t0 = now_ms();
+    running = true;
+    th = std::thread(writer, dir + name);
+}
+void stop() {
+    if (!running) return;
+    running = false;
+    if (th.joinable()) th.join();
+}
+}  // namespace perfmon
+
 class Controller : public IDispatch {
     LONG ref_ = 1;
     std::mutex mu_;
@@ -389,8 +646,15 @@ public:
         }
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE Invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, VARIANT* res, EXCEPINFO* ei,
-                                     UINT*) override;
+    HRESULT STDMETHODCALLTYPE Invoke(DISPID id, REFIID riid, LCID lc, WORD flags, DISPPARAMS* dp, VARIANT* res,
+                                     EXCEPINFO* ei, UINT* ae) override {
+        if (!perfmon::running) return invoke(id, riid, lc, flags, dp, res, ei, ae);
+        const double t0 = now_ms();
+        const HRESULT hr = invoke(id, riid, lc, flags, dp, res, ei, ae);
+        perfmon::note(id, t0, now_ms());
+        return hr;
+    }
+    HRESULT invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, VARIANT* res, EXCEPINFO* ei, UINT*);
 
 private:
     static int arg_int(VARIANT* v) {
@@ -601,6 +865,7 @@ private:
         run_at_ = now_ms();
         next_try_ = 0;
         logf("Run: %s", narrow(cmd).c_str());
+        perfmon::start();  // config\launcher.ini perf=1: Visual Pinball's side of the performance log
         return S_OK;
     }
     void detach() {
@@ -615,6 +880,7 @@ private:
             for (auto& s : r) s = Seen{};
     }
     void stop() {
+        perfmon::stop();
         if (job_) TerminateJobObject(job_, 0);
         else if (proc_) TerminateProcess(proc_, 0);
         if (proc_) { CloseHandle(proc_); proc_ = nullptr; logf("Stop"); }
@@ -921,7 +1187,7 @@ private:
     }
 };
 
-HRESULT Controller::Invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, VARIANT* res, EXCEPINFO* ei, UINT*) {
+HRESULT Controller::invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, VARIANT* res, EXCEPINFO* ei, UINT*) {
     std::lock_guard lk(mu_);
     const bool put = (flags & (DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF)) != 0;
     // positional arguments in call order; a put's value apart

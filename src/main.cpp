@@ -21,6 +21,8 @@
 //         [--switches <function>=<ids>,...]        the cabinet's buttons on the keyboard: which of the
 //                                                  title's switch ids each function is (compat/roms.ini)
 //         [--keys <function>=<vk>,...]             which key presses it (default: keys.h)
+//         [--perf <file.jsonl>]                    the performance monitor: one line of numbers a
+//                                                  second (perf.h; UNSPIKE_PERF=<file> does the same)
 //         [--strace] [-v] [--cwd <guest dir>] [--env K=V]... [--clearenv]
 //         -- <guest program> [args...]
 #include <windows.h>
@@ -31,6 +33,7 @@
 #include <cstdio>
 #include <mutex>
 
+#include "perf.h"
 #include "unspike.h"
 #include "version.h"
 
@@ -105,7 +108,7 @@ int main(int argc, char** argv) {
             on_crash(e);
         return EXCEPTION_CONTINUE_SEARCH;
     });
-    std::string tar, upper, card, vol, switches, keys, cwd = "/";
+    std::string tar, upper, card, vol, switches, keys, perf_file, cwd = "/";
     std::vector<std::string> parts, null_devs, overlays;
     int root_part = 0, boot_part = 0;
     std::vector<std::string> env = {"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/home/root", "TERM=dumb"};
@@ -125,7 +128,10 @@ int main(int argc, char** argv) {
         else if (a == "--overlay" && i + 1 < argc) overlays.push_back(argv[++i]);
         else if (a == "--null-dev" && i + 1 < argc) null_devs.push_back(argv[++i]);
         else if (a == "--cwd" && i + 1 < argc) cwd = argv[++i];
-        else if (a == "--env" && i + 1 < argc) env.push_back(argv[++i]);
+        else if (a == "--env" && i + 1 < argc) {
+            env.push_back(argv[++i]);
+            if (!strncmp(argv[i], "UNSPIKE_", 8)) _putenv(argv[i]);  // host switches, settable from the launcher's env box
+        }
         else if (a == "--clearenv") env.clear();
         else if (a == "--strace") strace = true;
         else if (a == "--display") display = true;
@@ -146,6 +152,7 @@ int main(int argc, char** argv) {
         }
         else if (a == "--switches" && i + 1 < argc) switches = argv[++i];
         else if (a == "--keys" && i + 1 < argc) keys = argv[++i];
+        else if (a == "--perf" && i + 1 < argc) perf_file = argv[++i];
         else if (a == "--mains-hz" && i + 1 < argc) mains_hz = atoi(argv[++i]) == 50 ? 50 : 60;
         else if (a == "-v") g_verbose++;
         else usage();
@@ -207,6 +214,21 @@ int main(int argc, char** argv) {
             if (e.rfind(pre, 0) == 0) return e.substr(pre.size());
         return {};
     };
+    // the performance monitor, before the screen and the game start
+    if (perf_file.empty()) {
+        if (const char* e = getenv("UNSPIKE_PERF")) perf_file = e;
+    }
+    if (!perf_file.empty()) {  // read again from the UTF-16 command line: any path
+        std::wstring wpath = widen(perf_file);
+        int wn = 0;
+        if (LPWSTR* wa = CommandLineToArgvW(GetCommandLineW(), &wn)) {
+            for (int k = 1; k + 1 < wn; k++)
+                if (wcscmp(wa[k], L"--perf") == 0) { wpath = wa[k + 1]; break; }
+            LocalFree(wa);
+        }
+        const std::string game = getenv_g("PAD_GAME");
+        perf::start(wpath, game.empty() ? gargv[0] : game);
+    }
     {
         // the outputs block (padled.h): the guest's shim publishes every LED level,
         // coil fire and coil rule into the file PAD_LED_SHM names, if it exists and

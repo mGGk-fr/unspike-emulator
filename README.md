@@ -188,6 +188,26 @@ licenses\                     component licences
 
 On the Windows "N" editions, install Microsoft's Media Feature Pack for the videos. Without it the games run, but without video.
 
+### Performance log
+
+**Config › Performance log** records how a run performs. Each run writes `logs\perf\<date>-<time>-<card>.jsonl`, and a Visual Pinball run also writes `<date>-<time>-vpx.jsonl` beside it. Each file gets one line per second. The game's file records:
+
+- frame rate, frame times and hitches (frames more than 50 ms late);
+- CPU per thread (the game's threads carry the names the game gives them);
+- the busiest syscalls;
+- memory, page faults and I/O;
+- GPU use;
+- JIT activity (code invalidations, threads compiled from scratch);
+- Visual Pinball's CPU, memory and GPU.
+
+The Visual Pinball file records the table's calls to the connector, gaps between its frame polls, and Visual Pinball's busiest threads.
+
+To read the newest run, use `python tools/perf-report.py [file or folder]`. The report covers averages, the busiest threads and syscalls, the memory trend, and a timeline. It also compares the bad seconds (a hitch, a drop below 27 fps, a late Visual Pinball frame) with the rest. The monitor costs about 3 ms of CPU a second. On the command line, the option is `--perf <file>` (or `UNSPIKE_PERF=<file>`).
+
+### Video decoding
+
+Game videos are decoded on the graphics card when it can (Media Foundation with DXVA), and in software otherwise. The game log says which: `[video] decoder: hardware (<card>)` or `software (<reason>)`. If the card fails on a clip, that clip switches to software. After 3 failures, the card is not used again until the game restarts. To decode in software, turn off Config › Hardware video decoding (on by default). The launcher then passes `UNSPIKE_VIDEO_HW=0`. To reopen a clip on every request, as before, put `UNSPIKE_VIDEO_REOPEN=1` there. Every `UNSPIKE_` variable in that box also applies to UnSpike itself, not only to the game.
+
 ### Command line
 
 The launcher builds this command for you. It is documented here for other front ends:
@@ -197,7 +217,7 @@ unspike (--tar <guest.tar> | --card <card.raw> --root-part N [--boot-part N])
         [--part N:<dir>:<guest path>]... [--overlay <host dir>:<guest path>]...
         [--upper <dir>] [--volatile <dir>] [--null-dev <path>]... [--display [--no-activate] [--splash] [--title <text>]]
         [--switches <fn>=<ids>,...] [--keys <fn>=<vk>,...]
-        [--strace] [-v] [--cwd <dir>] [--env K=V]... [--clearenv] -- <guest program> [args...]
+        [--perf <file.jsonl>] [--strace] [-v] [--cwd <dir>] [--env K=V]... [--clearenv] -- <guest program> [args...]
 ```
 
 `unspike-launcher --vpx <game> --handoff <file>` starts a game without a window and writes where its shared blocks are. This is how the Visual Pinball connector starts a run.

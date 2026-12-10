@@ -17,6 +17,7 @@
 // permanent lateness (alsastub.c's notes measured multi-second lag with a
 // 1 MB pipe). The player keeps at most ~120 ms queued and drops the oldest
 // sound beyond that.
+#include "perf.h"
 #include "unspike.h"
 
 #include <audioclient.h>
@@ -183,6 +184,7 @@ void play_session(u32 rate, u32 ch) {
 }
 
 void player() {
+    perf::name_this_thread(L"host audio");
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     for (;;) {
         u32 rate = 0, ch = 0;
