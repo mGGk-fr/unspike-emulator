@@ -159,6 +159,16 @@ std::wstring lower(std::wstring s) {
     for (auto& c : s) c = towlower(c);
     return s;
 }
+// the alphabetical order of the lists: case ignored, a leading "The " too (The Beatles under B)
+std::wstring sort_key(const std::wstring& title) {
+    std::wstring k = lower(title);
+    if (k.compare(0, 4, L"the ") == 0) k.erase(0, 4);
+    return k;
+}
+bool title_less(const std::wstring& a, const std::wstring& b) {
+    const std::wstring ka = sort_key(a), kb = sort_key(b);
+    return ka != kb ? ka < kb : a < b;
+}
 
 // --- the folder ----------------------------------------------------------------
 std::wstring g_root;  // the folder unspike-launcher.exe is in, with a trailing backslash
@@ -244,6 +254,9 @@ bool load_compat() {
         c.games = _wtoi(ini_get(kv, L"games_part", L"3").c_str());
         if (!c.game.empty() && c.size && c.md5.size() == 32) g_compat.push_back(c);
     }
+    // the cards list, the wizard and the missing cards follow this order
+    std::stable_sort(g_compat.begin(), g_compat.end(),
+                     [](const Compat& a, const Compat& b) { return title_less(a.title, b.title); });
     return !g_compat.empty();
 }
 
@@ -365,6 +378,12 @@ void scan_worker() {
                 g_roms.push_back(r);
             }
         }
+        // hashing is over, so the rows may move: alphabetical, by the title the list shows
+        auto shown = [](const Rom& r) {
+            return (r.st == St::Ok || r.st == St::Missing) && r.compat >= 0 ? g_compat[r.compat].title : r.name;
+        };
+        std::stable_sort(g_roms.begin(), g_roms.end(),
+                         [&](const Rom& a, const Rom& b) { return title_less(shown(a), shown(b)); });
     }
     g_scanning = false;
     PostMessageW(g_wnd, WM_APP_SCANNED, 1, 0);
@@ -1210,7 +1229,7 @@ std::vector<TableRow> scan_tables() {
         r.state = !r.known ? TableRow::Unknown
                   : r.rec.stem == r.map.stem && r.rec.rev >= r.map.rev ? TableRow::Current
                                                                          : TableRow::Update;
-    std::sort(rows.begin(), rows.end(), [](const TableRow& a, const TableRow& b) { return a.map.name < b.map.name; });
+    std::sort(rows.begin(), rows.end(), [](const TableRow& a, const TableRow& b) { return title_less(widen(a.map.name), widen(b.map.name)); });
     if (!rows.empty()) {
         TableRow vbs;
         vbs.system = true;
