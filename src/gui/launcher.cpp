@@ -1,6 +1,7 @@
-// launcher.cpp - unspike-launcher: the main menu (Test, Add game, Config, About, Exit); Test picks
-// a game, starts it and watches it; Add game is a wizard that puts a card image into roms\ and
-// prepares its Visual Pinball table (rom_import.cpp, vpx/patch_table.cpp).
+// launcher.cpp - unspike-launcher: the main menu (Test, Add game, Tables, Config, About, Exit); Test
+// picks a game, starts it and watches it; Add game is a wizard that puts a card image into roms\ and
+// prepares its Visual Pinball table (rom_import.cpp, vpx/patch_table.cpp); Tables lists the prepared
+// tables, the patch revision each was made with, and prepares again those UnSpike now patches better.
 //
 // UnSpike runs from its own folder and keeps everything in it:
 //
@@ -13,7 +14,8 @@
 //   logs\<id>.log         the last run's output
 //   tmp\<id>\             the guest's /tmp, /run, /dev/shm, /sys: wiped at each start
 //   unspike-vpx.dll       the Visual Pinball connector (UnSpike.Controller)
-//   vpx\                  tables prepared for it (Config > Prepare table), beside UnSpike.vbs
+//   vpx\                  tables prepared for it (Config > Prepare table), beside UnSpike.vbs;
+//                         tables.ini: the map, patch revision and source of each
 //
 // `unspike-launcher --vpx <game> --handoff <file>` is the connector's way in:
 // no window, it starts the game's card as Start would and says where the run's
@@ -69,16 +71,18 @@ namespace {
 enum : int {
     ID_LIST = 100, ID_DISPLAY, ID_VERBOSE, ID_STRACE, ID_HZ, ID_EXTRA,
     ID_START, ID_STOP, ID_RESCAN, ID_OPEN_ROMS, ID_OPEN_NVRAM, ID_CLEAR, ID_LOG, ID_STATUS, ID_FILTER,
-    ID_MENU_TEST, ID_MENU_ADD, ID_MENU_CONFIG, ID_MENU_ABOUT, ID_MENU_EXIT, ID_BACK,
+    ID_MENU_TEST, ID_MENU_ADD, ID_MENU_TABLES, ID_MENU_CONFIG, ID_MENU_ABOUT, ID_MENU_EXIT, ID_BACK,
     ID_OPEN_ROOT, ID_OPEN_LOGS, ID_OPEN_LICENSES,
-    ID_KEYLIST, ID_KEY_CHANGE, ID_KEY_CLEAR, ID_KEY_RESET,
+    ID_KEYLIST, ID_KEY_CHANGE, ID_KEY_CLEAR, ID_KEY_RESET, ID_OPEN_KEYS,
     ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH, ID_AZAHAR,
     ID_WZ_LIST, ID_WZ_TABLES, ID_WZ_LINK, ID_WZ_PICK, ID_WZ_PICK_IMG, ID_WZ_PREV, ID_WZ_NEXT, ID_WZ_CANCEL, ID_WZ_OPEN, ID_WZ_COPY,
     ID_WZ_REPORT, ID_WZ_PATH,
+    ID_TABLES_LIST, ID_TABLES_DETAIL, ID_TABLES_UPDATE, ID_TABLES_UPDATE_ALL, ID_PERF, ID_HWVIDEO,
 };
 constexpr const wchar_t* kVersion = UNSPIKE_W(UNSPIKE_VERSION);
-enum Page { PAGE_MENU, PAGE_TEST, PAGE_CONFIG, PAGE_ABOUT, PAGE_WIZARD, PAGE_COUNT };
-constexpr int kTiles = 5;  // the menu: Test, Add game, Config, About, Exit
+enum Page { PAGE_MENU, PAGE_TEST, PAGE_CONFIG, PAGE_ABOUT, PAGE_WIZARD, PAGE_TABLES, PAGE_KEYS, PAGE_COUNT };
+constexpr int kTiles = 6;  // the menu: Test, Add game, Tables, Config, About, Exit
+constexpr int kTablesTile = 2;
 constexpr UINT WM_APP_EXITED = WM_APP + 1, WM_APP_SCANNED = WM_APP + 2, WM_APP_WIZARD = WM_APP + 3,
                WM_APP_VPXCHECK = WM_APP + 4;
 constexpr UINT_PTR TIMER_ID = 1;
@@ -376,7 +380,7 @@ void start_scan() {
 
 // --- window state ----------------------------------------------------------------
 HINSTANCE g_inst;
-HWND g_list, g_log, g_status, g_filter, g_display, g_splash, g_verbose, g_strace, g_hz, g_azahar, g_extra;
+HWND g_list, g_log, g_status, g_filter, g_display, g_splash, g_verbose, g_strace, g_perf, g_hwvideo, g_hz, g_azahar, g_extra;
 HWND g_start, g_stop, g_rescan, g_open_roms, g_open_nvram, g_clear, g_info;
 namespace ui {  // the toggles (Config page), drawn by the window
 bool on(HWND h);
@@ -472,6 +476,8 @@ void load_settings() {
     ui::set_on(g_splash, cfg_get(L"splash", L"1") == L"1");  // on by default
     ui::set_on(g_verbose, cfg_get(L"verbose", L"0") == L"1");
     ui::set_on(g_strace, cfg_get(L"strace", L"0") == L"1");
+    ui::set_on(g_perf, cfg_get(L"perf", L"0") == L"1");
+    ui::set_on(g_hwvideo, cfg_get(L"hwvideo", L"1") == L"1");  // on by default
     ui::set_on(g_hz, cfg_get(L"hz", L"60") == L"50");
     ui::set_on(g_azahar, cfg_get(L"jit", L"vita3k") == L"azahar");
     SetWindowTextW(g_extra, cfg_get(L"extra_env", L"").c_str());
@@ -481,6 +487,8 @@ void save_settings() {
     cfg_set(L"splash", ui::on(g_splash) ? L"1" : L"0");
     cfg_set(L"verbose", ui::on(g_verbose) ? L"1" : L"0");
     cfg_set(L"strace", ui::on(g_strace) ? L"1" : L"0");
+    cfg_set(L"perf", ui::on(g_perf) ? L"1" : L"0");  // Visual Pinball's connector reads it too
+    cfg_set(L"hwvideo", ui::on(g_hwvideo) ? L"1" : L"0");
     cfg_set(L"hz", ui::on(g_hz) ? L"50" : L"60");
     cfg_set(L"jit", ui::on(g_azahar) ? L"azahar" : L"vita3k");
     cfg_set(L"extra_env", get_text(g_extra));
@@ -585,6 +593,7 @@ std::wstring build_command(const Rom& r) {
     std::vector<std::wstring> env = split(g_common_env, L'|');
     for (auto& e : split(c.env, L'|')) env.push_back(e);
     if (!c.nodes.empty()) env.push_back(L"PAD_NB_IDENT=/unspike/node_ident.txt");  // written by write_nodes()
+    if (!opt(g_hwvideo, L"hwvideo", L"1", L"1")) env.push_back(L"UNSPIKE_VIDEO_HW=0");  // video.cpp: CPU decoding
     for (auto& e : split_words(g_vpx ? cfg_get(L"extra_env", L"") : get_text(g_extra))) env.push_back(e);  // the user's, last: they win
     for (auto& e : env) { append_arg(cmd, L"--env"); append_arg(cmd, e); }
     append_arg(cmd, L"--cwd");
@@ -601,6 +610,16 @@ std::wstring build_command(const Rom& r) {
         append_arg(cmd, c.title);
     }
     if (opt(g_strace, L"strace", L"1", L"0")) append_arg(cmd, L"--strace");
+    if (opt(g_perf, L"perf", L"1", L"0")) {  // the performance log: logs\perf\<date>-<time>-<card>.jsonl
+        CreateDirectoryW(in_root(L"logs").c_str(), nullptr);
+        CreateDirectoryW(in_root(L"logs\\perf").c_str(), nullptr);
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        wchar_t stamp[32];
+        swprintf(stamp, 32, L"%04u%02u%02u-%02u%02u%02u-", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+        append_arg(cmd, L"--perf");
+        append_arg(cmd, in_root(L"logs\\perf\\") + stamp + c.id + L".jsonl");
+    }
     if (opt(g_verbose, L"verbose", L"1", L"0")) append_arg(cmd, L"-v");
     append_arg(cmd, L"--");
     append_arg(cmd, L"./game");
@@ -1001,6 +1020,14 @@ struct PrepResult {
     std::string err;
 };
 constexpr int kPrepSteps = unspike::vpx::kPrepareSteps + 1;  // + registering UnSpike.Controller
+void tables_changed();  // the Tables page and its menu tile, after any preparation
+// the system script the table loads from its own folder
+bool write_unspike_vbs(const std::wstring& out_dir) {
+    FILE* f = _wfopen((out_dir + L"\\UnSpike.vbs").c_str(), L"wb");
+    if (!f) return false;
+    const bool ok = fwrite(kUnSpikeVbs, 1, sizeof kUnSpikeVbs, f) == sizeof kUnSpikeVbs;
+    return fclose(f) == 0 && ok;
+}
 PrepResult prepare_vpx_core(const std::wstring& src, const std::vector<std::string>& only,
                             const unspike::vpx::Progress& progress = {}) {
     PrepResult r;
@@ -1012,11 +1039,7 @@ PrepResult prepare_vpx_core(const std::wstring& src, const std::vector<std::stri
     r.ok = unspike::vpx::prepare_table(src, out_dir, r.prep, r.err, only, step);
     if (!r.ok) return r;
     step(kPrepSteps, 0, "Registering UnSpike.Controller");
-    // the system script the table loads from its own folder
-    if (FILE* f = _wfopen((out_dir + L"\\UnSpike.vbs").c_str(), L"wb")) {
-        fwrite(kUnSpikeVbs, 1, sizeof kUnSpikeVbs, f);
-        fclose(f);
-    }
+    write_unspike_vbs(out_dir);
     // UnSpike.Controller, for this user (HKCU): no administrator needed
     HRESULT hr = E_FAIL;
     if (HMODULE dll = LoadLibraryW(in_root(L"unspike-vpx.dll").c_str())) {
@@ -1083,8 +1106,8 @@ void check_vpx_registration() {
                     L"UnSpike: Visual Pinball connector", MB_ICONERROR);
 }
 
-// Config > Prepare table: any table UnSpike has a map for
-void prepare_vpx() {
+// the user's copy of a table, to prepare (it is only read); remembers its folder
+bool pick_vpx(std::wstring& src, const std::wstring& title) {
     wchar_t file[MAX_PATH] = L"";
     const std::wstring dir = cfg_get(L"vpx_source_dir", L"");
     OPENFILENAMEW of{sizeof of};
@@ -1093,13 +1116,16 @@ void prepare_vpx() {
     of.lpstrFile = file;
     of.nMaxFile = MAX_PATH;
     of.lpstrInitialDir = dir.empty() ? nullptr : dir.c_str();
-    of.lpstrTitle = L"Your copy of a table UnSpike supports (it is only read)";
+    of.lpstrTitle = title.c_str();
     of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR;
-    if (!GetOpenFileNameW(&of)) return;
-    std::wstring src = file;
+    if (!GetOpenFileNameW(&of)) return false;
+    src = file;
     cfg_set(L"vpx_source_dir", src.substr(0, src.find_last_of(L"\\/")));
-    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
-    const PrepResult r = prepare_vpx_core(src, {});
+    return true;
+}
+
+// what a preparation did, for a message box
+std::wstring prep_message(const PrepResult& r) {
     std::wstring msg;
     if (r.ok) {
         msg = L"Prepared:\n" + r.prep.dst + L"\n\nOpen it in Visual Pinball X (64-bit) and play: the game starts in UnSpike "
@@ -1110,8 +1136,110 @@ void prepare_vpx() {
     } else {
         msg = L"The table was not prepared:\n" + widen(r.err);
     }
+    return msg;
+}
+
+// Config > Prepare table (and the Tables page's): any table UnSpike has a map for
+void prepare_vpx() {
+    std::wstring src;
+    if (!pick_vpx(src, L"Your copy of a table UnSpike supports (it is only read)")) return;
+    HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+    const PrepResult r = prepare_vpx_core(src, {});
     SetCursor(old);
-    MessageBoxW(g_wnd, msg.c_str(), L"UnSpike for Visual Pinball", r.ok ? MB_ICONINFORMATION : MB_ICONERROR);
+    tables_changed();
+    MessageBoxW(g_wnd, prep_message(r).c_str(), L"UnSpike for Visual Pinball", r.ok ? MB_ICONINFORMATION : MB_ICONERROR);
+}
+
+// --- the prepared tables and their patch (the Tables page) --------------------------
+// prepare_table records in vpx\tables.ini the map and patch revision each copy was
+// made with; compat/vpx/revisions.ini (built in) has each map's revision now. A copy
+// made with an older revision, or before UnSpike kept that record, is to prepare
+// again. UnSpike.vbs, beside the tables, is current when it is this UnSpike's.
+struct TableRow {
+    enum State { Current, Update, Unknown };
+    bool system = false;                // the UnSpike.vbs row
+    unspike::vpx::TableInfo map;        // the map it was made with (or, unrecorded, would be)
+    bool known = false;                 // vpx\tables.ini has a record of it
+    unspike::vpx::PreparedRecord rec;
+    State state = Current;
+};
+std::vector<TableRow> g_table_rows;
+int g_tables_count = 0, g_tables_todo = 0;  // prepared tables, and those to update
+bool g_vbs_outdated = false;
+
+bool file_exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+bool unspike_vbs_current(const std::wstring& dir) {
+    std::string have;
+    FILE* f = _wfopen((dir + L"\\UnSpike.vbs").c_str(), L"rb");
+    if (!f) return false;
+    char buf[16384];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) have.append(buf, n);
+    fclose(f);
+    return have.size() == sizeof kUnSpikeVbs && memcmp(have.data(), kUnSpikeVbs, have.size()) == 0;
+}
+
+std::vector<TableRow> scan_tables() {
+    std::vector<TableRow> rows;
+    const std::wstring dir = in_root(L"vpx");
+    const auto recs = unspike::vpx::read_prepared(dir);
+    for (auto& ti : unspike::vpx::all_tables()) {
+        if (ti.output.empty()) continue;
+        const std::wstring out = widen(ti.output);
+        if (!file_exists(dir + L"\\" + out)) continue;
+        const unspike::vpx::PreparedRecord* rec = nullptr;
+        for (auto& r : recs)
+            if (_wcsicmp(r.file.c_str(), out.c_str()) == 0) rec = &r;
+        // two maps may write one file (a table's editions): the row is the one it was made with
+        TableRow* same = nullptr;
+        for (auto& x : rows)
+            if (_wcsicmp(widen(x.map.output).c_str(), out.c_str()) == 0) same = &x;
+        if (same) {
+            if (rec && rec->stem == ti.stem) same->map = ti;
+            continue;
+        }
+        TableRow row;
+        row.map = ti;
+        if (rec) {
+            row.known = true;
+            row.rec = *rec;
+        }
+        rows.push_back(std::move(row));
+    }
+    for (auto& r : rows)
+        r.state = !r.known ? TableRow::Unknown
+                  : r.rec.stem == r.map.stem && r.rec.rev >= r.map.rev ? TableRow::Current
+                                                                         : TableRow::Update;
+    std::sort(rows.begin(), rows.end(), [](const TableRow& a, const TableRow& b) { return a.map.name < b.map.name; });
+    if (!rows.empty()) {
+        TableRow vbs;
+        vbs.system = true;
+        vbs.state = unspike_vbs_current(dir) ? TableRow::Current : TableRow::Update;
+        rows.push_back(std::move(vbs));
+    }
+    return rows;
+}
+
+// the Add game wizard: why a table prepared before should be prepared again (empty: it need not)
+std::wstring patch_behind(const unspike::vpx::TableInfo& t) {
+    const std::wstring out = widen(t.output);
+    for (auto& r : unspike::vpx::read_prepared(in_root(L"vpx")))
+        if (_wcsicmp(r.file.c_str(), out.c_str()) == 0)
+            return r.stem == t.stem && r.rev >= t.rev
+                       ? L""
+                       : L"UnSpike patches it better now (patch rev " + std::to_wstring(r.rev) + L" \x2192 " +
+                             std::to_wstring(t.rev) + L")";
+    return L"it was prepared by an UnSpike that did not record its patch";
+}
+
+// the menu tile's line
+std::wstring tables_desc() {
+    if (g_tables_todo)
+        return std::to_wstring(g_tables_todo) + (g_tables_todo == 1 ? L" table to update" : L" tables to update");
+    if (g_vbs_outdated) return L"UnSpike.vbs to update";
+    if (!g_tables_count) return L"Visual Pinball tables and their patch";
+    return std::to_wstring(g_tables_count) +
+           (g_tables_count == 1 ? L" table prepared, up to date" : L" tables prepared, all up to date");
 }
 
 // --- the Add game wizard: data and work ------------------------------------------
@@ -1308,7 +1436,7 @@ void wz_start(F f, A... args) {
 }
 
 // --- pages -------------------------------------------------------------------------
-// One window, four pages: the main menu, Test (pick and run a game), Config, About.
+// One window, six pages: the main menu, Test (pick and run a game), Add game, Tables, Config, About.
 // Every page has the same look, painted by the window itself: a dark backdrop
 // with an accent glow, labels and rounded cards, owner-drawn buttons and toggles
 // (so Tab / Enter / Space keep working), and dark list and edit controls sitting
@@ -1318,8 +1446,10 @@ void wz_start(F f, A... args) {
 Page g_page = PAGE_MENU;
 HWND g_back, g_menu_btn[kTiles], g_about_text, g_open_licenses;
 HWND g_open_root, g_open_logs;
-HWND g_keylist, g_key_change, g_key_clear, g_key_reset;
+HWND g_keylist, g_key_change, g_key_clear, g_key_reset, g_open_keys;
+int g_cfg_scroll = 0;  // how far the Config page is scrolled up (px)
 HWND g_vpx_prepare, g_open_vpx;
+HWND g_tables_list, g_tables_detail, g_tables_update, g_tables_update_all, g_tables_prepare, g_tables_open;  // Tables
 int g_capture = -1;  // the keylist row waiting for a key, or -1
 std::vector<HWND> g_pages[PAGE_COUNT];
 
@@ -1375,6 +1505,8 @@ struct Label {
 };
 std::vector<Label> labels;
 std::vector<RECT> cards;
+int content_top = 0;  // a scrolled page: nothing but the header (labels[0]) is drawn above it
+RECT scroll_bar{};    // a scrolled page's position, painted at its right edge
 struct Geo { RECT logo, tag, tiles[kTiles], foot; } geo;  // the menu page
 
 int S(int v) { return MulDiv(v, g_wnd ? GetDpiForWindow(g_wnd) : 96, 96); }
@@ -1535,16 +1667,18 @@ void draw_tile(HDC dc, int i, int w, int h, Look k) {
         Gdiplus::SolidBrush ab(gc(ACCENT));
         g.FillRectangle(&ab, Gdiplus::REAL(0), Gdiplus::REAL(S(14)), Gdiplus::REAL(S(3)), Gdiplus::REAL(h - 2 * S(14)));
     }
-    static const wchar_t* glyph[kTiles] = {L"\xE768", L"\xE710", L"\xE713", L"\xE946", L"\xE7E8"};  // Play, Add, Settings, Info, Power
-    static const wchar_t* title[kTiles] = {L"Test", L"Add game", L"Config", L"About", L"Exit"};
-    static const wchar_t* desc[kTiles] = {nullptr, L"Card image and table, step by step", L"Display, keys and options",
+    // Play, Add, List, Settings, Info, Power
+    static const wchar_t* glyph[kTiles] = {L"\xE768", L"\xE710", L"\xE8FD", L"\xE713", L"\xE946", L"\xE7E8"};
+    static const wchar_t* title[kTiles] = {L"Test", L"Add game", L"Tables", L"Config", L"About", L"Exit"};
+    static const wchar_t* desc[kTiles] = {nullptr, L"Card image and table, step by step", nullptr, L"Display, keys and options",
                                           L"Version and credits", L"Close UnSpike"};
     const int pad = S(16), iw = S(22);
     text(dc, icon, i == kTiles - 1 ? MUTED : ACCENT, glyph[i], {pad, 0, pad + iw, h}, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     const int tx = pad + iw + S(12), tr = w - pad - S(18);
     text(dc, tile_title, TEXT, title[i], {tx, S(8), tr, h / 2 + S(2)}, DT_LEFT | DT_BOTTOM | DT_SINGLELINE);
-    const std::wstring dsc = i == 0 ? test_desc() : desc[i];
-    text(dc, tile_desc, MUTED, dsc.c_str(), {tx, h / 2 + S(3), tr, h - S(6)},
+    const std::wstring dsc = i == 0 ? test_desc() : i == kTablesTile ? tables_desc() : desc[i];
+    const bool alert = i == kTablesTile && (g_tables_todo || g_vbs_outdated);
+    text(dc, tile_desc, alert ? ACCENT : MUTED, dsc.c_str(), {tx, h / 2 + S(3), tr, h - S(6)},
          DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS);
     text(dc, chev, k.over ? TEXT : mix(MUTED, CARD, 0.35), L"\xE76C", {w - pad - S(14), 0, w - pad, h},
          DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -1698,9 +1832,17 @@ void paint(HDC target) {
         text(dc, footer, mix(MUTED, BG_BOTTOM, 0.2), L"v" UNSPIKE_W(UNSPIKE_VERSION) L"  \x00B7  by " UNSPIKE_W(UNSPIKE_AUTHOR),
              geo.foot, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
+    const int saved = SaveDC(dc);
+    if (content_top) IntersectClipRect(dc, 0, content_top, W, H);  // a scrolled page stays under its header
     for (const RECT& r : cards) card(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, S(8), CARD, 255, BORDER, 1.0f);
+    if (scroll_bar.bottom)
+        card(dc, scroll_bar.left, scroll_bar.top, scroll_bar.right - scroll_bar.left, scroll_bar.bottom - scroll_bar.top,
+             S(2), MUTED, 140, MUTED, 0.0f);
+    RestoreDC(dc, saved);
     if (g_page == PAGE_WIZARD) wizard_paint(dc);
-    for (const Label& l : labels) {
+    for (size_t i = 0; i < labels.size(); i++) {
+        const Label& l = labels[i];
+        if (content_top && i && l.r.top < content_top) continue;  // scrolled under the header
         wchar_t buf[600];
         const wchar_t* s = l.s;
         if (l.src) {
@@ -1823,6 +1965,8 @@ LRESULT list_draw(NMLVCUSTOMDRAW* cd) {
         if (st == St::Missing || st == St::Unknown) ca = MUTED;
     } else if (h == g_wz_list) {
         cb = wcscmp(b, L"ready") == 0 ? GOOD : MUTED;
+    } else if (h == g_tables_list && i < int(g_table_rows.size())) {
+        cb = g_table_rows[i].state == TableRow::Current ? GOOD : ACCENT;
     }
     const int pad = S(12), bw = text_w(dc, body, b);
     text(dc, body, cb, b, {r.right - pad - bw, r.top, r.right - pad, r.bottom}, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
@@ -1839,6 +1983,8 @@ const wchar_t* page_title(Page p) {
     case PAGE_CONFIG: return L"Config";
     case PAGE_ABOUT: return L"About";
     case PAGE_WIZARD: return L"Add a game";
+    case PAGE_TABLES: return L"Tables";
+    case PAGE_KEYS: return L"Cabinet keys";
     default: break;
     }
     return L"";
@@ -1851,7 +1997,13 @@ void layout() {
     const int W = rc.right, H = rc.bottom, M = S(14), cw = W - 2 * M, G = S(8), BH = S(34);
     ui::labels.clear();
     ui::cards.clear();
-    auto place = [](HWND h, int x, int y, int w, int hh) { MoveWindow(h, x, y, w, hh, TRUE); };
+    ui::content_top = 0;
+    ui::scroll_bar = {};
+    // On a scrolled page a control that would reach under the header is hidden.
+    auto place = [](HWND h, int x, int y, int w, int hh) {
+        MoveWindow(h, x, y, w, hh, TRUE);
+        if (ui::content_top) ShowWindow(h, y < ui::content_top ? SW_HIDE : SW_SHOW);
+    };
     auto label = [&](int y, int h, const wchar_t* s, HFONT* f, COLORREF c, HWND src = nullptr,
                      UINT fmt = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS) {
         ui::labels.push_back({{M, y, W - M, y + h}, s, src, f, c, fmt});
@@ -1908,9 +2060,11 @@ void layout() {
         place(g_clear, W - M - clw, y, clw, S(32));
         y += S(32) + G;
         in_card(g_log, y, std::max(S(60), H - M - y), S(8), S(6), M, W - M);
-    } else if (g_page == PAGE_CONFIG) {
+    } else if (g_page == PAGE_CONFIG) {  // taller than the window: it scrolls with the wheel
+        ui::content_top = y - S(6);
+        y -= g_cfg_scroll;
         section(y, L"OPTIONS  \x00B7  USED AT THE NEXT START");
-        for (HWND t : {g_display, g_splash, g_verbose, g_strace, g_hz, g_azahar}) {
+        for (HWND t : {g_display, g_splash, g_verbose, g_strace, g_perf, g_hwvideo, g_hz, g_azahar}) {
             place(t, M, y, cw, S(40));
             y += S(44);
         }
@@ -1925,15 +2079,43 @@ void layout() {
         row({g_vpx_prepare, g_open_vpx}, y);
         y += BH + S(12);
         section(y, L"CABINET KEYS");
+        place(g_open_keys, M, y, cw, BH);
+        y += BH + M;
+        // the content's height decides how far it scrolls; past the end, lay it out again
+        const int top = ui::content_top + S(6), content = y + g_cfg_scroll - top, view = H - top;
+        const int most = std::max(0, content - view);
+        if (g_cfg_scroll > most) {
+            g_cfg_scroll = most;
+            layout();
+            return;
+        }
+        if (most) {
+            const int bh = std::max(S(24), view * view / content), by = top + (view - bh) * g_cfg_scroll / most;
+            ui::scroll_bar = {W - S(6), by, W - S(3), by + bh};
+        }
+    } else if (g_page == PAGE_KEYS) {
         label(y, S(30), L"Double-click a function, then press its key (Esc cancels). Keys act in the game's window.",
               &ui::fine, ui::MUTED, nullptr, DT_LEFT | DT_TOP | DT_WORDBREAK);
-        y += S(34);
+        y += S(36);
         const int lh = std::max(S(80), H - M - BH - G - y);
         in_card(g_keylist, y, lh, S(4), S(4), M, W - M);
         ListView_SetColumnWidth(g_keylist, 0, cw - 2 * S(4) - sb);
         ListView_SetColumnWidth(g_keylist, 1, 0);
         y += lh + G;
         row({g_key_change, g_key_clear, g_key_reset}, y);
+    } else if (g_page == PAGE_TABLES) {
+        label(y, S(30), L"Tables prepared in vpx\\ and the patch each was made with. When UnSpike patches one better, update it.",
+              &ui::fine, ui::MUTED, nullptr, DT_LEFT | DT_TOP | DT_WORDBREAK);
+        y += S(36);
+        const int by = H - M - BH, ay = by - G - BH;  // Prepare table / vpx, and above them Update / Update all
+        const int dh = S(112), dy = ay - G - S(2) - dh;
+        const int lh = std::max(S(84), dy - G - y);
+        in_card(g_tables_list, y, lh, S(4), S(4), M, W - M);
+        ListView_SetColumnWidth(g_tables_list, 0, cw - 2 * S(4) - sb);
+        ListView_SetColumnWidth(g_tables_list, 1, 0);
+        in_card(g_tables_detail, dy, dh, S(10), S(6), M, W - M);
+        row({g_tables_update, g_tables_update_all}, ay);
+        row({g_tables_prepare, g_tables_open}, by);
     } else if (g_page == PAGE_ABOUT) {
         in_card(g_about_text, y, std::max(S(80), H - M - BH - G - y), S(12), S(10), M, W - M);
         place(g_open_licenses, M, H - M - BH, cw, BH);
@@ -2006,6 +2188,7 @@ void show_page(Page p) {
     ShowWindow(g_back, p == PAGE_MENU ? SW_HIDE : SW_SHOW);
     layout();
     if (p == PAGE_TEST) SetFocus(g_list);
+    else if (p == PAGE_TABLES) SetFocus(g_tables_list);
     else if (p == PAGE_WIZARD) {}  // wz_sync sets it
     else if (p == PAGE_MENU) SetFocus(g_menu_btn[0]);
     else SetFocus(g_back);
@@ -2078,7 +2261,7 @@ void create_controls() {
     // the menu's tiles: the text is what screen readers say; "&" gives each an
     // Alt key: Alt+T, Alt+C, Alt+A, Alt+X
     // Alt+D for Add game
-    const wchar_t* mt[kTiles] = {L"&Test", L"A&dd game", L"&Config", L"&About", L"E&xit"};
+    const wchar_t* mt[kTiles] = {L"&Test", L"A&dd game", L"Ta&bles", L"&Config", L"&About", L"E&xit"};
     for (int i = 0; i < kTiles; i++)
         g_menu_btn[i] = ui::owned(mk(L"BUTTON", mt[i], WS_TABSTOP | BS_OWNERDRAW, ID_MENU_TEST + i), ui::K_TILE);
     g_info = mk(L"STATIC", L"", 0, -1);  // never shown: the Test page paints its text
@@ -2103,6 +2286,9 @@ void create_controls() {
     g_splash = toggle(L"Splash screen", L"Powered by UnSpike, then fades into the game", ID_SPLASH);
     g_verbose = toggle(L"Verbose log", L"More detail in the log (-v)", ID_VERBOSE);
     g_strace = toggle(L"Trace system calls", L"strace in the log: very slow", ID_STRACE);
+    g_perf = toggle(L"Performance log", L"logs\\perf: frame times, CPU, memory (with Visual Pinball too)", ID_PERF);
+    g_hwvideo = toggle(L"Hardware video decoding", L"Game videos decoded by the graphics card. Off: by the CPU",
+                       ID_HWVIDEO);
     g_hz = toggle(L"50 Hz mains", L"Off: a 60 Hz cabinet (North America)", ID_HZ);
     g_azahar = toggle(L"Azahar CPU engine", have_azahar() ? L"Azahar's dynarmic. Off: Vita3K's dynarmic"
                                                           : L"unspike-azahar.exe is missing: Vita3K's dynarmic is used",
@@ -2127,6 +2313,7 @@ void create_controls() {
     g_key_change = button(L"Change", ID_KEY_CHANGE, L"\xE70F");
     g_key_clear = button(L"No key", ID_KEY_CLEAR, L"\xE711");
     g_key_reset = button(L"Reset", ID_KEY_RESET, L"\xE7A7");
+    g_open_keys = button(L"Cabinet keys", ID_OPEN_KEYS, L"\xE765");  // Keyboard
 
     // About
     wchar_t about[4096];
@@ -2151,12 +2338,24 @@ void create_controls() {
     g_wz_path = mk(L"EDIT", L"", ES_MULTILINE | ES_READONLY, ID_WZ_PATH);  // selectable, wraps
     for (HWND* hs : {&g_wz_title, &g_wz_body, &g_wz_phase, &g_wz_detail}) *hs = mk(L"STATIC", L"", 0, -1);
 
-    g_pages[PAGE_MENU] = {g_menu_btn[0], g_menu_btn[1], g_menu_btn[2], g_menu_btn[3], g_menu_btn[4]};
+    // Tables
+    g_tables_list = list(ID_TABLES_LIST, {L"Table", L"Patch"});
+    g_tables_detail = mk(L"EDIT", L"", WS_VSCROLL | ES_MULTILINE | ES_READONLY, ID_TABLES_DETAIL);
+    ui::dark(g_tables_detail);
+    g_tables_update = button(L"Update", ID_TABLES_UPDATE, L"\xE72C", true);  // Refresh
+    g_tables_update_all = button(L"Update all", ID_TABLES_UPDATE_ALL, L"\xE895");  // Sync
+    g_tables_prepare = button(L"Prepare table", ID_VPX_PREPARE, L"\xE8E5");
+    g_tables_open = button(L"vpx", ID_OPEN_VPX, L"\xE8B7");
+
+    g_pages[PAGE_MENU] = {g_menu_btn[0], g_menu_btn[1], g_menu_btn[2], g_menu_btn[3], g_menu_btn[4], g_menu_btn[5]};
+    g_pages[PAGE_TABLES] = {g_tables_list, g_tables_detail, g_tables_update, g_tables_update_all, g_tables_prepare,
+                            g_tables_open};
     g_pages[PAGE_WIZARD] = {g_wz_list, g_wz_tables, g_wz_link, g_wz_pick, g_wz_pick_img, g_wz_prev, g_wz_next, g_wz_stop,
                             g_wz_open, g_wz_copy, g_wz_report, g_wz_path};
     g_pages[PAGE_TEST] = {g_list, g_start, g_stop, g_rescan, g_open_nvram, g_status, g_filter, g_clear, g_log};
-    g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_hz, g_azahar, g_extra, g_open_root, g_open_roms,
-                            g_open_logs, g_vpx_prepare, g_open_vpx, g_keylist, g_key_change, g_key_clear, g_key_reset};
+    g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_perf, g_hwvideo, g_hz, g_azahar, g_extra, g_open_root, g_open_roms,
+                            g_open_logs, g_vpx_prepare, g_open_vpx, g_open_keys};
+    g_pages[PAGE_KEYS] = {g_keylist, g_key_change, g_key_clear, g_key_reset};
     g_pages[PAGE_ABOUT] = {g_about_text, g_open_licenses};
 }
 
@@ -2304,7 +2503,11 @@ void wz_sync() {
         } else {
             const auto& t = w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)];
             body = L"1. Download " + widen(t.describe) + L".\n2. Choose the .vpx: it is only read; the prepared copy goes in vpx\\.";
-            if (g_wz.table_ok && g_wz.bar == Bar::Off) body = L"Already prepared: " + g_wz.vpx_path + L"\nNext, or choose the .vpx to prepare it again.";
+            if (g_wz.table_ok && g_wz.bar == Bar::Off) {
+                const std::wstring behind = patch_behind(w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)]);
+                body = behind.empty() ? L"Already prepared: " + g_wz.vpx_path + L"\nNext, or choose the .vpx to prepare it again."
+                                      : L"Already prepared, but " + behind + L".\nChoose the .vpx to prepare it again, or Next.";
+            }
             show_tables = w->tables.size() > 1;
             show_link = show_pick = true;
             link_ok = !wz_table_url().empty();
@@ -2436,6 +2639,161 @@ void wz_open() {  // from the menu: a new run, unless a job is still going
     else wz_sync();
 }
 
+// --- the Tables page ------------------------------------------------------------------
+int tables_sel() { return ListView_GetNextItem(g_tables_list, -1, LVNI_SELECTED); }
+
+std::wstring table_row_status(const TableRow& r) {
+    if (r.system) return r.state == TableRow::Current ? L"current" : L"outdated";
+    switch (r.state) {
+    case TableRow::Current: return L"rev " + std::to_wstring(r.rec.rev);
+    case TableRow::Update: return L"rev " + std::to_wstring(r.rec.rev) + L" \x2192 " + std::to_wstring(r.map.rev);
+    default: return L"not recorded";
+    }
+}
+
+// the box under the list: the selected row, in full
+std::wstring table_row_detail(const TableRow& r) {
+    if (r.system) {
+        return std::wstring(L"UnSpike.vbs: the system script the prepared tables load from the vpx folder.\r\n") +
+               (r.state == TableRow::Current ? L"It is this UnSpike's."
+                                             : L"It is not this UnSpike's (or it is missing): Update writes it again. No "
+                                               L"table needs to be prepared again for it.");
+    }
+    std::wstring d = widen(r.map.describe) + L"\r\n";
+    const std::wstring patch = L"Patch: " + widen(r.map.stem) + L" rev ";
+    if (r.state == TableRow::Unknown) {
+        d += patch + std::to_wstring(r.map.rev) + L" now. This copy was prepared by an UnSpike that did not record its "
+             L"patch: Update prepares it again from your copy of the table.";
+        return d;
+    }
+    if (r.state == TableRow::Current) d += patch + std::to_wstring(r.rec.rev) + L", up to date.";
+    else if (r.rec.stem != r.map.stem)
+        d += L"Patch: made with " + widen(r.rec.stem) + L" rev " + std::to_wstring(r.rec.rev) + L", now " + widen(r.map.stem) +
+             L" rev " + std::to_wstring(r.map.rev) + L".";
+    else
+        d += patch + std::to_wstring(r.rec.rev) + L", now rev " + std::to_wstring(r.map.rev) + L": Update prepares it again.";
+    if (r.state == TableRow::Update && !r.map.note.empty()) d += L"\r\nWhat changed: " + widen(r.map.note);
+    d += L"\r\nPrepared " + widen(r.rec.when) + L" by UnSpike " + widen(r.rec.unspike) + L", from:\r\n" + r.rec.source;
+    if (!r.rec.source.empty() && !file_exists(r.rec.source)) d += L"\r\n(this file is gone: Update asks where it is)";
+    return d;
+}
+
+void tables_sync() {
+    const int i = tables_sel();
+    const bool any = i >= 0 && i < int(g_table_rows.size());
+    std::wstring d;
+    if (g_table_rows.empty())
+        d = L"No table prepared yet. Prepare table (or Add game) makes a copy of your table that runs in UnSpike.";
+    else if (any)
+        d = table_row_detail(g_table_rows[i]);
+    SetWindowTextW(g_tables_detail, d.c_str());
+    InvalidateRect(g_tables_list, nullptr, FALSE);  // the rows are drawn wider than the column: repaint the old one whole
+    EnableWindow(g_tables_update, any && g_table_rows[i].state != TableRow::Current);
+    EnableWindow(g_tables_update_all, g_tables_todo || g_vbs_outdated);
+    InvalidateRect(g_tables_update, nullptr, FALSE);
+    InvalidateRect(g_tables_update_all, nullptr, FALSE);
+}
+
+void tables_changed() {
+    g_table_rows = scan_tables();
+    g_tables_count = g_tables_todo = 0;
+    g_vbs_outdated = false;
+    for (auto& r : g_table_rows) {
+        if (r.system) g_vbs_outdated = r.state != TableRow::Current;
+        else {
+            g_tables_count++;
+            g_tables_todo += r.state != TableRow::Current;
+        }
+    }
+    if (g_menu_btn[kTablesTile]) InvalidateRect(g_menu_btn[kTablesTile], nullptr, FALSE);
+    if (!g_tables_list) return;
+    const int keep = tables_sel();
+    SendMessageW(g_tables_list, WM_SETREDRAW, FALSE, 0);
+    ListView_DeleteAllItems(g_tables_list);
+    for (int i = 0; i < int(g_table_rows.size()); i++) {
+        const TableRow& r = g_table_rows[i];
+        std::wstring name = r.system ? L"UnSpike.vbs (system script)" : widen(r.map.name);
+        std::wstring st = table_row_status(r);
+        LVITEMW it{};
+        it.mask = LVIF_TEXT;
+        it.iItem = i;
+        it.pszText = name.data();
+        ListView_InsertItem(g_tables_list, &it);
+        ListView_SetItemText(g_tables_list, i, 1, st.data());
+    }
+    if (!g_table_rows.empty()) {
+        // keep the row, else the first one to update
+        int sel = keep;
+        if (sel < 0 || sel >= int(g_table_rows.size())) {
+            sel = 0;
+            for (int i = 0; i < int(g_table_rows.size()); i++)
+                if (g_table_rows[i].state != TableRow::Current) { sel = i; break; }
+        }
+        ListView_SetItemState(g_tables_list, sel, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    }
+    SendMessageW(g_tables_list, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(g_tables_list, nullptr, TRUE);
+    tables_sync();
+}
+
+// brings one row up to date, adding a line to `log`; may ask where the table's source is
+bool update_table_row(const TableRow& r, std::wstring& log) {
+    const std::wstring dir = in_root(L"vpx");
+    if (r.system) {
+        if (unspike_vbs_current(dir)) return true;  // a table prepared just before wrote it
+        const bool ok = write_unspike_vbs(dir);
+        log += ok ? L"\x2713 UnSpike.vbs written again\n"
+                  : L"\x2717 UnSpike.vbs could not be written (is a table open in Visual Pinball?)\n";
+        return ok;
+    }
+    const std::wstring name = widen(r.map.name);
+    PrepResult res;
+    auto run = [&](const std::wstring& src) {
+        HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
+        res = prepare_vpx_core(src, {r.map.stem});
+        SetCursor(old);
+    };
+    const std::wstring known = r.known ? r.rec.source : L"";
+    bool ask = true;
+    if (!known.empty() && file_exists(known)) {
+        run(known);
+        if (!res.ok) {
+            const std::wstring q = name + L" could not be prepared again from\n" + known + L"\n\n" + widen(res.err) +
+                                   L"\n\nChoose your copy of the table?";
+            ask = MessageBoxW(g_wnd, q.c_str(), L"UnSpike: Tables", MB_ICONWARNING | MB_YESNO) == IDYES;
+        }
+    }
+    if (!res.ok && ask) {
+        const std::wstring title = (!known.empty() && !file_exists(known) ? L"Where is your copy of " : L"Your copy of ") +
+                                   widen(r.map.describe) + L" now? (it is only read)";
+        std::wstring src;
+        if (pick_vpx(src, title)) run(src);
+        else if (res.err.empty()) res.err = "no table chosen";
+    }
+    if (res.ok) {
+        log += L"\x2713 " + name + L": patch rev " + std::to_wstring(res.prep.rev) + L"\n";
+        if (!res.registered) log += L"   unspike-vpx.dll could not be registered: the table will not find UnSpike.Controller\n";
+    } else {
+        log += L"\x2717 " + name + L": " + widen(res.err) + L"\n";
+    }
+    return res.ok;
+}
+
+// Update (the selected row) or Update all (every row not current)
+void tables_update(bool all) {
+    std::vector<TableRow> todo;
+    const int sel = tables_sel();
+    for (int i = 0; i < int(g_table_rows.size()); i++)
+        if (g_table_rows[i].state != TableRow::Current && (all || i == sel)) todo.push_back(g_table_rows[i]);
+    if (todo.empty()) return;
+    std::wstring log;
+    int ok = 0;
+    for (auto& r : todo) ok += update_table_row(r, log);
+    tables_changed();
+    if (log.empty()) return;  // only UnSpike.vbs, which a preparation had already written
+    MessageBoxW(g_wnd, log.c_str(), L"UnSpike: Tables", ok == int(todo.size()) ? MB_ICONINFORMATION : MB_ICONWARNING);
+}
+
 std::wstring downloads_dir() {
     PWSTR p = nullptr;
     std::wstring out;
@@ -2538,6 +2896,7 @@ void wz_on_progress(bool finished) {
     g_wz_busy = false;
     const Wz::Job job = g_wz.job;
     g_wz.job = Wz::None;
+    if (job == Wz::Table) tables_changed();
     if (p.ok) {
         g_wz.bar = Bar::Ok;
         g_wz.frac = 1;
@@ -2691,6 +3050,13 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_SIZE: layout(); return 0;
+    case WM_MOUSEWHEEL:  // from the page or, passed up, from a control on it
+        if (g_page == PAGE_CONFIG) {
+            g_cfg_scroll = std::max(0, g_cfg_scroll - GET_WHEEL_DELTA_WPARAM(w) * ui::S(66) / WHEEL_DELTA);
+            layout();  // it clamps the far end
+            return 0;
+        }
+        break;
     case WM_ERASEBKGND: return 1;  // WM_PAINT covers it all, double-buffered
     case WM_PAINT: {
         PAINTSTRUCT ps;
@@ -2766,11 +3132,16 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
             const int i = ListView_GetNextItem(g_wz_tables, -1, LVNI_SELECTED);
             if (i >= 0 && i != g_wz_table_sel) { g_wz_table_sel = i; wz_sync(); }
         }
+        if (nh->idFrom == ID_TABLES_LIST) {
+            if (nh->code == LVN_ITEMCHANGED) tables_sync();
+            if (nh->code == NM_DBLCLK) tables_update(false);
+        }
         if (nh->idFrom == ID_LIST) {
             if (nh->code == LVN_ITEMCHANGED) update_buttons();
             if (nh->code == NM_DBLCLK) start();
         }
-        if ((nh->idFrom == ID_LIST || nh->idFrom == ID_KEYLIST || nh->idFrom == ID_WZ_LIST || nh->idFrom == ID_WZ_TABLES) &&
+        if ((nh->idFrom == ID_LIST || nh->idFrom == ID_KEYLIST || nh->idFrom == ID_WZ_LIST || nh->idFrom == ID_WZ_TABLES ||
+             nh->idFrom == ID_TABLES_LIST) &&
             nh->code == NM_CUSTOMDRAW)
             return ui::list_draw(reinterpret_cast<NMLVCUSTOMDRAW*>(l));
         break;
@@ -2793,13 +3164,18 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case ID_WZ_CANCEL: case ID_WZ_OPEN: case ID_WZ_COPY:
             if (HIWORD(w) == BN_CLICKED) wz_command(LOWORD(w));
             return 0;
-        case ID_MENU_CONFIG: show_page(PAGE_CONFIG); return 0;
+        case ID_MENU_TABLES: tables_changed(); show_page(PAGE_TABLES); return 0;
+        case ID_TABLES_UPDATE: tables_update(false); return 0;
+        case ID_TABLES_UPDATE_ALL: tables_update(true); return 0;
+        case ID_MENU_CONFIG: g_cfg_scroll = 0; show_page(PAGE_CONFIG); return 0;
         case ID_MENU_ABOUT: show_page(PAGE_ABOUT); return 0;
         case ID_MENU_EXIT: PostMessageW(h, WM_CLOSE, 0, 0); return 0;
         case ID_BACK:
             if (g_page == PAGE_WIZARD && !wz_may_leave()) return 0;
-            show_page(PAGE_MENU);
+            if (g_capture >= 0) { g_capture = -1; refresh_keys(); }
+            show_page(g_page == PAGE_KEYS ? PAGE_CONFIG : PAGE_MENU);  // the keys are a part of Config
             return 0;
+        case ID_OPEN_KEYS: show_page(PAGE_KEYS); return 0;
         case ID_START: start(); return 0;
         case ID_STOP: stop(); return 0;
         case ID_RESCAN: start_scan(); update_buttons(); return 0;
@@ -2828,7 +3204,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 open_folder(in_root(L"nvram\\") + g_compat[r.compat].id);
             }
             return 0;
-        case ID_DISPLAY: case ID_SPLASH: case ID_VERBOSE: case ID_STRACE: case ID_HZ: case ID_AZAHAR:
+        case ID_DISPLAY: case ID_SPLASH: case ID_VERBOSE: case ID_STRACE: case ID_PERF: case ID_HWVIDEO: case ID_HZ: case ID_AZAHAR:
             if (HIWORD(w) == BN_CLICKED) save_settings();
             return 0;
         case ID_EXTRA:
@@ -2894,6 +3270,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     const BOOL dark = TRUE;  // a dark title bar, to match the pages (Windows 10 2004+ / 11)
     DwmSetWindowAttribute(h, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
     ui::fit_width(500, ui::S(660));
+    tables_changed();  // the Tables tile says how many tables are to update
     ShowWindow(h, show);
     ui::fit_width(500);  // again, now that the frame is real
     PostMessageW(h, WM_APP_VPXCHECK, 0, 0);  // once the window is up

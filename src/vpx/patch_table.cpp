@@ -3,12 +3,16 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <regex>
+#include <sstream>
 
 #include "maps.h"
 #include "patch_godzilla.h"
 #include "patch_rom.h"
 #include "patch_shadow.h"
+#include "revisions_ini.h"  // kRevisionsIni: compat/vpx/revisions.ini
+#include "version.h"
 
 namespace unspike::vpx {
 using ::vpx::BuiltinMap;
@@ -19,6 +23,15 @@ std::wstring widen(const std::string& s) {
     std::wstring w(s.size(), L'\0');
     w.resize(size_t(MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), w.data(), int(w.size()))));
     return w;
+}
+std::string narrow(const std::wstring& w) {
+    std::string s(w.size() * 3, '\0');
+    s.resize(size_t(WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), int(s.size()), nullptr, nullptr)));
+    return s;
+}
+std::string trim(const std::string& s) {
+    const size_t a = s.find_first_not_of(" \t\r"), z = s.find_last_not_of(" \t\r");
+    return a == std::string::npos ? std::string() : s.substr(a, z - a + 1);
 }
 std::string lower(std::string s) {
     for (auto& c : s) c = char(tolower(uint8_t(c)));
@@ -57,6 +70,27 @@ bool release_matches(const Bytes& script, const json::Value& m) {
 
 }  // namespace
 
+MapRevision map_revision(const std::string& stem) {
+    MapRevision r;
+    std::istringstream in(std::string(reinterpret_cast<const char*>(kRevisionsIni), sizeof kRevisionsIni));
+    std::string line, sec;
+    while (std::getline(in, line)) {
+        line = trim(line);
+        if (line.empty() || line[0] == ';' || line[0] == '#') continue;
+        if (line[0] == '[') {
+            sec = trim(line.substr(1, line.find(']') - 1));
+            continue;
+        }
+        if (sec != stem) continue;
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string k = lower(trim(line.substr(0, eq))), v = trim(line.substr(eq + 1));
+        if (k == "rev") r.rev = std::max(1, atoi(v.c_str()));
+        else if (k == "note") r.note = v;
+    }
+    return r;
+}
+
 std::vector<std::string> supported_tables() {
     std::vector<std::string> out;
     for (auto& b : kMaps) {
@@ -71,7 +105,8 @@ std::vector<std::string> supported_tables() {
 namespace {
 TableInfo info(const BuiltinMap& b, const json::Value& m) {
     const auto& t = m["table"];
-    return {b.stem, t["name"].str, t["by"].str, t["where"].str, t["url"].str, m["output"].str, describe(m)};
+    const MapRevision r = map_revision(b.stem);
+    return {b.stem, t["name"].str, t["by"].str, t["where"].str, t["url"].str, m["output"].str, describe(m), r.rev, r.note};
 }
 bool in(const std::vector<std::string>& v, const char* s) {
     for (auto& x : v)
@@ -101,7 +136,75 @@ std::vector<TableInfo> tables_by_stem(const std::vector<std::string>& stems) {
     return out;
 }
 
-bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepared& out, std::string& err,
+std::vector<TableInfo> all_tables() {
+    std::vector<TableInfo> out;
+    for (auto& b : kMaps) {
+        json::Value m;
+        if (::vpx::map_json(b, m)) out.push_back(info(b, m));
+    }
+    return out;
+}
+
+namespace {
+// <out_dir>\tables.ini, created UTF-16 so the profile functions keep any path's characters
+std::wstring prepared_ini(const std::wstring& out_dir, bool create) {
+    const std::wstring ini = out_dir + L"\\" + kPreparedIni;
+    if (create && GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES)
+        if (FILE* f = _wfopen(ini.c_str(), L"wb")) {
+            static const unsigned char bom[] = {0xFF, 0xFE};
+            fwrite(bom, 1, sizeof bom, f);
+            fclose(f);
+        }
+    return ini;
+}
+std::wstring profile(const std::wstring& ini, const std::wstring& sec, const wchar_t* key) {
+    wchar_t buf[2048] = {};
+    GetPrivateProfileStringW(sec.c_str(), key, L"", buf, 2048, ini.c_str());
+    return buf;
+}
+void record(const std::wstring& out_dir, const std::wstring& src, const Prepared& p) {
+    const std::wstring ini = prepared_ini(out_dir, true);
+    const std::wstring sec = p.dst.substr(p.dst.find_last_of(L"\\/") + 1);
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    wchar_t when[32];
+    swprintf(when, 32, L"%04u-%02u-%02u %02u:%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    auto put = [&](const wchar_t* k, const std::wstring& v) {
+        WritePrivateProfileStringW(sec.c_str(), k, v.c_str(), ini.c_str());
+    };
+    put(L"stem", widen(p.stem));
+    put(L"rev", std::to_wstring(p.rev));
+    put(L"unspike", widen(UNSPIKE_VERSION));
+    put(L"source", src);
+    put(L"source_mac", widen(p.src_mac));
+    put(L"prepared", when);
+}
+}  // namespace
+
+std::vector<PreparedRecord> read_prepared(const std::wstring& out_dir) {
+    std::vector<PreparedRecord> out;
+    const std::wstring ini = prepared_ini(out_dir, false);
+    if (GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) return out;
+    std::wstring names(32768, L'\0');
+    names.resize(GetPrivateProfileSectionNamesW(names.data(), DWORD(names.size()), ini.c_str()));
+    for (size_t i = 0; i < names.size();) {
+        const std::wstring sec = names.c_str() + i;
+        i += sec.size() + 1;
+        if (sec.empty()) break;
+        PreparedRecord r;
+        r.file = sec;
+        r.source = profile(ini, sec, L"source");
+        r.stem = narrow(profile(ini, sec, L"stem"));
+        r.rev = _wtoi(profile(ini, sec, L"rev").c_str());
+        r.unspike = narrow(profile(ini, sec, L"unspike"));
+        r.src_mac = narrow(profile(ini, sec, L"source_mac"));
+        r.when = narrow(profile(ini, sec, L"prepared"));
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
+bool prepare_table(const std::wstring& src,const std::wstring& out_dir, Prepared& out, std::string& err,
                    const std::vector<std::string>& only, const Progress& progress) {
     auto step = [&](int i, const char* what) {
         if (progress) progress(i, kPrepareSteps, what);
@@ -144,6 +247,8 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
         return false;
     }
     out.title = pick->title;
+    out.stem = pick->stem;
+    out.rev = map_revision(pick->stem).rev;
     out.dst = out_dir + L"\\" + widen(m["output"].str);
     if (_wcsicmp(src.c_str(), out.dst.c_str()) == 0) {
         err = "that is the prepared table: choose the original";
@@ -155,12 +260,21 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
               "Visual Pinball, or it is a file version this patcher does not know";
         return false;
     }
-    out.report.push_back("table: " + describe(m) + " -> " + pick->title);
+    out.src_mac = hex(t.mac);
+    out.report.push_back("table: " + describe(m) + " -> " + pick->title + " (patch " + out.stem + " rev " +
+                         std::to_string(out.rev) + ")");
     out.report.push_back("source verifies: MAC " + hex(t.mac) + ", file version " + std::to_string(t.version) + ", " +
                          std::to_string(t.items.size()) + " items, " + std::to_string(t.sounds.size()) + " sounds");
     step(4, "Patching the table");
     Patched p;
     if (!(pick->shadow ? patch_shadow(t, m, p, err) : patch_rom(t, m, p, err))) return false;
+    // which patch made this copy, for whoever reads its script (the launcher reads tables.ini)
+    {
+        const std::string mark = "' UnSpike patch: " + out.stem + " rev " + std::to_string(out.rev) + " (UnSpike " +
+                                 UNSPIKE_VERSION + ")\r\n";
+        const size_t at = p.script.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;  // after a UTF-8 mark
+        p.script.insert(at, mark);
+    }
     step(5, "Writing the prepared copy");
     Bytes mac;
     if (!write_patched(t, out.dst, &p.script, p.items, p.streams, mac, err)) return false;
@@ -175,6 +289,7 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
     out.report.push_back("wrote the patched table: MAC " + hex(mac) + ", +" + std::to_string(p.items.size()) + " items, " +
                          std::to_string(p.streams.size()) + " sounds muted");
     for (auto& r : p.report) out.report.push_back(r);
+    record(out_dir, src, out);
     // the new script beside the table, to read (the table carries its own copy)
     step(7, "Writing its script");
     const std::wstring sp = out.dst.substr(0, out.dst.size() - 4) + L".script.vbs";

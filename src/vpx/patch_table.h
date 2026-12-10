@@ -10,6 +10,9 @@ namespace unspike::vpx {
 
 struct Prepared {
     std::string title;      // the map's game (godzilla_le, batman)
+    std::string stem;       // the map's file stem
+    int rev = 0;            // the map's patch revision (compat/vpx/revisions.ini)
+    std::string src_mac;    // the source table's signature, hex
     std::wstring dst;       // the patched copy
     std::vector<std::string> report;
 };
@@ -22,16 +25,41 @@ struct TableInfo {
     std::string stem;        // the map file's stem (jaws_le, godzilla_le_70th)
     std::string name, by, where, url, output;
     std::string describe;    // "marty02's "Godzilla Limited Edition v2.6" (VPUniverse)"
+    int rev = 1;             // its patch revision now, and why it last changed
+    std::string note;
 };
 std::vector<TableInfo> tables_for_game(const std::string& game);
 // the same, for maps named by stem (wizard.ini tables=)
 std::vector<TableInfo> tables_by_stem(const std::vector<std::string>& stems);
 
+// The patch revision of a map (compat/vpx/revisions.ini, built in): a table prepared
+// with an older one is to prepare again. A map not listed there is rev 1.
+struct MapRevision {
+    int rev = 1;
+    std::string note;
+};
+MapRevision map_revision(const std::string& stem);
+
+// Every map, as TableInfo (the Tables page matches prepared copies by `output`)
+std::vector<TableInfo> all_tables();
+
+// What prepare_table recorded about each copy it wrote in a folder (<out_dir>\tables.ini,
+// one section per copy, named by its file name).
+struct PreparedRecord {
+    std::wstring file;      // the copy's file name, in out_dir
+    std::wstring source;    // the table it was made from
+    std::string stem, unspike, src_mac, when;
+    int rev = 0;
+};
+std::vector<PreparedRecord> read_prepared(const std::wstring& out_dir);
+constexpr const wchar_t* kPreparedIni = L"tables.ini";
+
 // prepare_table's steps, as they start: step 1..steps
 using Progress = std::function<void(int step, int steps, const char* what)>;
 constexpr int kPrepareSteps = 7;
 
-// Reads `src` (never writes it), writes `<out_dir>\<map's output>` and its .script.vbs beside it.
+// Reads `src` (never writes it), writes `<out_dir>\<map's output>` and its .script.vbs beside it,
+// and records the map and revision used in <out_dir>\tables.ini.
 // `only` (map stems), when not empty, limits the maps tried to those: the Add game wizard knows
 // the card, and a Pro and an LE map can both match one table.
 bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepared& out, std::string& err,

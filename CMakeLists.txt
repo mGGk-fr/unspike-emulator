@@ -122,6 +122,8 @@ endforeach()
 file(WRITE ${CMAKE_BINARY_DIR}/generated/maps_embed.h "${S2_MAPS_EMBED}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/compat/vpx)
 s2_embed(compat/vpx/UnSpike.vbs kUnSpikeVbs unspike_vbs.h)
+# each map's patch revision: a prepared table older than its map's is listed as to update
+s2_embed(compat/vpx/revisions.ini kRevisionsIni revisions_ini.h)
 
 # the table patcher (Visual Pinball .vpx files), used by the launcher and the tool below
 add_library(unspike-vpxpatch STATIC src/vpx/vpxfile.cpp src/vpx/patch_godzilla.cpp src/vpx/patch_shadow.cpp src/vpx/patch_beatles.cpp src/vpx/patch_metallica.cpp src/vpx/patch_turtles.cpp src/vpx/inflate.cpp
