@@ -58,18 +58,18 @@ The phase-0 study that chose this design over a QEMU virtual machine is in [`pha
 
 ## Status
 
-Version **1.0.0**. These card images are known (`compat/roms.ini`). A card is recognised by its size and MD5, whatever its file name.
+Version **1.1.0**. These card images are known (`compat/roms.ini`). A card is recognised by its size and MD5, whatever its file name.
 
 | Pinball name | ROM image | Table link |
 |---|---|---|
-| **Aerosmith** (Pro) — runs | `aerosmith-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `3ddd330d45894b848f2c606a715e7e80` | — (Allknowing2012's *Aerosmith (Original 2021)* 1.01) |
+| **Aerosmith** (Pro) — runs | `aerosmith-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `3ddd330d45894b848f2c606a715e7e80` | [*Aerosmith Pro Sterntribute 2017* 1.02 with VR](https://vpuniverse.com/files/file/13403-aerosmith-pro-sterntribute-2017-v102zip-with-vr/) by Allknowing2012 (VPUniverse) |
 | **Batman 66** — runs | `batman-1_14_0.Release.8G.sdcard.raw`<br>v1.14.0, MD5 `4b448cd37e796c187db6285dcfd062c8` | [*Batman 66* 1.1.0](https://vpuniverse.com/files/file/6868-batman-66-stern-tribute/) by Daphishbowl and Mr H. (VPUniverse), tested |
 | **The Beatles** — runs | `beatles-1_29_0.Release.8G.sdcard.raw`<br>v1.29.0, MD5 `e162134cf2073a3987d4ea4e7ab23e65` | [*The Beatles (Original 2018)* v007](https://vpuniverse.com/files/file/27903-the-beatles/) by an unnamed author (VPUniverse). The page lists 1.0.0: take v007 from its version history. |
 | **Black Knight: Sword of Rage** (Limited Edition) — runs | `sword_of_rage_le-1_19_0.Release.8G.sdcard.raw`<br>v1.19.0, MD5 `4ef63fee7791d9fb9dc5fb5a9917f98e` | [*Black Knight Sword Of Rage LE*](https://vpuniverse.com/files/file/32118-black-knight-sword-of-rage-stern-2019/) by Vinch52 / Meakin68 (VPUniverse) |
-| **Deadpool** (Pro) — runs | `deadpool_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `da6bad2e4d08330250667eb1cf94fae8` | [*JP's Deadpool* 6.1.0](https://www.vpforums.org/index.php?app=downloads&showfile=15967) by jpsalas (VPForums), or masonm's *Deadpool v610 nfozzy Color Rush* 1.0.0 (VPUniverse) |
+| **Deadpool** (Pro) — runs | `deadpool_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `da6bad2e4d08330250667eb1cf94fae8` | [*JP's Deadpool* 7.0.1, 7.0.0 or 6.1.0](https://www.vpforums.org/index.php?app=downloads&showfile=15967) by jpsalas (VPForums), or masonm's *Deadpool v610 nfozzy Color Rush* 1.0.0 (VPUniverse) |
 | **Foo Fighters** (Limited Edition) — runs | `foo_fighters_le-1_05_0_spike2.Release.16G.sdcard.raw`<br>v1.05.0, MD5 `c54e35b04917c533970cb354ed36f80d` | [*JP's Foo Fighters* 0.5.0](https://www.vpforums.org/index.php?app=downloads&showfile=19519) by jpsalas (VPForums) |
 | **Foo Fighters** (Pro) — runs | `foo_fighters_pro-1_05_0_spike2.Release.16G.sdcard.raw`<br>v1.05.0, MD5 `6198223396cebc8ea19fefdd54fcd8b3` | [*JP's Foo Fighters* 0.5.0](https://www.vpforums.org/index.php?app=downloads&showfile=19519) by jpsalas (VPForums) |
-| **Godzilla** (Limited Edition) — runs | `godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `e5a13f9507237eeb774a59ab64199931` | [*Godzilla Limited Edition* v2.6](https://vpuniverse.com/files/file/8449-godzilla-limited-edition/) by marty02 (VPUniverse), tested |
+| **Godzilla** (Limited Edition) — runs | `godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `e5a13f9507237eeb774a59ab64199931` | [*Godzilla Limited Edition* v2.6](https://vpuniverse.com/files/file/8449-godzilla-limited-edition/) by marty02 (VPUniverse), tested, or marty02's *Godzilla 70th Anniversary Premium* v3.1 (VPUniverse) |
 | **Guardians of the Galaxy** (Limited Edition) — runs | `guardians_le-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `e2c5a1439dfe370c660869ccd54931b6` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
 | **Guardians of the Galaxy** (Pro) — runs | `guardians-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `f0e93edbd011bd500e646cdbfea5e29b` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
 | **Iron Maiden: Legacy of the Beast** (Limited Edition) — runs | `iron_maiden_le-1_18_0.Release.8G.sdcard.raw`<br>v1.18.0, MD5 `257fa083df8f7888fa0a11e1c12c43aa` | [*Iron Maiden Legacy of the Beast* VPW 1.0.12](https://vpuniverse.com/files/file/12603-iron-maiden-legacy-of-the-beast-original-2022-vpw/) by Team Hackjob + VPW (VPUniverse) |
@@ -99,11 +99,11 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 
 | Stern game | Table release | Kind |
 |---|---|---|
-| Aerosmith (Pro) | Aerosmith (Original 2021) 1.01 | tribute |
+| Aerosmith (Pro) | Aerosmith Pro Sterntribute 2017 1.02 with VR | tribute |
 | Batman ’66 | Batman 66 1.1.0 | tribute |
 | The Beatles | The Beatles v007 | ROM table |
 | Black Knight: Sword of Rage (LE) | Black Knight Sword Of Rage LE | tribute |
-| Deadpool (Pro) | JP’s Deadpool 7.0.0 or 6.1.0, or its Color Rush mod 1.0.0 | tribute |
+| Deadpool (Pro) | JP’s Deadpool 7.0.1, 7.0.0 or 6.1.0, or its Color Rush mod 1.0.0 | tribute |
 | Foo Fighters (Pro, LE) | JP’s Foo Fighters 0.5.0 | tribute |
 | Godzilla (LE) | Godzilla Limited Edition v2.6, or Godzilla 70th Anniversary Premium v3.1 | ROM table |
 | Guardians of the Galaxy (Pro, LE) | Guardians of the Galaxy 2.1.1 | tribute |
