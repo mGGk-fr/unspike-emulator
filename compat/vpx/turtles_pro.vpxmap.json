@@ -1,4 +1,17 @@
 {
+  "dof_only_switches": {
+    "1": 38,
+    "7": 45,
+    "20": 59,
+    "32": 87,
+    "40": 88
+  },
+  "dof_only_solenoids": {
+    "900": [
+      1,
+      0
+    ]
+  },
   "_": [
     "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its turtles_pro.vpxmap.json, which UnSpike's",
     "patcher (src/vpx/patch_turtles.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
@@ -30,7 +43,8 @@
   "table": {
     "name": "Teenage Mutant Ninja Turtles (Stern-Data East mash-up) v2.86d",
     "by": "Bigus / Cheese3075",
-    "where": "VPUniverse", "url": "https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/"
+    "where": "VPUniverse",
+    "url": "https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/"
   },
   "game_on": {
     "_": "a synthetic solenoid for core.vbs's GameOnSolenoid (UseSolenoids=2, fast flips): ON while the flipper coils' board rules are armed",
@@ -57,6 +71,7 @@
     "coin_door_interlock": 1033
   },
   "switch_rewrite": {
+    "7": 45,
     "_": "the table's old Data East number -> Spike 2 switch id where the number names ONE thing (0 = no Stern switch: the edge is dropped). Shared numbers (20, 32, 40, 49, 50) go by object below. 21/22 are Data East's left/right slingshot: this table's slings send no number (switch_extra adds the Stern ones), but a DOF config may fire the sling toys on W21/W22 rather than S20/S21, so DOF hears them from the Stern slings (PAD-1116).",
     "10": 0,
     "11": 0,
@@ -178,13 +193,29 @@
       53
     ]
   },
+  "van_exit": {
+    "_": "where the Pro's lock lets its balls out: the top of the left orbit lane, not down the middle out of the van (the table's sw41). They roll down the orbit to the upper left flipper, which the game holds up in Ninja Pizza Multiball so they spill onto the pizza disc and its magnet (PAD-1952). A hidden kicker cloned from `clone`, never catching a ball",
+    "name": "PadVanExit",
+    "clone": "Kicker7",
+    "at": [
+      75,
+      320
+    ],
+    "kick": [
+      180,
+      1
+    ]
+  },
   "lair_lane": {
     "_": "the Pro's LAIR shot goes in UNDER the upper flipper and rolls DOWN this lane onto LOWER LOCK 1, where the LOWER LOCK post holds it: the game holds it ~1.7 s (~7-10 s when it starts Training), drops the post, and the ball rolls on to the left flipper (PAD-1268, emulator). A ball crossing `trigger` going down arms `post`, a hidden kicker cloned below it that catches the ball, makes LOWER LOCK 1 (it shares bsVan's count) and kicks it on down on the LOWER LOCK coil; a ball coming up the lane from the inlane rolls on. The left orbit's rail hooks above the lane and hands its balls to the upper flipper, not into the lane",
     "trigger": "t25",
     "post": {
       "name": "PadLairPost",
       "clone": "Kicker7",
-      "at": [65, 1215],
+      "at": [
+        65,
+        1215
+      ],
       "why": "mid-lane (wires Ramp026 x 24, Ramp020 x 107), 50 below t25 (y 1105-1165), above the lane's foot (y ~1320)"
     }
   },
@@ -251,8 +282,9 @@
         6
       ],
       "name": "PIZZA MAGNET",
-      "callback": null,
-      "dof": null
+      "callback": "PadPizzaMagnet",
+      "dof": null,
+      "_": "the magnet under the pizza disc: the game holds it (255 for 1200 ms, then 128) to keep balls on the spinning disc in its pizza features (PAD-420); PadPizzaMagnet switches a cvpmMagnet on PizzaTrigger and keeps the balls it holds off the turntable (PAD-1950)"
     },
     "9": {
       "coil": [
@@ -330,8 +362,10 @@
         6
       ],
       "name": "UPPER LEFT FLIPPER",
-      "callback": null,
-      "dof": null
+      "callback": "SolULFlipper",
+      "flipper": "LeftFlipper1",
+      "dof": null,
+      "_": "the game fires it with the left flipper button, and on the Pro holds it up by itself so the balls it lets down the left orbit spill onto the pizza disc and its magnet; the table's left flipper coil moved LeftFlipper1 too and this coil drove nothing, so it never stayed up (PAD-1952). MEASURED on the emulator (PAD-1952, turtles_pro 1.59, coil probe): a ball shot into the lock started the Pizza Parlor, and the game dropped it with UPPER LOCK, held this coil at 48/255 for 6 s, turned PIZZA MAGNET on and let the ball out with LOWER LOCK 0.6 s after the flipper went up"
     },
     "16": {
       "coil": [
@@ -997,31 +1031,40 @@
     }
   },
   "lamp_flasher_numbers": {
-    "_": "the old lamp numbers the table's LampFlasher sub reads (flasher domes and insert caps) -> the Stern lamp number now behind them; matched by the dome's place (GUESS) or, for an insert cap, the insert's own LED",
-    "61": 1809,
+    "_": "the old lamp numbers the table's LampFlasher sub reads (flasher domes and insert caps) -> the Stern lamp number now behind them; matched by the dome's place (GUESS) or, for an insert cap, the insert's own LED. 7, 41, 16 and 42 are the turtle sign's lit overlays (Flash7 Leonardo, Flash41 Donatello, Flash16 Raphael, Flash42 Michelangelo, each the sign's mesh with one square lit): each follows its TURTLE LED, 8/62..59 (PAD-1870: before, all four followed one guessed LED and no single turtle lit) The ramp signs' domes (PAD-1914, Mike): the clear dome by TRAINING follows its RAMP TRAINING LED, 32 (Flasherlit6, left sign) 9/49 and 39 (Flasherlit9, right sign) 9/62. Each block reads two old numbers, so the dome still flashes with the flash its other number follows. The orbit domes (PAD-1963, Mike): 61 (the left orbit's flasher15 / Flasherlit2) is LEFT ORBIT FLASH 9/47 and 24 (flasher004 / flasher20 at the top of the right orbit) RIGHT ORBIT FLASH 8/63, the same wires as the LE's UPPER FLIPPER FLASH and RIGHT SPINNER FLASH. Before, 61 followed UPPER FLIPPER FLASH 8/9, so neither orbit flash lit anything",
+    "61": 1947,
     "58": 1937,
     "59": 1937,
     "60": 1937,
-    "7": 1808,
-    "41": 1808,
-    "42": 1808,
-    "16": 1808,
-    "24": 0,
-    "39": 0,
+    "7": 1862,
+    "41": 1861,
+    "42": 1859,
+    "16": 1860,
+    "24": 1863,
+    "39": 1962,
     "22": 1839,
     "40": 1839,
     "21": 1930,
     "31": 1930,
     "23": 1807,
-    "32": 1807,
+    "32": 1949,
     "_names": {
-      "1947": "UPPER FLIPPER FLASH (flasher15 by the upper flipper, flasher16 right)",
+      "1949": "LEFT RAMP TRAINING (Flasherlit6, the left sign's clear dome)",
+      "1962": "RIGHT RAMP TRAINING (Flasherlit9, the right sign's clear dome)",
+      "1947": "LEFT ORBIT FLASH (flasher15 / flasher15a / Flasherlit2, the left orbit's dome)",
       "1937": "VAN FLASH (flasher001, top left above the van)",
-      "1863": "RIGHT SPINNER FLASH (flasher004 / flasher20 at the spinner)",
+      "1863": "RIGHT ORBIT FLASH (flasher004 / flasher20 at the top of the right orbit; flasher16 / 16a / 16b / Flasherlit001 beside its inserts)",
       "1839": "RIGHT RAMP FLASH (flasher003 / flasher19)",
       "1930": "LEFT RAMP FLASH (flasher005 / flasher18 at the left ramp)",
       "1807": "LAIR FLASH (flasher002 / flasher17, upper left)"
     }
+  },
+  "lamp_flasher_objects": {
+    "_": "flasher objects taken out of the LampFlasher block they shared and lit by their own LED (PAD-1963, Mike): Data East's lamp 61 lit the domes on both orbits together. The ones beside the right orbit's inserts follow RIGHT ORBIT FLASH 8/63, as the flasher at the top of that orbit does; the left orbit's keep lamp 61's LED, 9/47",
+    "flasher16": 1863,
+    "flasher16a": 1863,
+    "flasher16b": 1863,
+    "Flasherlit001": 1863
   },
   "gi_leds": {
     "_": "the GI strings: the table's SolGi (GI off when Enabled) follows these, lit when any is",
@@ -1056,10 +1099,6 @@
     "_": "Stern inserts with no table light: a new Light cloned from `clone` (a light's own `clone` wins), placed at [x, y]; its `fields` (VPX tag -> value) give it a look of its own",
     "clone": "l58a",
     "lights": {
-      "PadTurtleMichelangelo": {"leds": [[8, 59]], "name": "TURTLE MICHEALANGELO (plaque over the shooter lane)", "clone": "flasher16b", "at": [889, 1097], "fields": {"BHHI": 161.0, "RADI": 40.0, "BWTH": 10.0, "COLR": 1739519}},
-      "PadTurtleRaphael": {"leds": [[8, 60]], "name": "TURTLE RAPHEAL (plaque over the shooter lane)", "clone": "flasher16b", "at": [889, 1022], "fields": {"BHHI": 181.0, "RADI": 40.0, "BWTH": 10.0, "COLR": 2763519}},
-      "PadTurtleDonatello": {"leds": [[8, 61]], "name": "TURTLE DONATELLO (plaque over the shooter lane)", "clone": "flasher16b", "at": [889, 944], "fields": {"BHHI": 202.0, "RADI": 40.0, "BWTH": 10.0, "COLR": 16728224}},
-      "PadTurtleLeonardo": {"leds": [[8, 62]], "name": "TURTLE LEONARDO (plaque over the shooter lane)", "clone": "flasher16b", "at": [889, 868], "fields": {"BHHI": 222.0, "RADI": 40.0, "BWTH": 10.0, "COLR": 16739370}},
       "PL_START_EPISODE": {
         "leds": [
           [
@@ -1080,6 +1119,43 @@
           678
         ]
       }
+    }
+  },
+  "lit_overlays": {
+    "_": "copies of a primitive cut to part of its picture (uv: u0, v0, u1, v1), lift over its face, drawn additively and unlit, not static, hidden until its LED lights. PAD-1914 (Mike): each ramp sign's clear dome by TRAINING (Flasherlit6 on the left sign, Flasherlit9 on the right) glows with its RAMP TRAINING LED. The table's own flash for those domes (lamp_flasher_numbers 32, 39) barely shows on a clear dome, and v1.720.14 lit the sign's TRAINING half instead of the dome",
+    "PadDomeTrainingLeft": {
+      "leds": [
+        [
+          9,
+          49
+        ]
+      ],
+      "name": "LEFT RAMP TRAINING (the left ramp sign's clear dome)",
+      "clone": "Flasherlit6",
+      "uv": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "lift": 0.05
+    },
+    "PadDomeTrainingRight": {
+      "leds": [
+        [
+          9,
+          62
+        ]
+      ],
+      "name": "RIGHT RAMP TRAINING (the right ramp sign's clear dome)",
+      "clone": "Flasherlit9",
+      "uv": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "lift": 0.05
     }
   },
   "retrofit_triggers": {
@@ -1110,18 +1186,15 @@
       "flasher9, flasher10, flasherl11..15, l43..l48 (+a)": "backbox / Mystery X apron flashers on DE lamps 9..15, 43..48: left on their old numbers (dark)",
       "light12, Light001, Flasher11a, Flasher12a": "driven by the table script itself (bumper, van door, sling hits)"
     },
+    "_pro_has_no_glider": "the Pro card has no glider: no RAMP GLIDER LEDs, no GLIDER DIVERTER SERVO, no GLIDER LOCK OPTO (its 9/50 and 9/63 are unused, switch 91 is the TILT PENDULUM); those are the LE's",
     "stern_leds_without_light": [
       "PIZZA SLICE 8/26",
       "PIZZA TOPPING 9/6",
       "POP FLASH 9/7",
-      "KRANG BODY FLASH 9/48",
       "PIZZA FLASH LEFT/RIGHT 8/37,38",
-      "LEFT/RIGHT SLING FLASH 8/9,15",
+      "UPPER FLIPPER FLASH 8/9",
+      "RIGHT SLING FLASH 8/15",
       "WEAPON RGB 8/34..36",
-      "LEFT RAMP TRAINING 9/49",
-      "LEFT RAMP GLIDER 9/50",
-      "RIGHT RAMP TRAINING 9/62",
-      "RIGHT RAMP GLIDER 9/63",
       "FINAL BATTLE 9/54",
       "EPISODE lights order is a GUESS"
     ],
@@ -1133,19 +1206,65 @@
     "coils_without_object": [
       "VAN DOOR 9/7",
       "VAN DIVERTER 9/8",
-      "PIZZA MAGNET 9/6",
-      "UP POST 9/1",
-      "GLIDER DIVERTER SERVO 9/0",
-      "UPPER LEFT FLIPPER 8/6 (LeftFlipper1 follows the LEFT FLIPPER coil, as the table had it)"
+      "UP POST 9/1"
     ]
   },
   "repatch": [
-    {"absent": "' PAD: the turtle faces glow just over the sign, which tilts up to the player", "why": "Michelangelo's face on the turtle sign never lights, and the other faces light one face too far up the sign", "since": "PAD-1489: the turtle faces glow just over the sign"},
-    {"absent": "' PAD: closing the table stops the game, its backglass and DOF", "why": "closing it leaves the cabinet's DOF lights on as the game left them, even with Visual Pinball closed", "since": "PAD-1489: closing the table stops the game, its backglass and DOF"},
-    {"absent": "' PAD: the plunger key is the table's own plunger, the lockbar key the Action button (launch)", "why": "pulling its plunger fires the auto plunger at once instead of launching the ball", "since": "PAD-1281: the plunger key is the table's own plunger, the lockbar key the Action button"},
-    {"absent": "Sub PadLairDisarm", "why": "its LAIR shot rolls past the post instead of stopping on it, so the game never counts it", "since": "PAD-1268: the LAIR ball rolls down its lane onto the LOWER LOCK post"},
-    {"absent": "Sub PadVanRollIn(place)", "why": "its lock can stop lighting and call UPPER LOCK and LOWER LOCK a device malfunction", "since": "PAD-1116: the lock empties when the game holds its post"},
-    {"absent": "Sub PadUpperShooter_Hit", "why": "the turtle select keeps cycling after the ball is launched", "since": "PAD-897: the shooter lane's upper switch ends the turtle select"}
+    {
+      "absent": "' PAD: a lock step the timer queue lost is taken within a second, not at the next lock coil",
+      "why": "a ball can stay hidden in its lock after a game and come out as an extra ball in the next game's multiball",
+      "since": "PAD-1963: a ball never stays hidden in the lock after a game"
+    },
+    {
+      "absent": "' PAD: the flashers on each orbit follow that orbit's own flash LED",
+      "why": "the flashers beside the right orbit's inserts flash with the wrong light",
+      "since": "PAD-1963: each orbit's flashers follow that orbit's flash LED"
+    },
+    {
+      "absent": "' PAD: the upper left flipper follows its own coil, which the game can hold up by itself",
+      "why": "the lock lets its balls out down the middle and the upper left flipper never stays up by itself, so they miss the pizza disc",
+      "since": "PAD-1952: the upper left flipper follows its own coil"
+    },
+    {
+      "absent": "' PAD: the pizza disc's magnet holds balls while the game holds PIZZA MAGNET",
+      "why": "balls roll straight off the pizza disc when the game turns its magnet on",
+      "since": "PAD-1950: the pizza disc's magnet holds balls on the spinning disc"
+    },
+    {
+      "absent": "' PAD: the ramp signs' clear domes flash for Training",
+      "why": "the ramp signs' domes stay dark through Training modes",
+      "since": "PAD-1914: the ramp signs' domes flash for Training (and the LE's Glider)"
+    },
+    {
+      "absent": "' PAD: each turtle's square on the sign lights from its own LED",
+      "why": "the turtle sign never lights the turtle being picked, only a small glow over Leonardo",
+      "since": "PAD-1870: each turtle's square on the sign lights"
+    },
+    {
+      "absent": "' PAD: closing the table stops the game, its backglass and DOF",
+      "why": "closing it leaves the cabinet's DOF lights on as the game left them, even with Visual Pinball closed",
+      "since": "PAD-1489: closing the table stops the game, its backglass and DOF"
+    },
+    {
+      "absent": "' PAD: the plunger key is the table's own plunger, the lockbar key the Action button (launch)",
+      "why": "pulling its plunger fires the auto plunger at once instead of launching the ball",
+      "since": "PAD-1281: the plunger key is the table's own plunger, the lockbar key the Action button"
+    },
+    {
+      "absent": "Sub PadLairDisarm",
+      "why": "its LAIR shot rolls past the post instead of stopping on it, so the game never counts it",
+      "since": "PAD-1268: the LAIR ball rolls down its lane onto the LOWER LOCK post"
+    },
+    {
+      "absent": "Sub PadVanRollIn(place)",
+      "why": "its lock can stop lighting and call UPPER LOCK and LOWER LOCK a device malfunction",
+      "since": "PAD-1116: the lock empties when the game holds its post"
+    },
+    {
+      "absent": "Sub PadUpperShooter_Hit",
+      "why": "the turtle select keeps cycling after the ball is launched",
+      "since": "PAD-897: the shooter lane's upper switch ends the turtle select"
+    }
   ],
   "preferred": true,
   "patcher_takes_map": true

@@ -1,4 +1,5 @@
 {
+  "dof_only_solenoids": {"900": [1, 0]},
   "_": [
     "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its godzilla_le_70th.vpxmap.json, which UnSpike's",
     "patcher (src/vpx/patch_godzilla.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
@@ -1179,14 +1180,16 @@
         8,
         2
       ],
-      "name": "RIGHT SLINGSHOT"
+      "name": "RIGHT SLINGSHOT",
+      "dof": 13
     },
     "11": {
       "coil": [
         8,
         3
       ],
-      "name": "LEFT SLINGSHOT"
+      "name": "LEFT SLINGSHOT",
+      "dof": 12
     },
     "2": {
       "callback": "Auto_Plunger",
@@ -1354,7 +1357,10 @@
     "by": "marty02, HauntFreaks, 32assassin, Rascal, Ahr1man",
     "name": "Godzilla Limited Edition v3.1 (nFozzy 70th B&W)",
     "url": "https://vpuniverse.com/files/file/26391-godzilla-70th-anniversary-premium/",
-    "where": "VPUniverse"
+    "where": "VPUniverse",
+    "vpx_compatibility": {
+      "10.8-dx9": {"status": "verified", "note": "VPX 10.8.0.2051 desktop smoke test covered playfield startup, controller attach, and external LCD placement."}
+    }
   },
   "title": "godzilla_le_70th",
   "unmapped": {
@@ -1394,6 +1400,17 @@
       "87": "SHIELD MOTOR CLOSED (faked)",
       "92": "BUILDING UP (the shim's motor)",
       "93": "BUILDING DOWN (the shim's motor)"
+    }
+  },
+  "vr_backbox": {
+    "_": [
+      "VR: the backbox DMD is narrower than the screen window around it (548 wide, x 482.5,",
+      "bottom 490.9), so on its spot the LCD looks small and high: 20% wider and a little lower."
+    ],
+    "DMD": {
+      "width": 670,
+      "x": 482.5,
+      "bottom": 477
     }
   }
 }

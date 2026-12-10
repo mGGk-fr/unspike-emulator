@@ -38,6 +38,7 @@ Sub PadLog(msg)
 	Set f = fso.OpenTextFile(fso.GetSpecialFolder(2) & "\unspike-vpx.log", 8, True)
 	f.WriteLine Now & " " & msg
 	f.Close
+	Err.Clear   ' Windows clears Err when a Sub returns, Wine's vbscript (VPX on Linux) doesn't
 End Sub
 
 ' core.vbs is loaded from LoadVPM, not here: this file runs at the top of the
@@ -46,11 +47,12 @@ End Sub
 ' table's own `Const BallSize = 50` a few lines later would then die of "Name
 ' redefined". controller.vbs + SEGA.VBS load core.vbs from LoadVPM too.
 Private Sub LoadCore
-	Dim t
+	Dim t, e, d   ' Err is read before PadLog, whose return clears it
 	On Error Resume Next
 	t = GetTextFile("core.vbs")
-	PadLog "GetTextFile(core.vbs): err=" & Err.Number & " " & Err.Description & " len=" & Len(t)
-	If Err Then MsgBox "UnSpike.vbs: GetTextFile(core.vbs) failed: " & Err.Description : Exit Sub
+	e = Err.Number : d = Err.Description
+	PadLog "GetTextFile(core.vbs): err=" & e & " " & d & " len=" & Len(t)
+	If e Then MsgBox "UnSpike.vbs: GetTextFile(core.vbs) failed: " & d : Exit Sub
 	ExecuteGlobal t
 	If Err Then MsgBox "UnSpike.vbs: core.vbs raised " & Err.Number & ": " & Err.Description & " (" & Err.Source & ")" : Exit Sub
 	t = GetTextFile("VPMKeys.vbs")
@@ -98,10 +100,11 @@ Sub LoadVPM(VPMver, VBSfile, VBSver)
 	Set vpmShowDips = GetRef("padNoDips")
 	On Error Resume Next
 	Set Controller = CreateObject("UnSpike.Controller")
-	PadLog "CreateObject(UnSpike.Controller): err=" & Err.Number & " " & Err.Description & " IsObject=" & IsObject(Controller)
-	If Err Then MsgBox "Can't load UnSpike.Controller: in UnSpike, open Config and press Prepare table to register it." & _
-		vbNewLine & Err.Description
-	If VPinMAMEDriverVer < VBSver Or Err Then MsgBox "UnSpike.vbs ver " & VBSver & " or higher required."
+	Dim e, d : e = Err.Number : d = Err.Description   ' before PadLog clears Err
+	PadLog "CreateObject(UnSpike.Controller): err=" & e & " " & d & " IsObject=" & IsObject(Controller)
+	If e Then MsgBox "Can't load UnSpike.Controller: in UnSpike, open Config and press Prepare table to register it." & _
+		vbNewLine & d
+	If VPinMAMEDriverVer < VBSver Or e Then MsgBox "UnSpike.vbs ver " & VBSver & " or higher required."
 	vpmSystemHelp = "Stern SPIKE 2 (UnSpike) keys:" & vbNewLine &_
 	  vpmKeyName(keyInsertCoin1)  & vbTab & "Left Coin"       & vbNewLine &_
 	  vpmKeyName(keyInsertCoin2)  & vbTab & "Center Coin"     & vbNewLine &_

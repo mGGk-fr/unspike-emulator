@@ -160,6 +160,7 @@ struct Map {
     std::map<int, Coil> solenoids;
     int sol_max = 68;
     std::map<int, std::vector<Coil>> lamp_groups;
+    std::map<int, Coil> raw_lamps;           // raw_lamp_rewrite: a number 1-999 -> one LED read as its level, 0..255
     std::map<int, std::string> rgb_groups;   // numbers whose three LEDs are an insert's colour -> "RGB", "BGR"...
     std::vector<Fake> fakes;
 
@@ -196,6 +197,12 @@ struct Map {
             }
         };
         groups(m["lamps"]);
+        // a flasher's brightness under its legacy number node*100+index (D&D LE): Lamp(n) answers the level
+        for (auto& [k, v] : m["raw_lamp_rewrite"].obj) {
+            const int n = atoi(k.c_str());
+            if (k == "_" || n < 1 || n > 999 || v.size() != 2) continue;
+            raw_lamps[n] = {v[0].i(), v[1].i()};
+        }
         groups(m["lamp_calls"]);
         groups(m["retrofit_lights"]["lights"]);
         for (auto& [k, v] : m["switch_fakes"].obj) {
@@ -1038,7 +1045,8 @@ private:
             if (ver >= 8 && st.node >= 0 && st.node < int(NODES) && st.idx >= 0 && st.idx < 4 && (led_[STEP_CFG + st.node] >> st.idx & 1))
                 mech_pos_[n] = int(rd32(led_, STEP_POS + u32(st.node * 4 + st.idx) * 4));
         if (map_.magnet_mode_mech >= 0) mech_pos_[map_.magnet_mode_mech] = ver >= 9 ? int(rd32(led_, MAG_MODE)) : 0;
-        // lamps: the map's groups, then every LED a table might name directly
+        // lamps: raw levels (raw_lamp_rewrite), the map's groups, then every LED a table might name directly
+        for (auto& [n, c] : map_.raw_lamps) lamp_set(n, led_level(c.node, c.idx));
         for (auto& [n, leds] : map_.lamp_groups) {
             int lv[3] = {}, top = 0;
             for (size_t k = 0; k < leds.size(); k++) {
@@ -1218,8 +1226,10 @@ HRESULT Controller::invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, 
     case D_LAMP: {
         if (put) return S_OK;
         poll();
-        auto it = lamp_state_.find(arg_int(arg(0)));
-        ret_bool(res, it != lamp_state_.end() && it->second);
+        const int n = arg_int(arg(0));
+        auto it = lamp_state_.find(n);
+        if (map_.raw_lamps.count(n)) ret_int(res, it != lamp_state_.end() ? it->second : 0);   // the level itself
+        else ret_bool(res, it != lamp_state_.end() && it->second);
         return S_OK;
     }
     case D_SOLENOID:

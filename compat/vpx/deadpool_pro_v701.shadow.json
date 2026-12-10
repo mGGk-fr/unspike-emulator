@@ -1,0 +1,13 @@
+{
+  "_": [
+    "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its deadpool_pro_v701.shadow.json, which UnSpike's",
+    "patcher (src/vpx/patch_shadow.cpp) and controller (src/vpx/controller.cpp) read compiled in."
+  ],
+  "dof_only_solenoids": {"900": [1, 0]},
+  "base_map": "deadpool_pro.shadow.json",
+  "title": "deadpool_pro_v701",
+  "game": "deadpool_pro",
+  "output": "JP's Deadpool v701 (UnSpike).vpx",
+  "table": {"name": "JP's Deadpool 7.0.1", "by": "jpsalas", "where": "VPForums", "url": "https://www.vpforums.org/index.php?app=downloads&showfile=15967",
+            "script_version": {"constant": "myVersion", "values": ["7.0.1"]}}
+}

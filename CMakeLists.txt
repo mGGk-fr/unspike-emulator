@@ -124,9 +124,9 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DI
 s2_embed(compat/vpx/UnSpike.vbs kUnSpikeVbs unspike_vbs.h)
 
 # the table patcher (Visual Pinball .vpx files), used by the launcher and the tool below
-add_library(unspike-vpxpatch STATIC src/vpx/vpxfile.cpp src/vpx/patch_godzilla.cpp src/vpx/patch_shadow.cpp src/vpx/patch_beatles.cpp src/vpx/patch_metallica.cpp src/vpx/patch_turtles.cpp
+add_library(unspike-vpxpatch STATIC src/vpx/vpxfile.cpp src/vpx/patch_godzilla.cpp src/vpx/patch_shadow.cpp src/vpx/patch_beatles.cpp src/vpx/patch_metallica.cpp src/vpx/patch_turtles.cpp src/vpx/inflate.cpp
             src/vpx/patch_table.cpp)
-target_include_directories(unspike-vpxpatch PRIVATE ${CMAKE_BINARY_DIR}/generated)
+target_include_directories(unspike-vpxpatch PRIVATE src ${CMAKE_BINARY_DIR}/generated)
 
 add_executable(unspike-launcher WIN32 src/gui/launcher.cpp src/gui/rom_import.cpp src/unspike.rc)
 target_include_directories(unspike-launcher PRIVATE ${CMAKE_BINARY_DIR}/generated)

@@ -1751,10 +1751,11 @@ string gen(const Gen& g) {
                                "'     The dictionaries are made in PadLampsInit, not by top-level",
                                "'     code here: Iron Maiden's script stops running its top level",
                                "'     before this tail, and a Set up here never happened",
-                               "Dim PadLamps, PadLampState, PadTick, PadDark, PadCalls",
+                               "Dim PadLamps, PadLampState, PadTick, PadDark, PadCalls, PadLampHome",
                                "Sub PadLampsInit",
                                "\tSet PadLamps = CreateObject(\"Scripting.Dictionary\")",
                                "\tSet PadLampState = CreateObject(\"Scripting.Dictionary\")",
+                               "\tSet PadLampHome = CreateObject(\"Scripting.Dictionary\")",
                                "\tPadTick = 0"});
         for (auto& [num, names] : groups) out.push_back("\tPadLamps.Add \"" + S(num) + "\", Array(" + join(names, ", ") + ")");
         out.push_back("\tSet PadCalls = CreateObject(\"Scripting.Dictionary\")");
@@ -1789,10 +1790,14 @@ string gen(const Gen& g) {
                                "Sub PadLampSet(o, v)   ' 0 off, 1 on, more: a lit RGB insert's colour",
                                "\tOn Error Resume Next",
                                "\tIf v > 1 Then",
+                               // PAD-1714: a GI bulb the machine tints (Rush's red, white and blue strings) keeps
+                               // its own colours to go back to when the game's GI is plain white again (1)
+                               "\t\tIf Not PadLampHome.Exists(o.Name) Then PadLampHome.Add o.Name, Array(CLng(o.Color), CLng(o.ColorFull))",
                                "\t\tIf CLng(o.ColorFull) <> v Then o.ColorFull = v : o.Color = PadDim(v)",
                                "\t\tIf o.State <> 1 Then o.State = 1",
-                               "\tElseIf o.State <> v Then",
-                               "\t\to.State = v",
+                               "\tElse",
+                               "\t\tIf v = 1 And PadLampHome.Exists(o.Name) Then o.Color = PadLampHome(o.Name)(0) : o.ColorFull = PadLampHome(o.Name)(1) : PadLampHome.Remove o.Name",
+                               "\t\tIf o.State <> v Then o.State = v",
                                "\tEnd If",
                                "End Sub",
                                "Function PadDim(v)   ' the light's Color beside ColorFull, as the table's SetLightColor makes it"});
@@ -1833,9 +1838,13 @@ string gen(const Gen& g) {
         const int dir = s["dir"].i(), power = s["power"].i();
         const bool kf = truthy(s.get("kick_from"), false);
         const string kick_from = s["kick_from"].str;
+        // PAD-1933: a ball that finds the lane full leaves the way the coil kicks one, at the
+        // stack's KickZ too (John Wick's VUK lifts the ball onto the right wire)
+        const string kickz = truthy(s.get("kickz"), false)
+                                 ? ", " + (s["kickz"].type == json::Value::Number ? py_num(s["kickz"].num) : s["kickz"].str) : "";
         if (truthy(s.get("stack"), false)) {
             // a full lane: the ball has nowhere to stop and rolls back out
-            Strs full = kf ? Strs{"\t\t" + off + "Me.DestroyBall : vpmCreateBall " + kick_from, fmt("\t\t%s.Kick %d, %d", kick_from.c_str(), dir, power)}
+            Strs full = kf ? Strs{"\t\t" + off + "Me.DestroyBall : vpmCreateBall " + kick_from, fmt("\t\t%s.Kick %d, %d", kick_from.c_str(), dir, power) + kickz}
                            : Strs{fmt("\t\tMe.Kick %d, %d", dir, power)};
             out.push_back("Sub " + k + "_Hit");
             if (!enter.empty()) out.push_back("\t" + enter);
@@ -1864,7 +1873,7 @@ string gen(const Gen& g) {
             // PAD-952: another hole into the same lane, its own entry opto, then the lane's stack
             const string fenter = truthy(fs->get("enter"), false) ? "vpmTimer.PulseSw " + S(1000 + (*fs)["enter"].i()) + " : " : "";
             const long long cap = 1 + (long long)s["stack"].size();
-            const string full = kf ? fmt("%sMe.DestroyBall : vpmCreateBall %s : %s.Kick %d, %d", off.c_str(), kick_from.c_str(), kick_from.c_str(), dir, power)
+            const string full = kf ? fmt("%sMe.DestroyBall : vpmCreateBall %s : %s.Kick %d, %d", off.c_str(), kick_from.c_str(), kick_from.c_str(), dir, power) + kickz
                                    : fmt("Me.Kick %d, %d", dir, power);
             out.insert(out.end(), {"Sub " + f + "_Hit", "\t" + fenter + "If bs" + k + ".Balls >= " + S(cap) + " Then " + full + " : Exit Sub",
                                    "\t" + off + "bs" + k + ".AddBall Me : PlaySoundAt \"fx_kicker_enter\", " + f + fx(f + "_Hit"), "End Sub"});
@@ -2052,6 +2061,17 @@ std::vector<std::pair<double, double>> points_of(const json::Value& shape) {
     return o;
 }
 
+// PAD-1904: a trigger's drag points in the order Visual Pinball's editor draws them. One drawn
+// the other way round lets a ball in and out over and over as it crosses the edge (John Wick's
+// car nose sent CAR FRONT OPTO 14 times a shot): same points, turned round when they run that way
+std::vector<std::pair<double, double>> trigger_winding(std::vector<std::pair<double, double>> pts) {
+    const size_t n = pts.size();
+    double area = 0;
+    for (size_t i = 0; i < n; i++) area += pts[i].first * pts[(i + 1) % n].second - pts[(i + 1) % n].first * pts[i].second;
+    if (area > 0) std::reverse(pts.begin(), pts.end());
+    return pts;
+}
+
 // PAD-1331: a Light's drag points as a regular polygon about its centre whose inscribed circle
 // is its falloff, so its halo fades out instead of stopping at a boxy outline
 Bytes round_light(const Bytes& data, const ItemInfo& ii, string& err) {
@@ -2231,7 +2251,7 @@ bool retrofit_items(const Table& t, const json::Value& m, std::vector<Bytes>& it
         }
         std::map<string, Bytes> f = {{"EBLD", i32(1)}, {"SHAP", i32(0)}, {"SURF", name_bytes(surf, false)}};
         if (v->get("radius")) f["RADI"] = f32(float((*v)["radius"].d()));
-        Bytes item = reshape_item(clone_item(*src, name, 0, 0), points_of((*v)["shape"]), err);
+        Bytes item = reshape_item(clone_item(*src, name, 0, 0), trigger_winding(points_of((*v)["shape"])), err);
         if (item.empty() || (item = set_fields(item, f, err)).empty()) return false;
         items.push_back(item);
     }
@@ -2419,6 +2439,9 @@ bool patch_shadow(const Table& t, json::Value m, Patched& out, string& err) {
         for (const char* ev : {"_Hit", "_UnHit"}) had[lane + ev] = rename_sub(lines, lane + ev, rep);
     for (auto& [name, s] : entries(m["switches"]))
         for (const char* ev : event_subs(event_of(*s))) had[name + ev] = rename_sub(lines, name + ev, rep);
+    // `replaced_subs`: table subs a sub of extra_vbs takes the place of (Rush's hole that hands the
+    // ball on instead of destroying it): the table's own is renamed <name>_orig, out of the way
+    for (auto& n : m["replaced_subs"].arr) rename_sub(lines, n.str, rep);
     for (auto& [k, s] : entries(m["saucers"])) {
         rename_sub(lines, k + "_Hit", rep);
         for (auto& [f, fs] : entries((*s)["feeders"])) rename_sub(lines, f + "_Hit", rep);
@@ -2475,9 +2498,13 @@ bool patch_shadow(const Table& t, json::Value m, Patched& out, string& err) {
     route_b2s(lines, rep);
     had["PadLoadEM"] = early_b2s(lines, rep);
     own_lamp_reads(lines, rep);
-    had["PadFullColour"] = full_colour_lights(original);
+    // PAD-1767: the map's `full_colour` overrules the guess - John Wick's SetLightColor dims Color,
+    // but its arrows are white art, and a lit colour came out a pale pink
+    const bool fc_map = m.get("full_colour") != nullptr;
+    had["PadFullColour"] = fc_map ? truthy(m.get("full_colour"), false) : full_colour_lights(original);
     if (had["PadFullColour"])
-        rep.push_back("lit RGB inserts take their colour whole (the script's SetLightColor sets Color = ColorFull)");
+        rep.push_back(string("lit RGB inserts take their colour whole (") +
+                      (fc_map ? "the map's full_colour" : "the script's SetLightColor sets Color = ColorFull") + ")");
     string stub = m.get("pup_stub") && truthy(m.get("pup_stub"), false) ? pup_stub(lines, rep, m["pup_stub"].str == "always") : "";
     // PAD-1187: on by default: a FlexDMD (or UltraDMD) a PC has installed opens its own DMD window
     // over the machine's LCD. A map sets the key to false to keep the table's own library

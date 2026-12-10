@@ -37,6 +37,7 @@ namespace unspike::vpx {
 namespace {
 
 using namespace txt;
+void player_hwnd(Strs& lines);
 constexpr int LAMP_ARRAY = 3000;  // lamp numbers run to 1000 + 9 * 100 + 63
 
 int lamp_num(const json::Value& leds) { return 1000 + leds[0][0].i() * 100 + leds[0][1].i(); }
@@ -401,8 +402,34 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
         if (!seen_subs.count(k)) missing.insert(k);
     if (!missing.empty()) rep.push_back("WARNING: the map names subs the script has none of: " + join(Strs(missing.begin(), missing.end()), ", "));
     append(out, tail);
+    player_hwnd(out);
     text = join(out, "\n") + "\n";
     return true;
+}
+
+// padmigrate.beatles_player_script: Table1_Init's Controller.Run passes the playfield window
+// (GetPlayerHWnd), before Visual Pinball 10.8 makes that window visible. A `.Run` inside
+// `With Controller` counts; any other receiver's does not.
+void player_hwnd(Strs& lines) {
+    static const std::regex init(R"(^[ \t]*(?:(?:Public|Private)[ \t]+)?Sub[ \t]+Table1_Init\b)", RI);
+    static const std::regex endsub(R"(^[ \t]*End[ \t]+Sub\b)", RI);
+    static const std::regex with(R"(With[ \t]+(.+))", RI);
+    static const std::regex endwith(R"(End[ \t]+With)", RI);
+    static const std::regex run(R"(^([ \t]*Controller\.Run)(?=[ \t]*(?:['\:]|\r?$)))", RI);
+    static const std::regex run_with(R"(^([ \t]*(?:Controller)?\.Run)(?=[ \t]*(?:['\:]|\r?$)))", RI);
+    size_t i = 0;
+    while (i < lines.size() && !std::regex_search(lines[i], init)) i++;
+    if (i == lines.size()) return;
+    Strs receivers;
+    for (i++; i < lines.size() && !std::regex_search(lines[i], endsub); i++) {
+        const string stmt = strip(lines[i].substr(0, lines[i].find('\'')));
+        std::smatch mo;
+        if (std::regex_match(stmt, mo, with)) receivers.push_back(lower(mo[1].str()));
+        else if (!receivers.empty() && std::regex_match(stmt, endwith)) receivers.pop_back();
+        else
+            lines[i] = std::regex_replace(lines[i], !receivers.empty() && receivers.back() == "controller" ? run_with : run, "$1 GetPlayerHWnd",
+                                          std::regex_constants::format_first_only);
+    }
 }
 
 // New GameItem streams: the lights, the record magnet's trigger, the timer.

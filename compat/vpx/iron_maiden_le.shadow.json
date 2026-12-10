@@ -1,4 +1,5 @@
 {
+  "dof_only_solenoids": {"900": [1, 0]},
   "_": [
     "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its iron_maiden_le.shadow.json, which UnSpike's",
     "patcher (src/vpx/patch_shadow.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
@@ -109,6 +110,11 @@
     "PadMaidenLockTimer": {"clone": "PulseTimer", "interval_ms": 100}
   },
   "lamps": {
+    "l915": {"leds": [[9, 11]], "name": "DOF letter insert: lMummyY"},
+    "l914": {"leds": [[9, 10]], "name": "DOF letter insert: lMummyM3"},
+    "l913": {"leds": [[9, 30]], "name": "DOF letter insert: lMummyM2"},
+    "l912": {"leds": [[9, 39]], "name": "DOF letter insert: lMummyU"},
+    "l911": {"leds": [[9, 37]], "name": "DOF letter insert: lMummyM"},
     "_": "table CONTROL light (the first of each Lampz group; its v*/b* twins follow it) -> Spike 2 LEDs [node, index] (several = an RGB insert); placed by position against led_io.txt, GUESS = the position fits but the name does not",
     "LightShootAgain": {"leds": [[8, 10]], "name": "SHOOT AGAIN"},
     "lModeIcarus": {"leds": [[8, 8]], "name": "MODE 1"},

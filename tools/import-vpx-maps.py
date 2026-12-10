@@ -26,8 +26,11 @@ PATCHERS = {"patch_godzilla.py": "patch_godzilla.cpp", "patch_beatles.py": "patc
 def credit(fname, m):
     if fname.endswith(".shadow.json"):
         reader = "patch_shadow.cpp"
-    else:
-        reader = PATCHERS[m.get("patcher", "patch_godzilla.py")]
+    elif "patcher" in m:
+        reader = PATCHERS[m["patcher"]]
+    else:   # a table that loads the controller itself (dungeons_and_dragons_le): no patcher
+        return ["From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its %s, which UnSpike's" % fname,
+                "controller (src/vpx/controller.cpp) reads compiled in."]
     return ["From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its %s, which UnSpike's" % fname,
             "patcher (src/vpx/%s) and controller (src/vpx/controller.cpp) read compiled in." % reader]
 
@@ -36,8 +39,9 @@ def convert(fname, text):
     m = json.loads(text)
     lines = credit(fname, m)
     head = "".join("\n    %s," % json.dumps(s) for s in lines)
-    mo = re.search(r'^(\s*)"_":\s*\[', text, re.M)
-    one = re.search(r'^(\s*)"_":\s*("(?:[^"\\]|\\.)*")', text, re.M)
+    # the map's own notes: a top-level "_" (two spaces in), not a member's
+    mo = re.search(r'^(  )"_":\s*\[', text, re.M)
+    one = re.search(r'^(  )"_":\s*("(?:[^"\\]|\\.)*")', text, re.M)
     if one and one.start() < text.index('"title"') and not (mo and mo.start() < one.start()):
         # a single-string note (deadpool_pro_mod): a list of the credit, then it
         text = text[:one.start()] + one.group(1) + '"_": [' + head + "\n" + one.group(1) + "  " + one.group(2) \
@@ -73,8 +77,9 @@ def main(argv):
     for f in names:
         with open(os.path.join(src, f), encoding="utf-8", newline="") as fh:
             text = fh.read()
+        text = convert(f, text)
         with open(os.path.join(DST, f), "w", encoding="utf-8", newline="") as fh:
-            fh.write(convert(f, text))
+            fh.write(text)
     gone = sorted(set(f for f in os.listdir(DST) if f.endswith(".json")) - set(names))
     for f in gone:
         print("not in spike2-vpx any more (kept): %s" % f)

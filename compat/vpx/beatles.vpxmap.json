@@ -1,4 +1,6 @@
 {
+  "dof_only_switches": {"5": 82, "905": 92},
+  "dof_only_solenoids": {"900": [1, 0]},
   "_": [
     "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its beatles.vpxmap.json, which UnSpike's",
     "patcher (src/vpx/patch_beatles.cpp) and controller (src/vpx/controller.cpp) read compiled in.",

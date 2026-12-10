@@ -37,8 +37,13 @@
 // Everything else - art, physics, ramps, sounds, animations - is the authors'.
 #include <set>
 
+#include "inflate.h"
 #include "patch_rom.h"
 #include "textutil.h"
+
+#include <algorithm>
+#include <array>
+#include <cstring>
 
 namespace unspike::vpx {
 namespace {
@@ -52,7 +57,19 @@ constexpr int LAIR_ARM_MS = 2000;     // how long the LAIR post waits, armed, fo
 
 const char* const PLUNGER_MARK = "' UnSpike: the plunger key is the table's own plunger, the lockbar key the Action button (launch)";
 const char* const EXIT_MARK = "' UnSpike: closing the table stops the game, its backglass and DOF";
-const char* const FACE_MARK = "' UnSpike: the turtle faces glow just over the sign, which tilts up to the player";
+// the lines a patched script carries once it has each feature (patch_turtles_le.py's marks)
+const char* const FACE_MARK = "' UnSpike: each turtle's square on the sign lights from its own LED";
+const char* const RAMP_MARK = "' UnSpike: the ramp signs light their Training and Glider panels while the game plays";
+const char* const DOME_MARK = "' UnSpike: the ramp signs' clear domes flash for Training";
+const char* const PIZZA_MAG_MARK = "' UnSpike: the pizza disc's magnet holds balls while the game holds PIZZA MAGNET";
+const char* const UP_FLIP_MARK = "' UnSpike: the upper left flipper follows its own coil, which the game can hold up by itself";
+const char* const HEAL_TICK_MARK = "' UnSpike: a lock step the timer queue lost is taken within a second, not at the next lock coil";
+const char* const ORBIT_MARK = "' UnSpike: the flashers on each orbit follow that orbit's own flash LED";
+// TURTLE MICHEALANGELO..LEONARDO (8/59..62), LEFT / RIGHT RAMP TRAINING (9/49, 9/62)
+const std::set<int> TURTLE_LAMPS = {1859, 1860, 1861, 1862}, TRAINING_LAMPS = {1949, 1962};
+// cvpmMagnet's strength, GrabCenter off: catches a ball rolling onto the disc slow or fast and holds
+// two or three there side by side (PAD-1950, headless VPX physics on this table)
+constexpr int PIZZA_MAG_STRENGTH = 25;
 
 bool note(const string& k) { return !k.empty() && k[0] == '_'; }
 int lamp_num(const json::Value& led) { return 1000 + led[0].i() * 100 + led[1].i(); }
@@ -91,7 +108,7 @@ Strs gen_sol_callbacks(const json::Value& m) {
     for (auto& [num, s] : m["solenoids"].obj) {
         if (num == "_" || !truthy(s.get("callback"))) continue;
         const string& name = s["callback"].str;
-        const string c = name == "SolRFlipper" ? "sLRFlipper" : name == "SolLFlipper" ? "sLLFlipper" : num;
+        const string c = name == "SolRFlipper" ? "sLRFlipper" : name == "SolLFlipper" ? "sLLFlipper" : name == "SolULFlipper" ? "sULFlipper" : num;
         out.push_back(fmt("SolCallback(%s) = \"%s\"          ' %s", c.c_str(), name.c_str(), s["name"].str.c_str()));
     }
     return out;
@@ -113,7 +130,11 @@ Strs gen_lamp_lines(const json::Value& m) {
             out.push_back(fmt("\tNFadeLm %d, %s    ' %s", num, lights[k].first.c_str(), lights[k].second.c_str()));
         out.push_back(fmt("\tNFadeL %d, %s    ' %s", num, lights[0].first.c_str(), lights[0].second.c_str()));
     }
+    // PAD-1914: a sign's panel glows while its LED is lit
+    for (auto& [name, v] : m["lit_overlays"].obj)
+        if (!note(name)) out.push_back(fmt("\tPadLitOverlay %d, %s    ' %s", lamp_num(v["leds"][0]), name.c_str(), v["name"].str.c_str()));
     out.push_back("\tPadGiTick");
+    out.push_back(string("\tPadVanHeal        ") + HEAL_TICK_MARK);
     if (m.get("disc_leds")) out.push_back("\tPadDiscTick");
     return out;
 }
@@ -186,6 +207,87 @@ Strs roll_in_sub(const std::vector<int>& up) {
     return lines;
 }
 
+// bsVan's InitKick arguments: the map's van_exit kicker (the Pro lets its lock balls out at the top
+// of the left orbit, PAD-1952), else the van's own sw41
+string van_exit_kick(const json::Value& m) {
+    const auto& v = m["van_exit"];
+    if (!truthy(&v)) return "sw41, 190, 7";
+    return fmt("%s, %d, %d   ' UnSpike: out at the top of the left orbit", v["name"].str.c_str(), v["kick"][0].i(), v["kick"][1].i());
+}
+
+// the table's upper left flipper object, when its coil (36) has a callback
+string up_flipper(const json::Value& m) {
+    const json::Value* s = m["solenoids"].get("36");
+    return s && s->type == json::Value::Object && (*s)["callback"].str == "SolULFlipper" && s->get("flipper") ? (*s)["flipper"].str : "";
+}
+
+// SolULFlipper: the upper left flipper on its own coil, SolCallback(36) (sULFlipper), which
+// core.vbs's vpmFlips wraps as it does the other two
+Strs up_flipper_subs(const json::Value& m) {
+    const string f = up_flipper(m);
+    if (f.empty()) return {};
+    return {UP_FLIP_MARK,
+            "Sub SolULFlipper(Enabled)",
+            "\tIf Enabled Then",
+            "\t\tPlaySoundAt \"fx_Flipperup\", " + f + " : " + f + ".RotateToEnd",
+            "\tElse",
+            "\t\tPlaySoundAt \"fx_Flipperdown\", " + f + " : " + f + ".RotateToStart",
+            "\tEnd If",
+            "End Sub",
+            ""};
+}
+
+// the solenoid whose callback is the pizza disc's magnet, or -1
+int pizza_magnet_sol(const json::Value& m) {
+    for (auto& [num, s] : m["solenoids"].obj)
+        if (num != "_" && s.type == json::Value::Object && s["callback"].str == "PadPizzaMagnet") return atoi(num.c_str());
+    return -1;
+}
+
+// PizzaTrigger feeds the turntable and the magnet both. While the magnet is on, the balls on the
+// disc are the magnet's alone: core.vbs's turntable throws every ball off a magnet that does not
+// snap it to the centre (PAD-1950)
+Strs pizza_magnet_subs(const json::Value& m) {
+    if (pizza_magnet_sol(m) < 0) return {};
+    return {PIZZA_MAG_MARK,
+            "Sub PizzaTrigger_Hit",
+            "\tpadPizzaMag.AddBall ActiveBall",
+            "\tIf Not padPizzaMag.MagnetOn Then ttPizza.AddBall ActiveBall",
+            "End Sub",
+            "Sub PizzaTrigger_UnHit",
+            "\tttPizza.RemoveBall ActiveBall",
+            "\tpadPizzaMag.RemoveBall ActiveBall",
+            "End Sub",
+            "' the PIZZA MAGNET coil: the balls on the disc stay put while it holds, and",
+            "' the spinning disc throws them off again once it lets go",
+            "Sub PadPizzaMagnet(Enabled)",
+            "\tDim b",
+            "\tpadPizzaMag.MagnetOn = Enabled",
+            "\tFor Each b In padPizzaMag.Balls",
+            "\t\tIf Enabled Then ttPizza.RemoveBall b Else ttPizza.AddBall b",
+            "\tNext",
+            "End Sub",
+            ""};
+}
+
+// LampFlasher's closing blocks: each moved object's on and off lines under its own LED
+// (lamp_flasher_objects, PAD-1963)
+struct Moved { Strs on, off; };
+Strs moved_flasher_lines(const std::map<int, Moved>& moved) {
+    Strs out;
+    if (!moved.empty()) out.push_back(ORBIT_MARK);
+    for (auto& [lamp, mv] : moved) {
+        out.push_back(fmt("If LampState(%d) = 1 Then", lamp));
+        for (auto& l : mv.on) out.push_back("\t" + l);
+        if (!mv.off.empty()) {
+            out.push_back("Else");
+            for (auto& l : mv.off) out.push_back("\t" + l);
+        }
+        out.push_back("End If");
+    }
+    return out;
+}
+
 string lair_post_name(const json::Value& m) {
     const auto& lane = m["lair_lane"];
     return truthy(lane.get("trigger")) && lane["post"].get("name") ? lane["post"]["name"].str : "";
@@ -202,6 +304,7 @@ Strs lair_subs(const json::Value& m, const std::vector<int>& van) {
             "Sub PadLairIn(aTrigger)",
             fmt("\tIf ActiveBall.VelY > 0 And Not padLairHeld And bsVan.Balls + padVanFalling < %d Then", n),
             fmt("\t\t%s.Enabled = True", p),
+            "\t\tpadLairArmT = GameTime",
             fmt("\t\tvpmTimer.AddTimer %d, \"PadLairDisarm '\"", LAIR_ARM_MS),
             "\tEnd If",
             "End Sub",
@@ -241,11 +344,33 @@ Strs pad_subs(const json::Value& m) {
     for (size_t k = 0; k < up.size(); k++)
         append(up_sw, {fmt("\tIf padVanUp >= %zu Then", k + 1), fmt("\t\tController.Switch(%d) = 1", up[k]), "\tElse",
                        fmt("\t\tController.Switch(%d) = 0", up[k]), "\tEnd If"});
-    bool faces = false;
-    for (auto& [k, v] : m["retrofit_lights"]["lights"].obj)
-        if (starts(k, "PadTurtle")) faces = true;
+    std::set<int> flash;
+    for (auto& [k, v] : m["lamp_flasher_numbers"].obj)
+        if (!note(k)) flash.insert(v.i());
+    auto has_all = [&](const std::set<int>& want) { return std::includes(flash.begin(), flash.end(), want.begin(), want.end()); };
+    Strs overlays;
+    for (auto& [k, v] : m["lit_overlays"].obj)
+        if (!note(k)) overlays.push_back(k);
     Strs out = {"", "'---- UnSpike: what the SPIKE 2 machine drives that Data East's ROM did not ----"};
-    if (faces) out.push_back(FACE_MARK);
+    if (has_all(TURTLE_LAMPS)) out.push_back(FACE_MARK);
+    if (std::any_of(overlays.begin(), overlays.end(), [](const string& k) { return starts(k, "PadSign"); })) out.push_back(RAMP_MARK);
+    if (has_all(TRAINING_LAMPS)) out.push_back(DOME_MARK);
+    if (!overlays.empty())
+        append(out, {"' a lit panel of a sign (PAD-1914): shown while its LED is lit, hidden",
+                     "' when it goes out; set only when that changes",
+                     "Dim padOverlayLit : Set padOverlayLit = CreateObject(\"Scripting.Dictionary\")",
+                     "Sub PadLitOverlay(nr, obj)",
+                     "\tDim lit",
+                     "\tlit = (LampState(nr) <> 0)",
+                     "\tIf padOverlayLit.Exists(obj.Name) Then",
+                     "\t\tIf padOverlayLit(obj.Name) = lit Then Exit Sub",
+                     "\tElseIf Not lit Then",
+                     "\t\tExit Sub",
+                     "\tEnd If",
+                     "\tpadOverlayLit(obj.Name) = lit",
+                     "\tobj.Visible = lit",
+                     "End Sub",
+                     ""});
     append(out, {"' GI: the machine's GI LEDs; SolGi(True) puts the table's GI OUT",
                  "Sub PadGiTick",
                  "\tDim lit",
@@ -259,6 +384,8 @@ Strs pad_subs(const json::Value& m) {
                  "\tEnd If",
                  "End Sub",
                  ""});
+    append(out, up_flipper_subs(m));
+    append(out, pizza_magnet_subs(m));
     append(out, disc_subs(m));
     append(out, {fmt("' the lock's upper section (UPPER LOCK 1..%zu): a ball shot in rests on the", up.size()),
                  "' UPPER LOCK post. The game counts a lock there; a ball put straight into",
@@ -304,7 +431,9 @@ Strs pad_subs(const json::Value& m) {
                  "' core.vbs keeps 50 timers at most and drops the rest without a word. The game",
                  "' then fires the lock again and again, calls it a malfunction, and holds the",
                  "' next game back until Visual Pinball restarts (emulator). Every lock",
-                 fmt("' coil takes any step overdue by %d ms, and says so in the controller log", HEAL_MS),
+                 fmt("' coil, and the lamp tick, take any step overdue by %d ms and say so in the", HEAL_MS),
+                 "' controller log. Before PAD-1963 only the coils did: at game over the game",
+                 "' fires none, so a ball stayed hidden and came out in the next game's multiball",
                  "Sub PadVanHeal",
                  fmt("\tIf padVanComing > 0 And GameTime - padVanComeT > %d Then", HEAL_MS),
                  "\t\tpadVanComeT = GameTime",
@@ -315,8 +444,12 @@ Strs pad_subs(const json::Value& m) {
                  "\t\tpadVanFallT = GameTime",
                  "\t\tController.PadNote = \"lock: a ball rolling down never reached LOWER LOCK; put there now\"",
                  "\t\tPadVanLand",
-                 "\tEnd If",
-                 "End Sub",
+                 "\tEnd If"});
+    if (const string post = lair_post_name(m); !post.empty())
+        append(out, {fmt("\tIf %s.Enabled And Not padLairHeld And GameTime - padLairArmT > %d Then", post.c_str(), LAIR_ARM_MS + HEAL_MS),
+                     "\t\t" + post + ".Enabled = False        ' its disarm was lost: a ball coming up the lane would stop on it",
+                     "\tEnd If"});
+    append(out, {"End Sub",
                  "",
                  "Sub PadVanFlow",
                  "\tPadVanHeal",
@@ -434,6 +567,16 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
     entries(m["switch_extra"], [&](const string& k, const json::Value& v) { extra[lower(k)] = v.i(); });
     entries(m["lamp_flasher_numbers"], [&](const string& k, const json::Value& v) { flash[atoi(k.c_str())] = v.i(); });
     const std::vector<int> trough = sw_holds(m, "trough"), van = sw_holds(m, "van");
+    std::map<string, int> fobj;  // lamp_flasher_objects, lower case: the lamp that lights each
+    entries(m["lamp_flasher_objects"], [&](const string& k, const json::Value& v) { fobj[lower(k)] = v.i(); });
+    std::map<int, Moved> moved;  // lamp -> LampFlasher lines that follow their own LED
+    int fbranch = 0;             // inside LampFlasher: 1 the "on" half of an If LampState block, 2 the "off" half
+    const string ulflip = up_flipper(m);
+    const int pizza_sol = pizza_magnet_sol(m);
+    bool ulflip_said = false;
+    static const std::regex re_iflamp(R"(^if\s+lampstate)");
+    static const std::regex re_endif(R"(^end\s+if)");
+    static const std::regex re_obj(R"(^([A-Za-z0-9_]+)\s*\.)");
     static const std::regex sw_re(R"((PulseSw\s*\(?\s*|Controller\.Switch\s*\(\s*)(\d+)(\s*\)?))", RI);
     static const std::regex re_sub(R"(^(?:public |private )?sub\s+([A-Za-z0-9_]+))", RI);
     static const std::regex re_usegi(R"(^const usegi\s*=)");
@@ -501,15 +644,39 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
             std::smatch r;
             if (search(low, re_rom, &r)) out.push_back("PadB2SName = \"" + r[1].str() + "\"");  // the backglass knows the table by its ROM
             out.push_back("Dim bsTrough, bsVan, padVanUp, padVanComing, padVanFalling, padVanPost, padGiState, padDiscOn, "
-                          "padLairHeld, padVanComeT, padVanFallT");
+                          "padLairHeld, padVanComeT, padVanFallT, padPizzaMag, padULGame, padLairArmT");
             out.push_back("padVanUp = 0 : padVanComing = 0 : padVanFalling = 0 : padVanPost = False : "
                           "padGiState = -1 : padDiscOn = 0 : padLairHeld = False : "
-                          "padVanComeT = 0 : padVanFallT = 0");
+                          "padVanComeT = 0 : padVanFallT = 0 : padULGame = 0 : padLairArmT = 0");
             continue;
         }
         if (starts(low, "loadvpm ")) {
             out.push_back("LoadVPM \"01000000\",\"UnSpike.vbs\",3.10");
             continue;
+        }
+        if (low == ".createevents \"ttpizza\"" && pizza_sol >= 0) {
+            const string ind = lead(line);
+            append(out, {ind + "' UnSpike: PizzaTrigger_Hit / _UnHit feed the disc and its magnet (PAD-1950)",
+                         ind + "Set padPizzaMag = New cvpmMagnet",
+                         ind + fmt("padPizzaMag.InitMagnet PizzaTrigger, %d", PIZZA_MAG_STRENGTH),
+                         ind + "padPizzaMag.GrabCenter = False   ' PadPizzaMagnet (" + m["solenoids"][std::to_string(pizza_sol).c_str()]["name"].str + ") switches it"});
+            rep.push_back(fmt("pizza disc: a magnet on PizzaTrigger follows solenoid %d (PIZZA MAGNET)", pizza_sol));
+            continue;
+        }
+        // ---- the left flipper coil moves the lower left flipper only: the upper one has its own
+        // coil (up_flipper_subs, PAD-1952)
+        if (sub_low == "sollflipper" && !ulflip.empty()) {
+            const std::regex rot("\\s*:\\s*" + std::regex_replace(ulflip, std::regex(R"([.^$|()\[\]{}*+?\\])"), R"(\$&)") +
+                                     "\\.RotateTo(?:End|Start)\\b", RI);
+            const string nl = std::regex_replace(line, rot, "");
+            if (nl != line) {
+                out.push_back(nl);
+                if (!ulflip_said) {
+                    ulflip_said = true;
+                    rep.push_back("upper left flipper: " + ulflip + " follows solenoid 36 (UPPER LEFT FLIPPER), not the left flipper's");
+                }
+                continue;
+            }
         }
         if (starts(low, "vpmnudge.tiltswitch")) {
             out.push_back(fmt("\tvpmNudge.TiltSwitch\t\t= %d   ' TILT PENDULUM", m["cabinet"]["tilt"].i()));
@@ -560,6 +727,29 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
             continue;
         }
         if (sub_low == "lampflasher") {
+            if (match(low, re_iflamp)) fbranch = 1;
+            else if (low == "else") fbranch = fbranch ? 2 : 0;
+            else if (match(low, re_endif)) fbranch = 0;
+            std::smatch mo;
+            if (fbranch && std::regex_search(s, mo, re_obj)) {
+                auto fo = fobj.find(lower(mo[1].str()));
+                if (fo != fobj.end()) {
+                    (fbranch == 1 ? moved[fo->second].on : moved[fo->second].off).push_back(s);
+                    continue;
+                }
+            }
+            if (low == "end sub") {
+                append(out, moved_flasher_lines(moved));
+                for (auto& [lamp, mv] : moved) {
+                    std::set<string> names;
+                    for (const Strs* half : {&mv.on, &mv.off})
+                        for (auto& x : *half) {
+                            std::smatch nm;
+                            if (std::regex_search(x, nm, std::regex("^[A-Za-z0-9_]+"))) names.insert(nm[0].str());
+                        }
+                    rep.push_back(fmt("LampFlasher: %s follow lamp %d", join(Strs(names.begin(), names.end()), ", ").c_str(), lamp));
+                }
+            }
             line = sub_fn(line, re_lampstate, [&](const std::smatch& mm) {
                 auto f = flash.find(atoi(mm[1].str().c_str()));
                 if (f == flash.end()) {
@@ -607,7 +797,7 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
                          "\t' LOWER LOCK coil; the upper section is padVanUp (PadVanIn, PadVanDrop)",
                          "\tSet bsVan = New cvpmBallStack",
                          "\tbsVan.InitSw 0, " + join_ints(std::vector<int>(van7.begin(), van7.begin() + 7), ", "),
-                         "\tbsVan.InitKick sw41, 190, 7",
+                         "\tbsVan.InitKick " + van_exit_kick(m),
                          "\tbsVan.InitExitSnd SoundFX(\"solenoid\",DOFContactors), \"\""});
             continue;
         }
@@ -622,13 +812,18 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
         if (match(low, re_kdown)) {
             out.push_back(line);
             append(out, {string("\t") + PLUNGER_MARK, "\tIf keycode = LockBarKey Then", "\t\tController.Switch(swLaunch) = 1", "\tEnd If",
-                         "\tIf keycode = LeftFlipperKey Then", "\t\tController.Switch(swULFlip) = 1", "\tEnd If"});
+                         "\tIf keycode = LeftFlipperKey Then", "\t\tController.Switch(swULFlip) = 1"});
+            if (!ulflip.empty()) append(out, {"\t\tpadULGame = vpmFlips.SolState(2)   ' the game holds it up already", "\t\tvpmFlips.FlipUL True"});
+            out.push_back("\tEnd If");
             continue;
         }
         if (match(low, re_kup)) {
             out.push_back(line);
             append(out, {"\tIf keycode = LockBarKey Then", "\t\tController.Switch(swLaunch) = 0", "\tEnd If",
-                         "\tIf keycode = LeftFlipperKey Then", "\t\tController.Switch(swULFlip) = 0", "\tEnd If"});
+                         "\tIf keycode = LeftFlipperKey Then", "\t\tController.Switch(swULFlip) = 0"});
+            if (!ulflip.empty())
+                append(out, {"\t\tvpmFlips.FlipUL False", "\t\tIf padULGame And vpmFlips.SolState(2) Then SolULFlipper True   ' still held by the game"});
+            out.push_back("\tEnd If");
             continue;
         }
 
@@ -739,7 +934,133 @@ bool retrofit_light(const Bytes& src, const string& name, const json::Value& v, 
     return !item.empty();
 }
 
-bool retrofit_items(const Table& t, const json::Value& m, std::vector<Bytes>& items, string& err) {
+// the part of a primitive's mesh whose picture lies inside `box` (u0, v0, u1, v1): each triangle
+// clipped to the box in UV space, every attribute of a cut point taken along its edge. A vertex is
+// Visual Pinball's 8 floats (x, y, z, nx, ny, nz, u, v)
+using Vert = std::array<double, 8>;
+void clip_mesh(const std::vector<Vert>& verts, const std::vector<uint32_t>& idx, const double box[4], std::vector<Vert>& ov,
+               std::vector<uint32_t>& oi) {
+    const struct { int axis; double edge; int sign; } planes[] = {{6, box[0], 1}, {6, box[2], -1}, {7, box[1], 1}, {7, box[3], -1}};
+    for (size_t k = 0; k + 2 < idx.size(); k += 3) {
+        std::vector<Vert> poly = {verts[idx[k]], verts[idx[k + 1]], verts[idx[k + 2]]};
+        for (auto& pl : planes) {
+            std::vector<Vert> cut;
+            for (size_t j = 0; j < poly.size(); j++) {
+                const Vert &a = poly[j], &b = poly[(j + 1) % poly.size()];
+                const double da = pl.sign * (a[pl.axis] - pl.edge), db = pl.sign * (b[pl.axis] - pl.edge);
+                if (da >= 0) cut.push_back(a);
+                if ((da >= 0) != (db >= 0)) {
+                    const double t = da / (da - db);
+                    Vert c;
+                    for (int q = 0; q < 8; q++) c[q] = a[q] + t * (b[q] - a[q]);
+                    cut.push_back(c);
+                }
+            }
+            poly.swap(cut);
+            if (poly.size() < 3) break;
+        }
+        if (poly.size() < 3) continue;
+        const uint32_t base = uint32_t(ov.size());
+        ov.insert(ov.end(), poly.begin(), poly.end());
+        for (uint32_t j = 1; j + 1 < poly.size(); j++) oi.insert(oi.end(), {base, base + j, base + j + 1});  // a fan keeps the winding
+    }
+}
+
+// a zlib stream of stored blocks (Visual Pinball inflates any valid zlib stream)
+Bytes zlib_store(const Bytes& d) {
+    Bytes o = "\x78\x01";
+    size_t i = 0;
+    do {
+        const size_t n = std::min<size_t>(65535, d.size() - i);
+        o += char(i + n == d.size() ? 1 : 0);
+        o += char(n & 255);
+        o += char(n >> 8);
+        o += char(~n & 255);
+        o += char((~n >> 8) & 255);
+        o += d.substr(i, n);
+        i += n;
+    } while (i < d.size());
+    uint32_t a = 1, b = 0;
+    for (unsigned char c : d) {
+        a = (a + c) % 65521;
+        b = (b + a) % 65521;
+    }
+    const uint32_t ad = b << 16 | a;
+    for (int k = 3; k >= 0; k--) o += char(ad >> (k * 8) & 255);
+    return o;
+}
+
+// PAD-1914: a lit copy of part of a sign. `src` is the sign primitive; the copy keeps only the part
+// of its picture in v["uv"], sits `lift` over its face, draws additively and unlit, is not static,
+// and starts hidden: the lamp sub shows it while its LED is lit (PadLitOverlay)
+bool lit_overlay(const Bytes& src, const string& name, const json::Value& v, Bytes& item, string& err) {
+    std::map<string, Bytes> rec;
+    for (auto& r : item_records(src, 4)) rec.emplace(r.tag, r.payload);
+    auto i32_of = [&](const char* tag) {
+        int32_t x = 0;
+        if (rec[tag].size() >= 4) memcpy(&x, rec[tag].data(), 4);
+        return x;
+    };
+    const int nv = i32_of("M3VN"), ni = i32_of("M3FN");
+    Bytes vb, ib;
+    if (!zlib_inflate(rec["M3CX"], vb) || !zlib_inflate(rec["M3CI"], ib) || nv <= 0 || ni <= 0 || vb.size() < size_t(nv) * 32) {
+        err = name + ": " + v["clone"].str + " has no compressed mesh to cut";
+        return false;
+    }
+    std::vector<Vert> verts(nv);
+    for (int k = 0; k < nv; k++)
+        for (int q = 0; q < 8; q++) {
+            float f;
+            memcpy(&f, vb.data() + k * 32 + q * 4, 4);
+            verts[k][q] = f;
+        }
+    const bool wide16 = ib.size() == size_t(ni) * 2;
+    if (!wide16 && ib.size() < size_t(ni) * 4) { err = name + ": " + v["clone"].str + "'s mesh indices are short"; return false; }
+    std::vector<uint32_t> idx(ni);
+    for (int k = 0; k < ni; k++) {
+        if (wide16) { uint16_t x; memcpy(&x, ib.data() + k * 2, 2); idx[k] = x; }
+        else memcpy(&idx[k], ib.data() + k * 4, 4);
+        if (idx[k] >= uint32_t(nv)) { err = name + ": " + v["clone"].str + "'s mesh is not whole"; return false; }
+    }
+    const double box[4] = {v["uv"][0].d(), v["uv"][1].d(), v["uv"][2].d(), v["uv"][3].d()};
+    std::vector<Vert> cv;
+    std::vector<uint32_t> ci;
+    clip_mesh(verts, idx, box, cv, ci);
+    if (ci.empty()) { err = name + ": nothing of the picture lies in its uv"; return false; }
+    const double lift = v.get("lift") ? v["lift"].d() : 0.05;
+    Bytes nvb, nib;
+    for (auto& p : cv) {
+        const float f[8] = {float(p[0] + lift * p[3]), float(p[1] + lift * p[4]), float(p[2] + lift * p[5]),
+                            float(p[3]), float(p[4]), float(p[5]), float(p[6]), float(p[7])};
+        nvb.append(reinterpret_cast<const char*>(f), 32);
+    }
+    for (uint32_t x : ci) {
+        if (cv.size() < 65536) { const uint16_t h = uint16_t(x); nib.append(reinterpret_cast<const char*>(&h), 2); }
+        else nib.append(reinterpret_cast<const char*>(&x), 4);
+    }
+    const Bytes cx = zlib_store(nvb), cj = zlib_store(nib);
+    std::map<string, Bytes> fields = {
+        {"M3VN", i32(int32_t(cv.size()))}, {"M3CY", i32(int32_t(cx.size()))}, {"M3CX", cx},
+        {"M3FN", i32(int32_t(ci.size()))}, {"M3CJ", i32(int32_t(cj.size()))}, {"M3CI", cj},
+        {"TVIS", i32(0)},                    // hidden until its LED lights
+        {"ISTO", i32(0)},                    // not a toy
+        {"CLDR", i32(0)}, {"HTEV", i32(0)},  // never in the ball's way
+        {"ADDB", i32(1)}};                   // adds its light to the sign under it
+    // as bright as its picture, whatever the GI: DILT (10.8's float) or the older DILI
+    fields[rec.count("DILT") ? "DILT" : "DILI"] = f32(1.0f);
+    // not static: Visual Pinball draws a static primitive once, up front, so one shown later never appears
+    if (rec.count("STRE")) fields["STRE"] = i32(0);
+    if (v.get("COLR")) fields["COLR"] = i32(int32_t(v["COLR"].i()));
+    float x = 0, y = 0;
+    if (rec.count("VPOS") && rec["VPOS"].size() >= 8) {
+        memcpy(&x, rec["VPOS"].data(), 4);
+        memcpy(&y, rec["VPOS"].data() + 4, 4);
+    }
+    item = set_fields(clone_item(src, name, x, y), fields, err);
+    return !item.empty();
+}
+
+bool retrofit_items(const Table& t, const json::Value& m, std::vector<Bytes>& items, Strs& rep, string& err) {
     std::map<string, std::pair<string, const Bytes*>> by_name;  // lower-case names
     for (auto& d : t.items) {
         const ItemInfo ii = item_info(d);
@@ -753,6 +1074,18 @@ bool retrofit_items(const Table& t, const json::Value& m, std::vector<Bytes>& it
         }
         return it->second.second;
     };
+    for (auto& [name, v] : m["lit_overlays"].obj) {
+        if (note(name)) continue;
+        if (!by_name.count(lower(v["clone"].str))) {  // another cut of the table, without that sign
+            rep.push_back(name + " left out: the table has no " + v["clone"].str + " to light");
+            continue;
+        }
+        const Bytes* src = source(v["clone"].str, "Primitive");
+        if (!src) return false;
+        Bytes item;
+        if (!lit_overlay(*src, name, v, item, err)) return false;
+        items.push_back(item);
+    }
     const auto& rl = m["retrofit_lights"];
     for (auto& [name, v] : rl["lights"].obj) {
         string clone = v.get("clone") ? v["clone"].str : rl["clone"].str;
@@ -778,6 +1111,14 @@ bool retrofit_items(const Table& t, const json::Value& m, std::vector<Bytes>& it
         if (item.empty()) return false;
         items.push_back(item);
     }
+    if (truthy(m.get("van_exit"))) {  // where the lock lets its balls out: a hidden kicker that never catches one
+        const auto& ex = m["van_exit"];
+        const Bytes* src = source(ex["clone"].str, "Kicker");
+        if (!src) return false;
+        Bytes item = set_fields(clone_item(*src, ex["name"].str, ex["at"][0].d(), ex["at"][1].d()), {{"EBLD", i32(0)}, {"TMON", i32(0)}}, err);
+        if (item.empty()) return false;
+        items.push_back(item);
+    }
     for (auto& [name, v] : m["retrofit_timers"].obj) {
         if (note(name)) continue;
         const Bytes* src = source(v["clone"].str, "Timer");
@@ -796,7 +1137,7 @@ bool patch_turtles(const Table& t, const json::Value& m, Patched& out, std::stri
     if (!patch_script(t.script(), m, text, out.report, err)) return false;
     out.script = mute_music(text, out.report);
     out.streams = mute_sounds(t, m, out.report);
-    return retrofit_items(t, m, out.items, err);
+    return retrofit_items(t, m, out.items, out.report, err);
 }
 
 }  // namespace unspike::vpx

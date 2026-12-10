@@ -1,4 +1,5 @@
 {
+  "dof_only_solenoids": {"900": [1, 0]},
   "_": [
     "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its godzilla_le.vpxmap.json, which UnSpike's",
     "patcher (src/vpx/patch_godzilla.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
@@ -16,7 +17,15 @@
   "patcher": "patch_godzilla.py",
   "patcher_takes_map": true,
   "output": "Godzilla limited edition (UnSpike).vpx",
-  "table": {"name": "Godzilla Limited Edition v2.6", "by": "marty02", "where": "VPUniverse", "url": "https://vpuniverse.com/files/file/8449-godzilla-limited-edition/"},
+  "table": {
+    "name": "Godzilla Limited Edition v2.6",
+    "by": "marty02",
+    "where": "VPUniverse",
+    "url": "https://vpuniverse.com/files/file/8449-godzilla-limited-edition/",
+    "vpx_compatibility": {
+      "10.9-bgfx": {"status": "verified", "note": "Desktop play on VPX 10.9.0.7122. See the native test catalog for scope."}
+    }
+  },
   "game_on": {
     "_": "a synthetic solenoid for core.vbs's GameOnSolenoid (UseSolenoids=2, fast flips): ON while the flipper coils' board rules are armed",
     "number": 40, "coils": [[8, 5], [8, 0]]
@@ -70,8 +79,8 @@
     "7":  {"coil": [9, 1], "name": "VUK", "callback": null},
     "8":  {"coil": [9, 2], "name": "SHIELD MOTOR", "callback": null},
     "9":  {"coil": [8, 7], "name": "POP BUMPER", "callback": null},
-    "10": {"coil": [8, 2], "name": "RIGHT SLINGSHOT", "callback": null},
-    "11": {"coil": [8, 3], "name": "LEFT SLINGSHOT", "callback": null},
+    "10": {"coil": [8, 2], "name": "RIGHT SLINGSHOT", "callback": null, "dof": 13},
+    "11": {"coil": [8, 3], "name": "LEFT SLINGSHOT", "callback": null, "dof": 12},
     "46": {"coil": [8, 0], "name": "RIGHT FLIPPER", "callback": "SolRFlipper"},
     "48": {"coil": [8, 5], "name": "LEFT FLIPPER", "callback": "SolLFlipper"},
     "36": {"coil": [8, 6], "name": "UP LEFT FLIP", "callback": "SolULFlipper"}

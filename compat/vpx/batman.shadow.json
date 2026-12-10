@@ -1,4 +1,5 @@
 {
+  "dof_only_solenoids": {"900": [1, 0]},
   "_": [
     "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its batman.shadow.json, which UnSpike's",
     "patcher (src/vpx/patch_shadow.cpp) and controller (src/vpx/controller.cpp) read compiled in.",

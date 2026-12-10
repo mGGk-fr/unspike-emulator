@@ -1,4 +1,17 @@
 {
+  "dof_only_solenoids": {"_": "Metallica Remastered cabinet shaker, Stern driver 1-DR-0. The mtl_180h DOF row expects S8.", "8": [1, 0]},
+  "dof_only_lamps": {
+    "_": "METALLICA cabinet matrix letters in order, addressed by DOF L901–L909.",
+    "901": [9, 46],
+    "902": [9, 47],
+    "903": [9, 48],
+    "904": [9, 49],
+    "905": [9, 50],
+    "906": [9, 51],
+    "907": [9, 52],
+    "908": [9, 53],
+    "909": [9, 54]
+  },
   "_": [
     "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its metallica_spike.vpxmap.json, which UnSpike's",
     "patcher (src/vpx/patch_metallica.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
