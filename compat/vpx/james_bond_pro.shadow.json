@@ -1,6 +1,7 @@
 {
   "dof_only_solenoids": {"900": [1, 0]},
   "_": [
+    "UnSpike (not in spike2-vpx 0.8.5): the plunger key pulls the table's plunger and the Action Button is the lockbar key, as PAD-1128 did for JAWS and Jurassic Park; spike2-vpx gave the plunger key to the Action Button, so the manual plunger never pulled. Keep this on the next import of the maps.",
     "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its james_bond_pro.shadow.json, which UnSpike's",
     "patcher (src/vpx/patch_shadow.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
     "james_bond_pro on marty & jpsalas's 'BOND for VISUAL PINBALL X 10.7' 4.3 (bond.vpx, PAD-900):",
@@ -44,7 +45,7 @@
   "cabinet": {
     "start": 1036,
     "launch": 1034,
-    "launch_key": "PlungerKey",
+    "launch_key": "LockBarKey",
     "tilt": 1038,
     "slam": 1045,
     "left_flipper": 1063,
@@ -57,7 +58,7 @@
     "StartGameKey",
     "AddCreditKey",
     "AddCreditKey2",
-    "PlungerKey"
+    "LockBarKey"
   ],
   "switches": {
     "_": "object -> Spike 2 switch id; event hit (pulse), hold (Hit/UnHit), spin, slingshot. GUESS = placed by the table's geometry, not seen on the machine",
@@ -1411,6 +1412,7 @@
     "RightSlingShot"
   ],
   "repatch": [
+    {"old": "If KeyCode = PlungerKey Then Controller.Switch(1034) = True", "why": "the plunger key pressed the Action Button: only the auto plunger launched, and the manual plunger never pulled", "since": "UnSpike, as PAD-1128: the plunger key pulls the table's plunger, the Action Button is the lockbar key"},
     {"old": "Sub swPlungerRest_UnHit : Controller.Switch(1065) = False : swPlungerRest_UnHit_orig : End Sub", "why": "the table's own rules ran at every launch: its skill shot, songs and light effects, over the machine's lights", "since": "PAD-1099: the plunger lane's own subs stay out of the way"},
     {"old": "Sub swPlungerRest_Hit : Controller.Switch(1065) = True : swPlungerRest_Hit_orig : End Sub", "why": "the table's own rules ran at every launch: its skill shot, songs and light effects, over the machine's lights", "since": "PAD-1099: the plunger lane's own subs stay out of the way"},
     {"old": "If o.ColorFull <> v Then o.ColorFull = v", "why": "its colour inserts (the shot arrows and the like) never light", "since": "PAD-1113: a light's colour is read the way Visual Pinball hands it over"}
