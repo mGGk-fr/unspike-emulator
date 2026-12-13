@@ -95,7 +95,7 @@ The file name is only a hint: UnSpike matches the image by size (7,861,174,272 b
 
 SPIKE 3 cards are not supported: their partitions are encrypted with a key kept inside the machine.
 
-**Tables.** The patcher has all 34 table maps of spike2-vpx 0.8.5 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out, batched controller calls included. A title plays once its card image is in `compat/roms.ini` too, and today all 19 do. Stranger Things LE, Venom Pro and JAWS Pro are recognised cards without a table map.
+**Tables.** The patcher has all 34 table maps of spike2-vpx 0.8.5 built in, for 19 Stern games, plus the Dungeons & Dragons LE map, which is not listed: like spike2-vpx, UnSpike carries it for a private fan table that has no public release. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out, batched controller calls included. A title plays once its card image is in `compat/roms.ini` too, and today all 19 do. Stranger Things LE, Venom Pro and JAWS Pro are recognised cards without a table map.
 
 | Stern game | Table release | Kind |
 |---|---|---|
@@ -131,27 +131,27 @@ Not done yet:
 
 ## UnSpike and spike2-vpx
 
-Two approaches to the same goal: playing the game from your own SPIKE 2 card in a Visual Pinball table. [spike2-vpx](https://github.com/ajbergh/spike2-vpx) by A. J. Bergh hosts the card in a WSL 2 Linux runtime; UnSpike hosts it in a native Windows process. UnSpike reuses spike2-vpx's table maps and hardware shim.
+Two approaches to the same goal: playing the game from your own SPIKE 2 card in a Visual Pinball table. [spike2-vpx](https://github.com/ajbergh/spike2-vpx) by A. J. Bergh hosted the card in a WSL 2 Linux runtime up to 0.7.2; since 0.8.0 it runs natively on Windows too, on `s2v-engine.exe`, UnSpike 1.0.0's engine with spike2-vpx's own patch, and it has a Linux build. UnSpike reuses spike2-vpx's table maps and hardware shim.
 
 | | UnSpike | spike2-vpx |
 |---|---|---|
-| How the game runs | The card's ARM programs are recompiled to x64 (dynarmic) inside one Windows process; Linux system calls are translated to Win32 | A Linux runtime in WSL 2; the card's ARM programs run inside a chroot |
-| Windows requirements | Windows 10/11 64-bit | Windows 10 build 19044+ x64, WSL 2, hardware virtualization |
-| Administrator rights | Not used; the VPX connector is registered for the current user | Requested at setup (Virtual Machine Platform, WSL, controller registration) |
-| Installation | A folder to unzip; it can be moved or copied | A Windows installer; separate folders for the WSL runtime and the card cache |
-| Card image | Read in place from `roms\`; recognised by size and MD5 | Imported into a card cache (raw images or ZIP); option to get the image from Stern |
+| How the game runs | The card's ARM programs are recompiled to x64 (dynarmic) inside one Windows process; Linux system calls are translated to Win32 | The same engine (`s2v-engine.exe`, UnSpike 1.0.0 patched); 0.7.x and earlier used a Linux runtime in WSL 2 |
+| Systems | Windows 10/11 64-bit | Windows 10 build 19044+ x64; Linux x64 (VPX 10.9 plugin) |
+| Administrator rights | Not used; the VPX connector is registered for the current user | Not needed: a per-user installation |
+| Installation | A folder to unzip; it can be moved or copied | A Windows installer (unsigned), or a Linux archive |
+| Card image | Read in place from `roms\`; recognised by size and MD5 | A `.raw` is read in place, a ZIP is unpacked into a sparse cache; option to get the image from Stern |
 | Visual Pinball X connector | `UnSpike.Controller` | `Spike2Vpx.Controller` |
 | Tables mapped | 19 titles (34 maps), the same as spike2-vpx 0.8.5; a title plays once its card is known (28 cards today) | 19 titles (34 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
-| VR | — | VPX OpenGL build, Stern LCD in the VR backbox |
+| VR | — | VPX 10.8 OpenGL (OpenVR) or 10.9 BGFX (OpenXR), Stern LCD in the VR backbox |
 | DOF | The machine's S/L/W and the script's E events, through libdof or DirectOutput | The same, plus cabinet buttons, shaker, Stern overlays |
 | Cabinet lighting | — | Expression lighting (blades, speakers, topper) |
 | Front ends | — | Launch script export (LaunchBox and others) |
-| Written in | C++ | Python (Tk app) with C guest libraries |
-| Version | 1.0.0 | 0.6.1 |
+| Written in | C++ | Python (Tk app), UnSpike's C++ engine and C guest libraries |
+| Version | 1.1.0 | 0.8.5 |
 | Licence | MIT | MIT |
 
-From each project's documentation, spike2-vpx v0.6.1 and UnSpike 1.0.0.
+From each project's documentation, spike2-vpx v0.8.5 and UnSpike 1.1.0.
 
 ## Installation
 

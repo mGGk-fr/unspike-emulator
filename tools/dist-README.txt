@@ -33,7 +33,8 @@ Visual Pinball X tables
 UnSpike can drive a Visual Pinball X table instead of Visual PinMAME: the
 SPIKE 2 game runs in UnSpike, the table is its playfield. Tables that play
 today, each with its card image in roms\:
-  - marty02's "Godzilla Limited Edition" v2.6 (VPUniverse)
+  - marty02's "Godzilla Limited Edition" v2.6, or its "Godzilla 70th
+    Anniversary Premium" v3.1 (VPUniverse)
       card: Godzilla (Limited Edition) 1.16.0
   - Daphishbowl and Mr H.'s "Batman 66" 1.1.0 (VPUniverse)
       card: Batman 66 1.14.0
@@ -43,9 +44,9 @@ today, each with its card image in roms\:
       card: Foo Fighters (Limited Edition) 1.05.0 (a 16 GB card)
   - marty & jpsalas's "The Mandalorian" script v4.0 (VPUniverse)
       card: The Mandalorian (Limited Edition) 1.45.0
-  - Allknowing2012's "Aerosmith (Original 2021)" 1.01
+  - Allknowing2012's "Aerosmith Pro Sterntribute 2017" 1.02 with VR (VPUniverse)
       card: Aerosmith (Pro) 1.16.0
-  - jpsalas's "JP's Deadpool" 6.1.0 (VPForums), or masonm's
+  - jpsalas's "JP's Deadpool" 7.0.1, 7.0.0 or 6.1.0 (VPForums), or masonm's
     "Deadpool v610 nfozzy Color Rush" 1.0.0 (VPUniverse)
       card: Deadpool (Pro) 1.16.0
   - Pincredibles' "Guardians of the Galaxy" 2.1.1 (VPUniverse)
@@ -77,7 +78,7 @@ today, each with its card image in roms\:
     "The Munsters Pro MOD" 1.0.0 (VPUniverse)
       card: The Munsters (Pro) 1.28.0
   - Bigus / Cheese3075's "TMNT (Stern-Data East mash-up)" v2.86d (VPUniverse)
-      card: Teenage Mutant Ninja Turtles (Pro / LE) 1.59.0
+      card: Teenage Mutant Ninja Turtles (Pro) 1.59.0
   - Msaint30's "TMNT LE with Glider" (Google Drive), made on the v2.86d
     download above: choose the author's table, then that download
       card: Teenage Mutant Ninja Turtles (LE) 1.59.0 (no game starts on it yet)
