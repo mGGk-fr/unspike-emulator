@@ -50,6 +50,7 @@
 #include "rom_import.h"
 #include "unspike_vbs.h"  // kUnSpikeVbs: compat/vpx/UnSpike.vbs
 #include "../vpx/patch_table.h"
+#include "../vpx/b2s_settings.h"
 
 #include <dwmapi.h>
 #include <uxtheme.h>
@@ -74,7 +75,7 @@ enum : int {
     ID_MENU_TEST, ID_MENU_ADD, ID_MENU_TABLES, ID_MENU_CONFIG, ID_MENU_ABOUT, ID_MENU_EXIT, ID_BACK,
     ID_OPEN_ROOT, ID_OPEN_LOGS, ID_OPEN_LICENSES,
     ID_KEYLIST, ID_KEY_CHANGE, ID_KEY_CLEAR, ID_KEY_RESET, ID_OPEN_KEYS,
-    ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH, ID_AZAHAR,
+    ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH, ID_AZAHAR, ID_DOF, ID_DOF_B2S,
     ID_WZ_LIST, ID_WZ_TABLES, ID_WZ_LINK, ID_WZ_PICK, ID_WZ_PICK_IMG, ID_WZ_PREV, ID_WZ_NEXT, ID_WZ_CANCEL, ID_WZ_OPEN, ID_WZ_COPY,
     ID_WZ_REPORT, ID_WZ_PATH,
     ID_TABLES_LIST, ID_TABLES_DETAIL, ID_TABLES_UPDATE, ID_TABLES_UPDATE_ALL, ID_PERF, ID_HWVIDEO,
@@ -184,6 +185,11 @@ std::wstring cfg_file() { return in_root(L"config\\launcher.ini"); }
 std::wstring cfg_get(const wchar_t* key, const wchar_t* def) { return ini_read(cfg_file(), L"launcher", key, def); }
 void cfg_set(const wchar_t* key, const std::wstring& v) {
     WritePrivateProfileStringW(L"launcher", key, v.c_str(), cfg_file().c_str());
+}
+// [dof]: backend = off | auto | libdof | legacy, dll = a dof64.dll, b2s_backglass = on | off
+std::wstring dof_get(const wchar_t* key, const wchar_t* def) { return ini_read(cfg_file(), L"dof", key, def); }
+void dof_set(const wchar_t* key, const std::wstring& v) {
+    WritePrivateProfileStringW(L"dof", key, v.c_str(), cfg_file().c_str());
 }
 
 // --- compatibility list ----------------------------------------------------------
@@ -400,6 +406,7 @@ void start_scan() {
 // --- window state ----------------------------------------------------------------
 HINSTANCE g_inst;
 HWND g_list, g_log, g_status, g_filter, g_display, g_splash, g_verbose, g_strace, g_perf, g_hwvideo, g_hz, g_azahar, g_extra;
+HWND g_dof, g_dof_b2s;  // Config > Visual Pinball: UnSpike's DOF host (unspike-vpx.dll reads [dof])
 HWND g_start, g_stop, g_rescan, g_open_roms, g_open_nvram, g_clear, g_info;
 namespace ui {  // the toggles (Config page), drawn by the window
 bool on(HWND h);
@@ -490,6 +497,16 @@ void update_buttons() {
 }
 
 // --- settings --------------------------------------------------------------------
+// spike2-vpx 0.8.5: while UnSpike drives DOF, B2S.Server keeps the backglass but loads no plugin
+// (ArePluginsOn 0 in the vpx folder's B2STableSettings.xml, where UnSpike's prepared tables are);
+// with DOF off its DirectOutput plugin has the cabinet again. A shadow table's B2S.Server starts
+// before UnSpike's DOF, so it reads what this leaves there.
+void sync_b2s_plugins() {
+    const std::wstring vpx_dir = in_root(L"vpx");
+    if (GetFileAttributesW(vpx_dir.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    const bool unspike_dof = dof_get(L"backend", L"off") != L"off" && dof_get(L"b2s_backglass", L"on") != L"off";
+    unspike::b2s::set_plugins(vpx_dir, !unspike_dof);
+}
 void load_settings() {
     ui::set_on(g_display, cfg_get(L"display", L"1") == L"1");
     ui::set_on(g_splash, cfg_get(L"splash", L"1") == L"1");  // on by default
@@ -500,6 +517,9 @@ void load_settings() {
     ui::set_on(g_hz, cfg_get(L"hz", L"60") == L"50");
     ui::set_on(g_azahar, cfg_get(L"jit", L"vita3k") == L"azahar");
     SetWindowTextW(g_extra, cfg_get(L"extra_env", L"").c_str());
+    ui::set_on(g_dof, dof_get(L"backend", L"off") != L"off");
+    ui::set_on(g_dof_b2s, dof_get(L"b2s_backglass", L"on") == L"off");
+    sync_b2s_plugins();
 }
 void save_settings() {
     cfg_set(L"display", ui::on(g_display) ? L"1" : L"0");
@@ -511,6 +531,11 @@ void save_settings() {
     cfg_set(L"hz", ui::on(g_hz) ? L"50" : L"60");
     cfg_set(L"jit", ui::on(g_azahar) ? L"azahar" : L"vita3k");
     cfg_set(L"extra_env", get_text(g_extra));
+    // a backend set by hand (libdof, legacy) stays while DOF is on
+    if (!ui::on(g_dof)) dof_set(L"backend", L"off");
+    else if (dof_get(L"backend", L"off") == L"off") dof_set(L"backend", L"auto");
+    dof_set(L"b2s_backglass", ui::on(g_dof_b2s) ? L"off" : L"on");
+    sync_b2s_plugins();
     if (Rom r; selected_rom(r) && r.compat >= 0) cfg_set(L"last", r.path.empty() ? L"?" + r.name : r.path);
 }
 
@@ -1047,15 +1072,16 @@ bool write_unspike_vbs(const std::wstring& out_dir) {
     const bool ok = fwrite(kUnSpikeVbs, 1, sizeof kUnSpikeVbs, f) == sizeof kUnSpikeVbs;
     return fclose(f) == 0 && ok;
 }
+// `base`: the author's own table a map `builds_on` (src is then the download it is made on)
 PrepResult prepare_vpx_core(const std::wstring& src, const std::vector<std::string>& only,
-                            const unspike::vpx::Progress& progress = {}) {
+                            const unspike::vpx::Progress& progress = {}, const std::wstring& base = L"") {
     PrepResult r;
     const std::wstring out_dir = in_root(L"vpx");
     CreateDirectoryW(out_dir.c_str(), nullptr);
     auto step = [&](int i, int, const char* what) {
         if (progress) progress(i, kPrepSteps, what);
     };
-    r.ok = unspike::vpx::prepare_table(src, out_dir, r.prep, r.err, only, step);
+    r.ok = unspike::vpx::prepare_table(src, out_dir, r.prep, r.err, only, step, base);
     if (!r.ok) return r;
     step(kPrepSteps, 0, "Registering UnSpike.Controller");
     write_unspike_vbs(out_dir);
@@ -1160,10 +1186,23 @@ std::wstring prep_message(const PrepResult& r) {
 
 // Config > Prepare table (and the Tables page's): any table UnSpike has a map for
 void prepare_vpx() {
-    std::wstring src;
+    std::wstring src, base;
+    std::vector<std::string> only;
     if (!pick_vpx(src, L"Your copy of a table UnSpike supports (it is only read)")) return;
+    // an author's own table, made on another download (Msaint30's TMNT LE with Glider): that
+    // download is patched, and the author's changes merged in
+    if (unspike::vpx::TableInfo ti; unspike::vpx::author_table(src, ti)) {
+        const std::wstring q = L"This is " + widen(ti.describe) + L", made on " + widen(ti.from_describe) +
+                               L".\n\nUnSpike patches that original download and keeps the author's own changes on top. "
+                               L"Choose the original next." +
+                               (ti.from_url.empty() ? L"" : L"\n\nIt is at " + widen(ti.from_url));
+        if (MessageBoxW(g_wnd, q.c_str(), L"UnSpike for Visual Pinball", MB_ICONINFORMATION | MB_OKCANCEL) != IDOK) return;
+        base = src;
+        if (!pick_vpx(src, L"The original download: " + widen(ti.from_describe) + L" (it is only read)")) return;
+        only = {ti.stem};
+    }
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
-    const PrepResult r = prepare_vpx_core(src, {});
+    const PrepResult r = prepare_vpx_core(src, only, {}, base);
     SetCursor(old);
     tables_changed();
     MessageBoxW(g_wnd, prep_message(r).c_str(), L"UnSpike for Visual Pinball", r.ok ? MB_ICONINFORMATION : MB_ICONERROR);
@@ -1409,7 +1448,7 @@ void wz_rom_worker(std::wstring src, int ci) {
     PostMessageW(g_wnd, WM_APP_WIZARD, 1, 0);
 }
 
-void wz_table_worker(std::wstring src, std::vector<std::string> only) {
+void wz_table_worker(std::wstring src, std::vector<std::string> only, std::wstring base) {
     int prev = 0;
     std::wstring prev_what;
     auto progress = [&](int step, int steps, const char* what) {
@@ -1422,7 +1461,7 @@ void wz_table_worker(std::wstring src, std::vector<std::string> only) {
         g_wz_prog.steps = steps;
         wz_post(true);
     };
-    const PrepResult r = prepare_vpx_core(src, only, progress);
+    const PrepResult r = prepare_vpx_core(src, only, progress, base);
     {
         std::lock_guard lk(g_wz_mu);
         auto& p = g_wz_prog;
@@ -2095,6 +2134,11 @@ void layout() {
         row({g_open_root, g_open_roms, g_open_logs}, y);
         y += BH + S(12);
         section(y, L"VISUAL PINBALL  \x00B7  GODZILLA LE, BATMAN 66");
+        for (HWND t : {g_dof, g_dof_b2s}) {
+            place(t, M, y, cw, S(40));
+            y += S(44);
+        }
+        y += S(4);
         row({g_vpx_prepare, g_open_vpx}, y);
         y += BH + S(12);
         section(y, L"CABINET KEYS");
@@ -2312,6 +2356,12 @@ void create_controls() {
     g_azahar = toggle(L"Azahar CPU engine", have_azahar() ? L"Azahar's dynarmic. Off: Vita3K's dynarmic"
                                                           : L"unspike-azahar.exe is missing: Vita3K's dynarmic is used",
                       ID_AZAHAR);
+    g_dof = toggle(L"Cabinet toys (DOF)",
+                   L"UnSpike drives DOF from the machine: VPX 10.9's libdof, else DirectOutput. Off: the table's own",
+                   ID_DOF);
+    g_dof_b2s = toggle(L"No backglass with DOF",
+                       L"Fallback only: B2S.Server stays off. Normally it keeps the backglass with its plugins off",
+                       ID_DOF_B2S);
     g_extra = mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, ID_EXTRA);
     SendMessageW(g_extra, EM_SETCUEBANNER, TRUE, LPARAM(L"K=V K2=V2"));
     g_open_root = button(L"UnSpike", ID_OPEN_ROOT, L"\xE8B7");
@@ -2373,7 +2423,7 @@ void create_controls() {
                             g_wz_open, g_wz_copy, g_wz_report, g_wz_path};
     g_pages[PAGE_TEST] = {g_list, g_start, g_stop, g_rescan, g_open_nvram, g_status, g_filter, g_clear, g_log};
     g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_perf, g_hwvideo, g_hz, g_azahar, g_extra, g_open_root, g_open_roms,
-                            g_open_logs, g_vpx_prepare, g_open_vpx, g_open_keys};
+                            g_open_logs, g_dof, g_dof_b2s, g_vpx_prepare, g_open_vpx, g_open_keys};
     g_pages[PAGE_KEYS] = {g_keylist, g_key_change, g_key_clear, g_key_reset};
     g_pages[PAGE_ABOUT] = {g_about_text, g_open_licenses};
 }
@@ -2521,7 +2571,11 @@ void wz_sync() {
             next_ok = true;
         } else {
             const auto& t = w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)];
-            body = L"1. Download " + widen(t.describe) + L".\n2. Choose the .vpx: it is only read; the prepared copy goes in vpx\\.";
+            body = t.builds_on
+                       ? L"1. Download " + widen(t.describe) + L" (the link).\n2. Download " + widen(t.from_describe) +
+                             L", the table it is made on" + (t.from_url.empty() ? L"" : L": " + widen(t.from_url)) +
+                             L".\n3. Choose the author's .vpx, then the original: both are only read; the prepared copy goes in vpx\\."
+                       : L"1. Download " + widen(t.describe) + L".\n2. Choose the .vpx: it is only read; the prepared copy goes in vpx\\.";
             if (g_wz.table_ok && g_wz.bar == Bar::Off) {
                 const std::wstring behind = patch_behind(w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)]);
                 body = behind.empty() ? L"Already prepared: " + g_wz.vpx_path + L"\nNext, or choose the .vpx to prepare it again."
@@ -2767,9 +2821,18 @@ bool update_table_row(const TableRow& r, std::wstring& log) {
     }
     const std::wstring name = widen(r.map.name);
     PrepResult res;
+    // a table made on its author's own table needs that one too: the one it was made with, else asked for
+    std::wstring base = r.known ? r.rec.base : L"";
+    if (r.map.builds_on && (base.empty() || !file_exists(base))) {
+        const std::wstring title = L"Where is the author's table, " + widen(r.map.describe) + L"? (it is only read)";
+        if (!pick_vpx(base, title)) {
+            log += L"\x2717 " + name + L": the author's table was not chosen\n";
+            return false;
+        }
+    }
     auto run = [&](const std::wstring& src) {
         HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
-        res = prepare_vpx_core(src, {r.map.stem});
+        res = prepare_vpx_core(src, {r.map.stem}, {}, base);
         SetCursor(old);
     };
     const std::wstring known = r.known ? r.rec.source : L"";
@@ -2784,7 +2847,8 @@ bool update_table_row(const TableRow& r, std::wstring& log) {
     }
     if (!res.ok && ask) {
         const std::wstring title = (!known.empty() && !file_exists(known) ? L"Where is your copy of " : L"Your copy of ") +
-                                   widen(r.map.describe) + L" now? (it is only read)";
+                                   (r.map.builds_on ? widen(r.map.from_describe) : widen(r.map.describe)) +
+                                   L" now? (it is only read)";
         std::wstring src;
         if (pick_vpx(src, title)) run(src);
         else if (res.err.empty()) res.err = "no table chosen";
@@ -2862,15 +2926,32 @@ void wz_pick(bool image = false) {
         wz_begin(Wz::Rom, L"Source: " + src);
         wz_start(wz_rom_worker, src, w->compat);
     } else if (g_wz.step == WZ_TABLE) {
-        if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0", L"The table you downloaded (it is only read)",
-                       L"vpx_source_dir", src))
-            return;
+        if (w->tables.empty()) return;
+        const auto& sel = w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)];
         std::vector<std::string> only;
-        for (auto& t : w->tables) only.push_back(t.stem);
+        std::wstring base;
+        if (sel.builds_on) {
+            // the author's table first, then the original download it is made on
+            if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0",
+                           (L"The author's table you downloaded: " + widen(sel.name) + L" (it is only read)").c_str(),
+                           L"vpx_source_dir", base))
+                return;
+            if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0",
+                           (L"The original it is made on: " + widen(sel.from_describe) + L" (it is only read)").c_str(),
+                           L"vpx_source_dir", src))
+                return;
+            only = {sel.stem};
+        } else {
+            if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0", L"The table you downloaded (it is only read)",
+                           L"vpx_source_dir", src))
+                return;
+            for (auto& t : w->tables)
+                if (!t.builds_on) only.push_back(t.stem);
+        }
         g_wz.table_ok = false;
         g_wz.vpx_path.clear();
-        wz_begin(Wz::Table, L"Source: " + src);
-        wz_start(wz_table_worker, src, only);
+        wz_begin(Wz::Table, L"Source: " + src + (base.empty() ? L"" : L"\nThe author's table: " + base));
+        wz_start(wz_table_worker, src, only, base);
     }
     wz_sync();
 }
@@ -3224,6 +3305,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case ID_DISPLAY: case ID_SPLASH: case ID_VERBOSE: case ID_STRACE: case ID_PERF: case ID_HWVIDEO: case ID_HZ: case ID_AZAHAR:
+        case ID_DOF: case ID_DOF_B2S:
             if (HIWORD(w) == BN_CLICKED) save_settings();
             return 0;
         case ID_EXTRA:

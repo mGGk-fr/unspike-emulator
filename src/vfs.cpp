@@ -327,6 +327,7 @@ public:
     HostFile(HANDLE h, u32 mode, u64 ino, bool append) : h_(h), mode_(mode), ino_(ino), append_(append) {}
     ~HostFile() override { CloseHandle(h_); }
     void* host_handle() override { return h_; }
+    int sync() override { return FlushFileBuffers(h_) ? 0 : -L_EIO; }
     s64 read(void* b, u32 n) override {
         DWORD r = 0;
         if (!ReadFile(h_, b, n, &r, nullptr)) return -L_EIO;
@@ -682,7 +683,7 @@ int Vfs::rename(const std::string& from, const std::string& to) {
     if (e.dir) return -L_EXDEV;  // directory renames are not needed so far
     if (e.where == 2 && (r = copy_up(a, e, true)) < 0) return r;
     if (!ensure_upper_parent(b)) return -L_EROFS;
-    if (!MoveFileExW(upper_path(a).c_str(), upper_path(b).c_str(), MOVEFILE_REPLACE_EXISTING)) return -L_EIO;
+    if (!MoveFileExW(upper_path(a).c_str(), upper_path(b).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return -L_EIO;
     std::lock_guard lk(wh_mu_);
     whiteouts_.erase(b);
     if (e.has_lower) whiteouts_[a] = true;

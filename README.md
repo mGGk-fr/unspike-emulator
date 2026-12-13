@@ -66,10 +66,10 @@ Version **1.1.0**. These card images are known (`compat/roms.ini`). A card is re
 | **Batman 66** — runs | `batman-1_14_0.Release.8G.sdcard.raw`<br>v1.14.0, MD5 `4b448cd37e796c187db6285dcfd062c8` | [*Batman 66* 1.1.0](https://vpuniverse.com/files/file/6868-batman-66-stern-tribute/) by Daphishbowl and Mr H. (VPUniverse), tested |
 | **The Beatles** — runs | `beatles-1_29_0.Release.8G.sdcard.raw`<br>v1.29.0, MD5 `e162134cf2073a3987d4ea4e7ab23e65` | [*The Beatles (Original 2018)* v007](https://vpuniverse.com/files/file/27903-the-beatles/) by an unnamed author (VPUniverse). The page lists 1.0.0: take v007 from its version history. |
 | **Black Knight: Sword of Rage** (Limited Edition) — runs | `sword_of_rage_le-1_19_0.Release.8G.sdcard.raw`<br>v1.19.0, MD5 `4ef63fee7791d9fb9dc5fb5a9917f98e` | [*Black Knight Sword Of Rage LE*](https://vpuniverse.com/files/file/32118-black-knight-sword-of-rage-stern-2019/) by Vinch52 / Meakin68 (VPUniverse) |
-| **Deadpool** (Pro) — runs | `deadpool_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `da6bad2e4d08330250667eb1cf94fae8` | [*JP's Deadpool* 7.0.1, 7.0.0 or 6.1.0](https://www.vpforums.org/index.php?app=downloads&showfile=15967) by jpsalas (VPForums), or masonm's *Deadpool v610 nfozzy Color Rush* 1.0.0 (VPUniverse) |
+| **Deadpool** (Pro) — runs | `deadpool_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `da6bad2e4d08330250667eb1cf94fae8` | [*JP's Deadpool* 7.0.1, 7.0.0 or 6.1.0](https://www.vpforums.org/index.php?app=downloads&showfile=15967) by jpsalas (VPForums), or masonm's [*Deadpool v610 nfozzy Color Rush* 1.0.0](https://vpuniverse.com/files/file/28212-deadpool-v610-nfozzy-color-rush/) (VPUniverse) |
 | **Foo Fighters** (Limited Edition) — runs | `foo_fighters_le-1_05_0_spike2.Release.16G.sdcard.raw`<br>v1.05.0, MD5 `c54e35b04917c533970cb354ed36f80d` | [*JP's Foo Fighters* 0.5.0](https://www.vpforums.org/index.php?app=downloads&showfile=19519) by jpsalas (VPForums) |
 | **Foo Fighters** (Pro) — runs | `foo_fighters_pro-1_05_0_spike2.Release.16G.sdcard.raw`<br>v1.05.0, MD5 `6198223396cebc8ea19fefdd54fcd8b3` | [*JP's Foo Fighters* 0.5.0](https://www.vpforums.org/index.php?app=downloads&showfile=19519) by jpsalas (VPForums) |
-| **Godzilla** (Limited Edition) — runs | `godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `e5a13f9507237eeb774a59ab64199931` | [*Godzilla Limited Edition* v2.6](https://vpuniverse.com/files/file/8449-godzilla-limited-edition/) by marty02 (VPUniverse), tested, or marty02's *Godzilla 70th Anniversary Premium* v3.1 (VPUniverse) |
+| **Godzilla** (Limited Edition) — runs | `godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `e5a13f9507237eeb774a59ab64199931` | [*Godzilla Limited Edition* v2.6](https://vpuniverse.com/files/file/8449-godzilla-limited-edition/) by marty02 (VPUniverse), tested, or marty02's [*Godzilla 70th Anniversary Premium* v3.1](https://vpuniverse.com/files/file/26391-godzilla-70th-anniversary-premium/) (VPUniverse) |
 | **Guardians of the Galaxy** (Limited Edition) — runs | `guardians_le-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `e2c5a1439dfe370c660869ccd54931b6` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
 | **Guardians of the Galaxy** (Pro) — runs | `guardians-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `f0e93edbd011bd500e646cdbfea5e29b` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
 | **Iron Maiden: Legacy of the Beast** (Limited Edition) — runs | `iron_maiden_le-1_18_0.Release.8G.sdcard.raw`<br>v1.18.0, MD5 `257fa083df8f7888fa0a11e1c12c43aa` | [*Iron Maiden Legacy of the Beast* VPW 1.0.12](https://vpuniverse.com/files/file/12603-iron-maiden-legacy-of-the-beast-original-2022-vpw/) by Team Hackjob + VPW (VPUniverse) |
@@ -79,15 +79,15 @@ Version **1.1.0**. These card images are known (`compat/roms.ini`). A card is re
 | **JAWS** (Pro) — known card | `jaws_pro-1_02_0.Release.16G.sdcard.raw`<br>v1.02.0, MD5 `4cd8a2f46d64421cabe201c351011622` | — |
 | **John Wick** (Limited Edition) — runs | `john_wick_le-1_02_0.Release.16G.sdcard.raw`<br>v1.02.0, MD5 `72a2aaab0b57df916a6b7175b5a1652b` | [*John Wick* 3.0](https://vpuniverse.com/files/file/32204-john-wick-legend/) by JPSalas & marty (VPUniverse) |
 | **John Wick** (Pro) — runs | `john_wick_pro-1_02_0.Release.16G.sdcard.raw`<br>v1.02.0, MD5 `e2b0288be15c912d2e97faa71fa29277` | [*John Wick* 3.0](https://vpuniverse.com/files/file/32204-john-wick-legend/) by JPSalas & marty (VPUniverse) |
-| **Jurassic Park** (Limited Edition) — runs | `jurassic_park_le-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `fa48aa2eb9cf7da40199857e7ecbf557` | [*Jurassic Park Pro Le* 4.02](https://vpuniverse.com/files/file/20502-jurassic-park-pro-le/) by JPSalas & marty (VPUniverse), or RebelB's *Jurassic Park 30TH LE Tribute* 2.0 (VPUniverse) |
-| **Jurassic Park** (Pro) — runs | `jurassic_park_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `d84789f005804204e3065f29e9bf9992` | [*Jurassic Park Pro Le* 4.02](https://vpuniverse.com/files/file/20502-jurassic-park-pro-le/) by JPSalas & marty (VPUniverse), or RebelB's *Jurassic Park 30TH LE Tribute* 2.0 (VPUniverse) |
+| **Jurassic Park** (Limited Edition) — runs | `jurassic_park_le-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `fa48aa2eb9cf7da40199857e7ecbf557` | [*Jurassic Park Pro Le* 4.02](https://vpuniverse.com/files/file/20502-jurassic-park-pro-le/) by JPSalas & marty (VPUniverse), or RebelB's [*Jurassic Park 30TH LE Tribute* 2.0](https://vpuniverse.com/files/file/20485-jurassic-park-30th-le-stern-2023-tribute/) (VPUniverse) |
+| **Jurassic Park** (Pro) — runs | `jurassic_park_pro-1_16_0.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `d84789f005804204e3065f29e9bf9992` | [*Jurassic Park Pro Le* 4.02](https://vpuniverse.com/files/file/20502-jurassic-park-pro-le/) by JPSalas & marty (VPUniverse), or RebelB's [*Jurassic Park 30TH LE Tribute* 2.0](https://vpuniverse.com/files/file/20485-jurassic-park-30th-le-stern-2023-tribute/) (VPUniverse) |
 | **The Mandalorian** (Limited Edition) — runs | `mando_le-1_45_0.Release.8G.sdcard.raw`<br>v1.45.0, MD5 `c84b5b6c191c7531c4a612a031e4aac9` | [*The Mandalorian* script v4.0](https://vpuniverse.com/files/file/16087-the-mandalorian/) by marty & jpsalas (VPUniverse) |
 | **Metallica Remastered** — runs | `metallica_spike-1_05_0_spike2.Release.32G.sdcard.raw`<br>v1.05.0, MD5 `2cc18a62f5bfa87a539846f461eb57c8` | [*Metallica Premium Monsters* VPW 2.0.2](https://vpuniverse.com/files/file/6058-metallica-premium-monsters-stern-2013-vpw-mod/) by VPW (VPUniverse) |
-| **The Munsters** (Pro) — runs | `munsters_pro-1_28_0.Release.8G.sdcard.raw`<br>v1.28.0, MD5 `ade55d0c7fae714e845c34704c4ad396` | [*Munsters (Original 2020)* 1.05](https://vpuniverse.com/files/file/10068-munsters-original-2020-105vpx/) by Allknowing2012 (VPUniverse), or burger's *The Munsters Pro MOD* 1.0.0 (VPUniverse) |
+| **The Munsters** (Pro) — runs | `munsters_pro-1_28_0.Release.8G.sdcard.raw`<br>v1.28.0, MD5 `ade55d0c7fae714e845c34704c4ad396` | [*Munsters (Original 2020)* 1.05](https://vpuniverse.com/files/file/10068-munsters-original-2020-105vpx/) by Allknowing2012 (VPUniverse), or burger's [*The Munsters Pro MOD* 1.0.0](https://vpuniverse.com/files/file/33195-the-munsters-prooriginal-2020-mod/) (VPUniverse) |
 | **Rush** (Limited Edition) — runs | `rush_le-1_19_0.Release.16G.sdcard.raw`<br>v1.19.0, MD5 `82bdd6df8cc2fc2fd2eb6da0e4c3ac45` | [*Rush LE Tribute* 2.0.2](https://vpuniverse.com/files/file/32514-rush-le-tribute-20/) by drhotwing (VPUniverse) |
 | **Star Wars** (Pro) — runs | `star_wars_pro-1_31_0.Release.8G.sdcard.raw`<br>v1.31.0, MD5 `1a69b9a395307a44e35af4c9ec7a279c` | [*Star Wars (Stern layout)*, build of July 13, 2025](https://vpuniverse.com/forums/topic/6988-star-wars-2017-stern-inspired/page/2/) by Llyrric (VPUniverse forums) |
 | **Stranger Things** (Limited Edition) — known card | `stranger_things_le-1_13_0.Release.8G.sdcard.raw`<br>v1.13.0, MD5 `3329984fbdb04e58fa120024f7ca1873` | — |
-| **Teenage Mutant Ninja Turtles** (Limited Edition) — known card | `turtles_le-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `846e8eefd3cdd5ca1cc1b6e68fa6cf8a` | — (the card boots, but no game starts on it: the table plays with the Pro card) |
+| **Teenage Mutant Ninja Turtles** (Limited Edition) — known card | `turtles_le-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `846e8eefd3cdd5ca1cc1b6e68fa6cf8a` | [*TMNT LE with Glider*](https://drive.google.com/drive/folders/17p9HrFV7oylfsAd0utpbHML8y8a1g2EO) by Msaint30 (Google Drive), made on the v2.86d download. The card boots, but no game starts on it yet: the v2.86d table plays with the Pro card. |
 | **Teenage Mutant Ninja Turtles** (Pro) — runs | `turtles_pro-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `2afb796c83325b373148010484e51d8c` | [*TMNT (Stern–Data East mash-up)* v2.86d](https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/) by Bigus / Cheese3075 (VPUniverse) |
 | **Venom** (Pro) — known card | `venom_pro-1_07_0.Release.8G.sdcard.raw`<br>v1.07.0, MD5 `d8fc6a20b1a176ab4a3f435db6b65678` | — |
 
@@ -95,7 +95,7 @@ The file name is only a hint: UnSpike matches the image by size (7,861,174,272 b
 
 SPIKE 3 cards are not supported: their partitions are encrypted with a key kept inside the machine.
 
-**Tables.** The patcher has all 31 table maps of spike2-vpx built in (its main after 0.6.1), for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out, batched controller calls included. A title plays once its card image is in `compat/roms.ini` too, and today all 19 do. Stranger Things LE, Venom Pro and JAWS Pro are recognised cards without a table map.
+**Tables.** The patcher has all 34 table maps of spike2-vpx 0.8.5 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out, batched controller calls included. A title plays once its card image is in `compat/roms.ini` too, and today all 19 do. Stranger Things LE, Venom Pro and JAWS Pro are recognised cards without a table map.
 
 | Stern game | Table release | Kind |
 |---|---|---|
@@ -118,6 +118,9 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 | Rush (LE) | Rush LE Tribute 2.0.2 | tribute |
 | Star Wars 2017 (Pro) | Llyrric’s Stern-layout build of July 13, 2025 | tribute |
 | Teenage Mutant Ninja Turtles (Pro) | TMNT (Stern–Data East mash-up) v2.86d | ROM table |
+| Teenage Mutant Ninja Turtles (LE) | Msaint30's TMNT LE with Glider, made on the v2.86d download | ROM table, made on its author's table |
+
+Msaint30's glider table is spike2-vpx's patch of the TMNT mash-up with a glider built in. To prepare it, choose that table, then the v2.86d download it is made on: UnSpike patches the download and keeps the author's own changes on top (`src/vpx/vpxmerge.cpp`, the port of `vpxmerge.py`). It needs the LE card, which does not start a game yet, so it does not play today.
 
 A *ROM table* was built for another machine's ROM and is rewired to the SPIKE 2 game. A *tribute* is a scripted table: its script stays as a shadow game while the real game plays. spike2-vpx's [Supported Tables](https://github.com/ajbergh/spike2-vpx/blob/main/Docs/Supported-Tables.md) page has the download links.
 
@@ -138,9 +141,10 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Installation | A folder to unzip; it can be moved or copied | A Windows installer; separate folders for the WSL runtime and the card cache |
 | Card image | Read in place from `roms\`; recognised by size and MD5 | Imported into a card cache (raw images or ZIP); option to get the image from Stern |
 | Visual Pinball X connector | `UnSpike.Controller` | `Spike2Vpx.Controller` |
-| Tables mapped | 19 titles (31 maps), the same as spike2-vpx main; a title plays once its card is known (28 cards today) | 19 titles (31 maps) |
+| Tables mapped | 19 titles (34 maps), the same as spike2-vpx 0.8.5; a title plays once its card is known (28 cards today) | 19 titles (34 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
 | VR | — | VPX OpenGL build, Stern LCD in the VR backbox |
+| DOF | The machine's S/L/W and the script's E events, through libdof or DirectOutput | The same, plus cabinet buttons, shaker, Stern overlays |
 | Cabinet lighting | — | Expression lighting (blades, speakers, topper) |
 | Front ends | — | Launch script export (LaunchBox and others) |
 | Written in | C++ | Python (Tk app) with C guest libraries |
@@ -250,8 +254,34 @@ Numbering, shared with spike2-vpx:
 | Coil | the map's small number |
 | Coin door service buttons | `9008`–`9011` |
 
+### Backglass and cabinet toys (DOF)
+
+A ROM table starts B2S.Server beside UnSpike's controller, as `controller.vbs` does with VPinMAME. Its `.directb2s` backglass shows, and the script's own `DOF n` calls (E events) reach B2S.Server's DirectOutput. B2S.Server passes nothing else from a controller other than VPinMAME. A scripted tribute keeps its own B2S.Server. Visual Pinball's **ForceDisableB2S** setting, or the table's `B2SOff`, turns both off.
+
+**Config › Cabinet toys (DOF)** has UnSpike drive DOF itself. `unspike-dof.exe` then hears the machine's coils, lamps and switches under the original ROM's numbers (S, L and W, read backwards from the map), plus the script's E events. That works with Visual Pinball 10.8 and 10.9 alike, because the host runs in its own process:
+
+- **libdof** is VPX 10.9's `plugins\dof\dof64.dll`. Its configuration is `directoutputconfig\` under `[Plugin.DOF] DOFPath`, else under `%APPDATA%\VPinballX\10.9`. Under VPX 10.8, give the path of a VPX 10.9 `dof64.dll` in `config\launcher.ini`.
+- **DirectOutput** is the legacy framework, as registered for COM (`DirectOutput.ComObject`).
+
+`config\launcher.ini`:
+
+```ini
+[dof]
+backend = auto          ; off (default) | auto (libdof, else DirectOutput) | libdof | legacy
+dll = D:\VPX 10.9\plugins\dof\dof64.dll   ; optional: libdof outside Visual Pinball's folder
+b2s_backglass = on      ; off: no B2S.Server while UnSpike hosts DOF (Config › No backglass with DOF, a fallback)
+```
+
+Only one program may own the cabinet's devices. B2S.Server's own DirectOutput plugin (`Plugins64\DirectOutput`) would be a second one, so while UnSpike hosts DOF the backglass stays and its plugins go: `vpx\B2STableSettings.xml`, beside the prepared tables, says `<ArePluginsOn>0</ArePluginsOn>` (as spike2-vpx 0.8.5 does for its staged tables). The launcher writes it when DOF is on and puts it back to 1 when DOF is off. Tables elsewhere keep their own B2S settings. UnSpike does not host DOF:
+
+- when that file cannot be changed (B2S.Server's plugin then keeps the cabinet);
+- for a table outside UnSpike's `vpx\` folder while B2S.Server has that plugin;
+- when VPX 10.9 has both `[Plugin.DOF]` and `[Plugin.B2S]` enabled.
+
+The script's DOF calls then stay with B2S.Server, and `logs\vpx.log` says why. **No backglass with DOF** is only for a B2S.Server that ignores `ArePluginsOn`. The cabinet's own extras in spike2-vpx (button LEDs, shaker, Expression Lighting strips, Stern overlays) are not ported.
+
 Logs:
-- `logs\vpx.log`: the controller;
+- `logs\vpx.log`: the controller, DOF included (`DirectOutput.log` is in DOF's configuration folder, else in `logs\`);
 - `logs\<id>.log`: the game;
 - `%TEMP%\unspike-vpx.log`: the table side.
 
@@ -331,6 +361,7 @@ See the header of [`tools/release.sh`](tools/release.sh) for `--no-push`, `--ski
 src/            unspike.exe: CPU, loader, syscalls, filesystems, screen, video, sound, input
 src/gui/        unspike-launcher.exe
 src/vpx/        the Visual Pinball connector and table patchers
+src/dof/        unspike-dof.exe: the DOF host the connector starts
   controller.cpp    UnSpike.Controller (COM, in-process): switches in, lamps and coils out
   register_vpx.cpp  register-vpx.exe: install / update / uninstall UnSpike.Controller
   vpxfile.cpp       read, patch and re-sign a .vpx (OLE storage, MD2 MAC)

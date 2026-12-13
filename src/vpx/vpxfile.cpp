@@ -416,6 +416,13 @@ bool write_patched(const Table& t, const std::wstring& dst, const Bytes* script,
     if (!new_items.empty() && !gd.empty()) gd = with_item_count(gd, n0 + int32_t(new_items.size()));
     if (gd.empty()) { err = "the table's GameData has no CODE or SEDT record"; return false; }
     if (n0 != int32_t(t.items.size())) { err = "the table's item count (SEDT) does not match its GameItem streams"; return false; }
+    std::map<std::string, Bytes> all = streams;
+    for (size_t k = 0; k < new_items.size(); k++) all["GameItem" + std::to_string(n0 + int(k))] = new_items[k];
+    return write_table(t, dst, gd, all, {}, mac, err);
+}
+
+bool write_table(const Table& t, const std::wstring& dst, const Bytes& gd, const std::map<std::string, Bytes>& streams,
+                 const std::vector<std::string>& drop, Bytes& mac, std::string& err) {
     mac = t.digest(&gd);
     if (!CopyFileW(t.path.c_str(), dst.c_str(), FALSE)) {
         err = "cannot write " + std::to_string(GetLastError()) + " (copy)";
@@ -429,8 +436,6 @@ bool write_patched(const Table& t, const std::wstring& dst, const Bytes* script,
     HRESULT hr = StgOpenStorage(dst.c_str(), nullptr, mode, nullptr, 0, &root);
     if (SUCCEEDED(hr)) hr = root->OpenStorage(L"GameStg", nullptr, mode, nullptr, 0, &stg);
     std::vector<std::pair<std::wstring, const Bytes*>> todo = {{L"GameData", &gd}, {L"MAC", &mac}};
-    std::vector<std::wstring> item_names;
-    for (size_t k = 0; k < new_items.size(); k++) todo.push_back({L"GameItem" + std::to_wstring(n0 + int(k)), &new_items[k]});
     for (auto& [name, data] : streams) todo.push_back({widen_ascii(name), &data});
     for (auto& [name, data] : todo) {
         if (FAILED(hr)) break;
@@ -441,6 +446,10 @@ bool write_patched(const Table& t, const std::wstring& dst, const Bytes* script,
         hr = data->empty() ? S_OK : s->Write(data->data(), ULONG(data->size()), &wrote);
         if (SUCCEEDED(hr)) hr = s->Commit(STGC_DEFAULT);
         s->Release();
+    }
+    for (auto& name : drop) {
+        if (FAILED(hr)) break;
+        hr = stg->DestroyElement(widen_ascii(name).c_str());
     }
     if (SUCCEEDED(hr)) hr = stg->Commit(STGC_DEFAULT);
     if (stg) stg->Release();

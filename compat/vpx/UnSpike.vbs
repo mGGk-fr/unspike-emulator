@@ -63,8 +63,7 @@ Private Sub LoadCore
 End Sub
 
 ' ---- what controller.vbs would have defined (the table uses SoundFX and the
-' DOF constants). `Controller` itself is core.vbs's Dim. No DOF and no B2S
-' backglass here: the game's own screen is UnSpike's window.
+' DOF constants). `Controller` itself is core.vbs's Dim.
 Const DOFContactors = 1
 Const DOFKnocker = 2
 Const DOFChimes = 3
@@ -77,17 +76,62 @@ Const DOFDropTargets = 9
 Const DOFOff = 0
 Const DOFOn = 1
 Const DOFPulse = 2
+' ---- the backglass. Under VPinMAME, B2S.Server runs the ROM itself and shows
+' the .directb2s. Here `Controller` is UnSpike.Controller, so B2S.Server runs
+' beside it as B2SController: controller.vbs's own two-controller (LoadVPMALT)
+' way. B2SOn stays False, because `Controller.B2S...` would reach UnSpike's
+' controller. PadB2SName is the table's own ROM name, which the patch keeps:
+' the backglass and DOF know the table by that name. A table that sets
+' B2SOff = True before LoadVPM gets no backglass.
 Dim B2SOn : B2SOn = False
 Dim B2SOnALT : B2SOnALT = False
 Dim B2SController
-Dim B2SOff : B2SOff = True
+Dim B2SOff : B2SOff = False
 Dim PadB2SName : PadB2SName = ""
+
+' ---- DOF. Under VPinMAME, B2S.Server's DOF plugin hears every solenoid, lamp
+' and switch the ROM reports. B2S.Server passes on only the script's own
+' `DOF n` calls (E events) from a controller other than VPinMAME. When
+' UnSpike hosts DOF itself (Config > DOF), the controller feeds it the
+' machine's coils, lamps and switches under the ROM's own numbers, and the
+' script's DOF calls go there too. DOF starts before B2S.Server, so it opens
+' the cabinet's devices first. PadDOFOn: UnSpike's DOF is up. DOFeffects:
+' controller.vbs's sound-or-toy settings (0 sound, 1 toy, 2 both).
 Dim DOFeffects(9)
-Function SoundFX(Sound, Effect) : SoundFX = Sound : End Function
-Function SoundFXDOF(Sound, DOFevent, State, Effect) : SoundFXDOF = Sound : End Function
-Function SoundFXDOFALT(Sound, DOFevent, State, Effect) : SoundFXDOFALT = Sound : End Function
-Sub DOF(DOFevent, State) : End Sub
-Sub DOFALT(DOFevent, State) : End Sub
+Dim PadDOFOn : PadDOFOn = False
+Function SoundFX(Sound, Effect)
+	If PadDOFOn And (Effect = 0 Or DOFeffects(Effect) = 1) Then
+		SoundFX = ""
+	Else
+		SoundFX = Sound
+	End If
+End Function
+Function SoundFXDOF(Sound, DOFevent, State, Effect)
+	SoundFXDOF = Sound
+	If DOFeffects(Effect) = 1 Or DOFeffects(Effect) = 2 Then
+		If PadDOFOn And DOFeffects(Effect) = 1 Then SoundFXDOF = ""
+		DOF DOFevent, State
+	End If
+End Function
+Function SoundFXDOFALT(Sound, DOFevent, State, Effect)
+	SoundFXDOFALT = SoundFXDOF(Sound, DOFevent, State, Effect)
+End Function
+Sub DOF(DOFevent, State)
+	If PadDOFOn Then
+		If State = 2 Then
+			Controller.PadDOF "E", DOFevent, 1 : Controller.PadDOF "E", DOFevent, 0
+		Else
+			Controller.PadDOF "E", DOFevent, State
+		End If
+	ElseIf B2SOnALT Then
+		If State = 2 Then
+			B2SController.B2SSetData DOFevent, 1 : B2SController.B2SSetData DOFevent, 0
+		Else
+			B2SController.B2SSetData DOFevent, State
+		End If
+	End If
+End Sub
+Sub DOFALT(DOFevent, State) : DOF DOFevent, State : End Sub
 
 ' ---- the controller. The VPM version string and the driver version are what
 ' core.vbs and LoadVPM's callers compare against. GameOnSolenoid is the
@@ -105,6 +149,8 @@ Sub LoadVPM(VPMver, VBSfile, VBSver)
 	If e Then MsgBox "Can't load UnSpike.Controller: in UnSpike, open Config and press Prepare table to register it." & _
 		vbNewLine & d
 	If VPinMAMEDriverVer < VBSver Or e Then MsgBox "UnSpike.vbs ver " & VBSver & " or higher required."
+	PadStartDOF
+	PadStartB2S
 	vpmSystemHelp = "Stern SPIKE 2 (UnSpike) keys:" & vbNewLine &_
 	  vpmKeyName(keyInsertCoin1)  & vbTab & "Left Coin"       & vbNewLine &_
 	  vpmKeyName(keyInsertCoin2)  & vbTab & "Center Coin"     & vbNewLine &_
@@ -239,8 +285,90 @@ Function vpmKeyUp(ByVal keycode)
 	End With
 End Function
 
+' Visual Pinball's ForceDisableB2S setting or the table's B2SOff: no B2S, and
+' so (as with controller.vbs) no DOF either
+Private Function PadB2SDisabled
+	Dim off
+	off = 0
+	On Error Resume Next
+	If VPBuildVersion >= 10704 Then off = CInt(Setting("Controller", "ForceDisableB2S"))
+	Err.Clear
+	If B2SOff Then off = 1
+	PadB2SDisabled = (off <> 0)
+End Function
+
+' the name the backglass and DOF know the table by: the ROM's (PadB2SName)
+Private Function PadB2SGameName
+	On Error Resume Next
+	PadB2SGameName = PadB2SName
+	If PadB2SGameName = "" Then PadB2SGameName = Eval("cGameName")
+	Err.Clear
+End Function
+
+' DOF: controller.vbs's sound-or-toy settings, then UnSpike's own DOF host for
+' the table's ROM name. UnSpike.Controller answers False when its DOF is off
+' (Config > DOF) or cannot start. The script's DOF calls then go to
+' B2S.Server, and every sound plays.
+Private Sub PadStartDOF
+	Dim i, keys, sh, e, dofTable
+	keys = Array("", "DOFContactors", "DOFKnocker", "DOFChimes", "DOFBell", "DOFGear", _
+		"DOFShaker", "DOFFlippers", "DOFTargets", "DOFDropTargets")
+	On Error Resume Next
+	Set sh = CreateObject("WScript.Shell")
+	For i = 1 To 9
+		Err.Clear
+		If VPBuildVersion >= 10704 Then
+			DOFeffects(i) = CInt(Setting("Controller", keys(i)))
+		Else
+			DOFeffects(i) = sh.RegRead("HKCU\Software\Visual Pinball\Controller\" & keys(i))
+		End If
+		If Err Then DOFeffects(i) = Empty   ' unset: sound only, as controller.vbs
+	Next
+	Err.Clear
+	If PadB2SDisabled Then PadLog "DOF: off (ForceDisableB2S or B2SOff)" : Exit Sub
+	dofTable = CreateObject("Scripting.FileSystemObject").GetAbsolutePathName(".") & "\" & PadB2SGameName & ".vpx"
+	Err.Clear
+	PadDOFOn = CBool(Controller.PadDOFInit(PadB2SGameName, dofTable))
+	e = Err.Number & " " & Err.Description
+	If Err Then PadDOFOn = False
+	Err.Clear
+	PadLog "DOF: " & PadDOFOn & " for " & PadB2SGameName & " err=" & e
+End Sub
+
+' ---- the backglass: B2S.Server beside the controller, unless Visual
+' Pinball's ForceDisableB2S setting, the table's B2SOff or UnSpike's Config
+' (Controller.PadB2SOff: no backglass while UnSpike hosts DOF) says not.
+' Without B2S installed there is no backglass, and nothing else changes.
+Private Sub PadStartB2S
+	Dim name, e
+	On Error Resume Next
+	If PadB2SDisabled Then PadLog "B2S.Server: off (ForceDisableB2S or B2SOff)" : Exit Sub
+	If CBool(Controller.PadB2SOff) Then
+		Err.Clear
+		PadLog "B2S.Server: off (UnSpike's Config)"
+		Exit Sub
+	End If
+	Err.Clear
+	name = PadB2SGameName
+	Set B2SController = CreateObject("B2S.Server")
+	If Err Then PadLog "B2S.Server: none (" & Err.Description & ") - no backglass" : Err.Clear : Exit Sub
+	B2SController.B2SName = name
+	B2SController.Run
+	e = Err.Number & " " & Err.Description   ' PadLog's return clears Err
+	If Err = 0 Then B2SOnALT = True
+	Err.Clear
+	PadLog "B2S.Server: started as " & name & " err=" & e
+End Sub
+
 ' the table's exit sub calls this beside Controller.Stop (the patch puts it there)
-Sub PadStopB2S : End Sub
+Sub PadStopB2S
+	On Error Resume Next
+	If IsObject(B2SController) Then B2SController.Stop
+	B2SOnALT = False
+	If PadDOFOn Then Controller.PadDOFFinish
+	PadDOFOn = False
+	Err.Clear
+End Sub
 
 ' no DIP switches on a SPIKE 2 machine: its settings are the game's own menu
 ' (vpmShowDips is core.vbs's Dim, so LoadVPM points it here after LoadCore)

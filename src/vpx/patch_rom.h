@@ -13,6 +13,8 @@
 
 namespace unspike::vpx {
 
+// the glider script patch_turtles writes for a map's `glider` (unspike-vpxtool glider, for tests)
+std::vector<std::string> turtles_glider_subs(const json::Value& glider);
 bool patch_beatles(const Table& table, const json::Value& map, Patched& out, std::string& err);
 bool patch_metallica(const Table& table, const json::Value& map, Patched& out, std::string& err);
 bool patch_turtles(const Table& table, const json::Value& map, Patched& out, std::string& err);

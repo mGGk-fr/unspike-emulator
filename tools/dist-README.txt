@@ -78,6 +78,9 @@ today, each with its card image in roms\:
       card: The Munsters (Pro) 1.28.0
   - Bigus / Cheese3075's "TMNT (Stern-Data East mash-up)" v2.86d (VPUniverse)
       card: Teenage Mutant Ninja Turtles (Pro / LE) 1.59.0
+  - Msaint30's "TMNT LE with Glider" (Google Drive), made on the v2.86d
+    download above: choose the author's table, then that download
+      card: Teenage Mutant Ninja Turtles (LE) 1.59.0 (no game starts on it yet)
 Most of these (except Godzilla, The Beatles, Metallica and TMNT) are scripted tributes: the
 table's own script stays as the "shadow game" (mechanisms, animations,
 playfield sounds); the real game runs the rules, the lights, the coils and
@@ -101,6 +104,8 @@ The folder
   unspike.exe                 the emulator (command line)
   unspike-launcher.exe        the launcher
   unspike-vpx.dll             the Visual Pinball connector (UnSpike.Controller)
+  unspike-dof.exe             the cabinet toys' host (DOF), when Config turns
+                              "Cabinet toys (DOF)" on
   register-vpx.exe            registers unspike-vpx.dll for your Windows user
                               (runs as administrator; /u uninstalls)
   libEGL.dll, libGLESv2.dll   ANGLE: OpenGL ES rendering on Direct3D 11

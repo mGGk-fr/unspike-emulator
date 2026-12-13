@@ -145,6 +145,7 @@ public:
     virtual s64 getdents64(u8*, u32) { return -L_ENOTDIR; }
     virtual int ioctl(Process&, u32 /*req*/, u32 /*arg*/) { return -L_ENOTTY; }
     virtual int truncate(s64) { return -L_EINVAL; }
+    virtual int sync() { return 0; }  // fsync / fdatasync: a host file flushes to disk
     // poll(2) readiness, as POLLIN 1 | POLLOUT 4 | POLLERR 8 | POLLHUP 16: a plain
     // file is always ready; pipes and eventfds say when they are
     virtual int poll_events() { return 1 | 4; }

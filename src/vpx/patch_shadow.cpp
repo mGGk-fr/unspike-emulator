@@ -38,6 +38,7 @@
 #include <map>
 #include <regex>
 #include <set>
+#include <sstream>
 #include <tuple>
 
 #include "batch_script.h"
@@ -1368,7 +1369,9 @@ std::map<int, Strs> lamp_groups(const json::Value& m) {
 std::map<int, std::vector<const json::Value*>> lamp_calls(const json::Value& m) {
     std::map<int, std::vector<const json::Value*>> out;
     for (auto& [name, v] : entries(m["lamp_calls"]))
-        if (v->type == json::Value::Object) out[lamp_number((*v)["leds"])].push_back(v);
+        // PAD-2023: `raw` is a raw_lamp_rewrite or raw_coil_rewrite number: the sub gets that
+        // level, 0..255 (TMNT LE's glider servo, a position)
+        if (v->type == json::Value::Object) out[v->get("raw") ? (*v)["raw"].i() : lamp_number((*v)["leds"])].push_back(v);
     return out;
 }
 std::vector<std::pair<string, string>> flipper_subs(const json::Value& m, const std::map<string, bool>& had) {
@@ -1446,12 +1449,37 @@ Strs with_service_keys(const Strs& lines) {
     return out;
 }
 
+// nFozzy's arming (nfozzy_arming): flipper coil const -> [(bat, press flag)]; an empty bat is a
+// table that sets the press flag itself
+using NfzArm = std::map<string, std::vector<std::pair<string, string>>>;
+
+// PAD-1994: `PadHasItems("A B")` in a map's extra_vbs becomes True when the table has every object
+// named, else False, answered here from the table's objects. Windows VPX stops a table with
+// "Variable is undefined" on a run-time Eval of a name it lacks, On Error Resume Next or not (the
+// Rush tribute with Mike St P's bulb names), so the script never probes (vpxshadow.py's has_items).
+string has_items(const string& text, const std::set<string>* names) {
+    static const std::regex re(R"x(PadHasItems\("([\w ]+)"\))x");
+    string out;
+    size_t last = 0;
+    for (auto it = std::sregex_iterator(text.begin(), text.end(), re); it != std::sregex_iterator(); ++it) {
+        const auto& mo = *it;
+        bool all = names != nullptr;
+        std::istringstream ws(mo[1].str());
+        for (string w; all && ws >> w;) all = names->count(lower(w)) > 0;
+        out += text.substr(last, size_t(mo.position(0)) - last) + (all ? "True" : "False");
+        last = size_t(mo.position(0) + mo.length(0));
+    }
+    return out + text.substr(last);
+}
+
 struct Gen {
     const json::Value& m;
     const std::map<string, bool>& had;
     const std::vector<std::pair<string, string>>& quiet;
     const Calls& dof;
     const Strs& lightseqs;
+    const NfzArm& nfz;
+    const std::set<string>* names;
 };
 
 string gen(const Gen& g) {
@@ -1475,15 +1503,28 @@ string gen(const Gen& g) {
     for (auto& [k, s] : saucers) out.push_back("Dim bs" + k);
     out.insert(out.end(), {"", "' the B2S.Server LoadEM made (DOF, the backglass): `Controller` is",
                            "' UnSpike.Controller once Table1_Init has run, so B2S calls go here",
-                           "Dim PadB2S",
+                           "Dim PadB2S, PadShadowDOFOn",
                            "Function PadB2SCtl",
                            "\tIf IsObject(PadB2S) Then Set PadB2SCtl = PadB2S Else Set PadB2SCtl = Controller",
                            "End Function",
                            "Function PadB2SText(t)   ' controller.vbs as it loads: its B2S calls to PadB2SCtl",
                            "\tDim re : Set re = New RegExp",
                            "\tre.Pattern = \"\\bController\\.B2S\" : re.IgnoreCase = True : re.Global = True",
-                           "\tPadB2SText = re.Replace(t, \"PadB2SCtl.B2S\")",
-                           "End Function"});
+                           "\tt = re.Replace(t, \"PadB2SCtl.B2S\")",
+                           // controller.vbs's DOF sub: its events to UnSpike's DOF when that is up
+                           // (spike2-vpx's padmigrate.shadow_dof_script); scores stay on B2S
+                           "\tre.Pattern = \"\\bPadB2SCtl\\.B2SSetData[ \\t]+(?=DOFevent\\b)\"",
+                           "\tt = re.Replace(t, \"PadSendShadowDOF \")",
+                           "\tre.Pattern = \"(\\bSub[ \\t]+DOF[ \\t]*\\([ \\t]*DOFevent[ \\t]*,[ \\t]*State[ \\t]*\\)[ \\t]*\\r?\\n[ \\t]*If[ \\t]+)B2SOn([ \\t]+Then\\b)\"",
+                           "\tPadB2SText = re.Replace(t, \"$1(B2SOn Or PadShadowDOFOn)$2\")",
+                           "End Function",
+                           "Sub PadSendShadowDOF(eventNumber, level)   ' a DOF event of controller.vbs's",
+                           "\tIf PadShadowDOFOn Then",
+                           "\t\tController.PadDOF \"E\", eventNumber, level",
+                           "\tElse",
+                           "\t\tPadB2SCtl.B2SSetData eventNumber, level",
+                           "\tEnd If",
+                           "End Sub"});
     if (!g.dof.empty() || truthy(m.get("flipper_dof"), false))
         out.insert(out.end(), {"Sub PadDOF(e, s, toy)   ' a DOF call of the table's, from a sub the bridge stands in for",
                                "\tOn Error Resume Next   ' a table without controller.vbs has no DOF",
@@ -1527,6 +1568,9 @@ string gen(const Gen& g) {
                            "\tController.GameName = " + vb(m["title"].str),
                            "\tIf IsObject(PadB2S) Then Controller.PadB2S PadB2S",
                            "\tErr.Clear",
+                           // UnSpike's own DOF (Config > DOF), unless B2S.Server's DirectOutput has the cabinet
+                           "\tPadShadowDOFOn = CBool(Controller.PadShadowDOFInit(Eval(\"cGameName\")))",
+                           "\tErr.Clear",
                            "\tController.Run GetPlayerHWnd",
                            "\tIf Err Then MsgBox \"Can't start the game: \" & Err.Description",
                            "\tOn Error Goto 0",
@@ -1568,7 +1612,8 @@ string gen(const Gen& g) {
     }
     out.insert(out.end(), {"End Sub", "", "Sub Table1_Exit", "\tOn Error Resume Next", "\tController.Stop"});
     if (had_(g.had, "Table1_Exit")) out.push_back("\tTable1_Exit_orig");
-    out.insert(out.end(), {"\tController.PadB2SFinish",
+    out.insert(out.end(), {"\tController.PadDOFFinish",
+                           "\tController.PadB2SFinish",
                            "\tIf IsObject(PadB2S) Then PadB2S.Stop  ' its backglass closes with the table",
                            "End Sub",
                            "Sub Table1_Paused : Controller.Pause = 1 : End Sub",
@@ -1584,7 +1629,12 @@ string gen(const Gen& g) {
         {"StartGameKey", cab["start"].i()}, {"LeftFlipperKey", cab["left_flipper"].i()}, {"RightFlipperKey", cab["right_flipper"].i()}};
     if (cab["up_right_flipper"].i()) keymap.push_back({"RightFlipperKey", cab["up_right_flipper"].i()});
     if (cab["up_left_flipper"].i()) keymap.push_back({"LeftFlipperKey", cab["up_left_flipper"].i()});
-    if (!cab["launch_key"].str.empty() && cab["launch"].i()) keymap.push_back({cab["launch_key"].str, cab["launch"].i()});
+    // one key, or several: a tribute that reads its Action button from more than one key (the TMNT
+    // Glider: the lockbar key, Enter, = and C) has cabinets wired to any of them (PAD-2023)
+    if (cab["launch"].i()) {
+        if (!cab["launch_key"].str.empty()) keymap.push_back({cab["launch_key"].str, cab["launch"].i()});
+        for (auto& k : cab["launch_key"].arr) keymap.push_back({k.str, cab["launch"].i()});
+    }
     Strs keys = {"Sub Table1_KeyDown(ByVal KeyCode)"};
     for (auto& [k, n] : keymap) keys.push_back("\tIf KeyCode = " + k + " Then Controller.Switch(" + S(n) + ") = True");
     if (cab["coin"].i()) keys.push_back("\tIf KeyCode = AddCreditKey Then vpmTimer.PulseSw " + S(cab["coin"].i()));
@@ -1916,6 +1966,21 @@ string gen(const Gen& g) {
     const json::Value& fdof = m["flipper_dof"];
     const string fflag = m["flipper_flag"].type == json::Value::Object ? m["flipper_flag"]["flag"].str : m["flipper_flag"].str;
     for (auto [cnst, sub] : flips) {
+        auto arm = g.nfz.find(cnst);
+        if (arm != g.nfz.end() && !arm->second.empty()) {
+            // nFozzy's tricks (nfozzy_arming), armed as the table's key handler did:
+            // FlipperActivate on the press, FlipperDeActivate on the release, each on its edge only
+            // (a coil's level may come again unchanged), or the press flag itself for a table that
+            // sets it (Hook); then the table's own flipper sub
+            out.insert(out.end(), {"Sub PadNfz_" + cnst + "(e)", "\tIf CBool(e) Then"});
+            for (auto& [b, p] : arm->second)
+                out.push_back("\t\t" + (b.empty() ? p + " = 1" : "If " + p + " <> 1 Then FlipperActivate " + b + ", " + p));
+            out.push_back("\tElse");
+            for (auto& [b, p] : arm->second)
+                out.push_back("\t\t" + (b.empty() ? p + " = 0" : "If " + p + " = 1 Then FlipperDeActivate " + b + ", " + p));
+            out.insert(out.end(), {"\tEnd If", "\t" + sub + " e", "End Sub"});
+            sub = "PadNfz_" + cnst;
+        }
         if (!fflag.empty()) {
             out.insert(out.end(), {"Sub PadFlipOn_" + cnst + "(e)", "\tDim was : was = " + fflag, "\t" + fflag + " = True",
                                    "\t" + sub + " e", "\t" + fflag + " = was", "End Sub"});
@@ -1949,7 +2014,7 @@ string gen(const Gen& g) {
                            "\tf.Close",
                            "\tfso.DeleteFile p",
                            "End Sub", ""});
-    out.push_back(m["extra_vbs"].str);
+    out.push_back(has_items(m["extra_vbs"].str, g.names));
     return join(out, "\n") + "\n";
 }
 
@@ -1982,6 +2047,9 @@ std::set<string> bats_moved(const Strs& lines, const string& sub, std::set<strin
             if (!inside) continue;
             ln = ln.substr(size_t(mo.length(0)));
         }
+        // code only: a comment names bats too (Rollercoaster Tycoon VPW's
+        // `RightFlipper1.RotateToEnd 'rightflipper.rotatetoend`)
+        ln = code_of(ln);
         for (auto it = std::sregex_iterator(ln.begin(), ln.end(), bat); it != std::sregex_iterator(); ++it) bats.insert(lower((*it)[1].str()));
         for (auto it = std::sregex_iterator(ln.begin(), ln.end(), call); it != std::sregex_iterator(); ++it) calls.insert((*it)[1].str());
         if (std::regex_search(ln, end_sub)) break;
@@ -1990,6 +2058,197 @@ std::set<string> bats_moved(const Strs& lines, const string& sub, std::set<strin
         if (has_sub(lines, c))
             for (auto& b : bats_moved(lines, c, seen)) bats.insert(b);
     return bats;
+}
+
+// ---- nFozzy's flipper tricks, armed from the machine's flipper coils (vpxshadow.py's nfozzy_arming)
+
+// the code of `sub` and of every sub of the script it hands on to, comments stripped (the walk
+// bats_moved makes)
+void sub_chain(const Strs& lines, const string& sub, std::set<string>& seen, Strs& body) {
+    if (sub.empty() || seen.count(lower(sub))) return;
+    seen.insert(lower(sub));
+    const std::regex start("^\\s*(?:Public\\s+|Private\\s+)?Sub\\s+" + rx_escape(sub) + "\\b", RI);
+    static const std::regex call(R"((?:^|:|\bThen\b|\bElse\b)\s*(\w+)(?=\s|$))", RI), end_sub(R"((?:^|:)\s*End\s+Sub\b)", RI);
+    std::set<string> calls;
+    bool inside = false;
+    for (string ln : lines) {
+        if (!inside) {
+            std::smatch mo;
+            inside = std::regex_search(ln, mo, start, CONT);
+            if (!inside) continue;
+            ln = ln.substr(size_t(mo.length(0)));
+        }
+        ln = code_of(ln);
+        body.push_back(ln);
+        for (auto it = std::sregex_iterator(ln.begin(), ln.end(), call); it != std::sregex_iterator(); ++it) calls.insert((*it)[1].str());
+        if (std::regex_search(ln, end_sub)) break;
+    }
+    for (auto& c : calls)
+        if (has_sub(lines, c)) sub_chain(lines, c, seen, body);
+}
+
+// a call of nFozzy's FlipperActivate as a statement: its bat and press flag
+const std::regex& nfz_arm_re() {
+    static const std::regex r(R"((?:^|:|\bThen\b|\bElse\b)\s*(?:Call\s+)?FlipperActivate\s*\(?\s*(\w+)\s*,\s*(\w+))", RI);
+    return r;
+}
+// a press flag set straight in a key handler (Hook: `If keycode = LeftFlipperKey Then LFPress = 1`)
+const std::regex& nfz_flag_re() {
+    static const std::regex r(R"((?:^|:|\bThen\b|\bElse\b)\s*(\w*F\w*Press\w*)\s*=\s*1\b)", RI);
+    return r;
+}
+
+// the table's own arming, as its key handler does it: key (lower case) -> [(bat, press)], from
+// the FlipperActivate calls under each key in its KeyDown sub (Table1_KeyDown, renamed `_orig` by
+// now, or a table's own name: Tommy_KeyDown), and ("", press) for a press flag it sets itself
+std::map<string, std::vector<std::pair<string, string>>> nfz_key_pairs(const Strs& lines) {
+    std::map<string, std::vector<std::pair<string, string>>> out;
+    static const std::regex start(R"(^\s*(?:Public\s+|Private\s+)?Sub\s+\w+_KeyDown(?:_orig)?\b)", RI),
+        end_sub(R"((?:^|:)\s*End\s+Sub\b)", RI),
+        // the key a line is about: `If keycode = LeftFlipperKey`, `Case LeftFlipperKey`, or a key of
+        // the table's own (Harlem Globetrotters' KeyUpperLeft)
+        key(R"((?:\bkeycode\s*=\s*|^\s*Case\s+)(\w+))", RI);
+    string cur;
+    bool inside = false;
+    for (auto& ln : lines) {
+        if (!inside) {
+            inside = std::regex_search(ln, start);
+            cur.clear();
+            continue;
+        }
+        const string code = code_of(ln);
+        if (std::regex_search(code, end_sub)) {
+            inside = false;
+            continue;
+        }
+        std::smatch k;
+        if (std::regex_search(code, k, key)) cur = lower(k[1].str());
+        std::vector<std::pair<string, string>> found;
+        for (auto it = std::sregex_iterator(code.begin(), code.end(), nfz_arm_re()); it != std::sregex_iterator(); ++it)
+            found.push_back({(*it)[1].str(), (*it)[2].str()});
+        for (auto it = std::sregex_iterator(code.begin(), code.end(), nfz_flag_re()); it != std::sregex_iterator(); ++it)
+            found.push_back({string(), (*it)[1].str()});
+        if (cur.empty()) continue;
+        for (auto& bp : found) {
+            auto& pr = out[cur];
+            if (std::none_of(pr.begin(), pr.end(), [&](auto& x) { return lower(x.second) == lower(bp.second); })) pr.push_back(bp);
+        }
+    }
+    return out;
+}
+
+// An nFozzy table arms end-of-stroke torque, live catch and the cradle check (FlipperTricks)
+// through the press flags (LFPress, RFPress) its FlipperActivate / FlipperDeActivate set, and
+// many tables call those from their own key handler, beside their SolLFlipper. A table the
+// machine flips never reaches that handler for the flipper keys, so the tricks never arm. This
+// arms them from the machine's coils, from the table's own code: for each coil, the
+// `FlipperActivate <bat>, <press>` pairs whose bat the coil's flipper sub moves (through nFozzy's
+// `LF.Object = LeftFlipper` too), else, for a lower flipper, those its key handler arms under that
+// coil's button. A map names them with `"nfozzy_arm": {"sLLFlipper": [["LeftFlipper", "LFPress"]]}`,
+// or turns this off with `"nfozzy_arm": false`. Left alone: a table without nFozzy, and a flipper
+// whose sub (or a sub it calls) arms already.
+NfzArm nfozzy_arming(const json::Value& m, const std::map<string, bool>& had, const Strs& lines, Strs& rep) {
+    NfzArm arm;
+    const json::Value* want = m.get("nfozzy_arm");
+    if (want && want->type == json::Value::Bool && !want->b) return arm;
+    if (!(has_sub(lines, "FlipperActivate") && has_sub(lines, "FlipperDeactivate"))) return arm;
+    const Strs extra = split_lines(m["extra_vbs"].str);
+    const auto flips = flipper_subs(m, had);
+    auto in_flips = [&](const string& c) {
+        return std::any_of(flips.begin(), flips.end(), [&](auto& f) { return f.first == c; });
+    };
+    if (want && want->type == json::Value::Object) {
+        Strs said;
+        for (auto& [c, v] : want->obj) {
+            if (!in_flips(c) || v.size() == 0) continue;
+            Strs bps;
+            for (auto& p : v.arr) {
+                arm[c].push_back({p[0].str, p[1].str});
+                bps.push_back(p[0].str + "/" + p[1].str);
+            }
+            said.push_back(c + ": " + join(bps, ", "));
+        }
+        if (!arm.empty()) rep.push_back("flippers: nFozzy's tricks armed from the machine's coils, as the map names them (" + join(said, "; ") + ")");
+        return arm;
+    }
+    std::map<string, std::pair<string, string>> pairs;  // bat (lower case) -> (bat, press)
+    std::map<string, string> alias;                     // nFozzy's polarity object -> its flipper
+    // `LF.SetObjects "LF", LeftFlipper, TriggerLF` (newer), `LF.Object = LeftFlipper` (older)
+    static const std::regex al(R"(^\s*(\w+)\.(?:SetObjects\s+"\w*"\s*,\s*(\w+)|Object\s*=\s*(\w+)\s*$))", RI);
+    for (auto& ln : lines) {
+        const string code = code_of(ln);
+        for (auto it = std::sregex_iterator(code.begin(), code.end(), nfz_arm_re()); it != std::sregex_iterator(); ++it)
+            pairs.insert({lower((*it)[1].str()), {(*it)[1].str(), (*it)[2].str()}});
+        std::smatch a;
+        if (std::regex_search(code, a, al, CONT)) alias[lower(a[1].str())] = lower(a[2].matched ? a[2].str() : a[3].str());
+    }
+    const auto keyed = nfz_key_pairs(lines);
+    Strs both = lines;
+    both.insert(both.end(), extra.begin(), extra.end());
+    std::map<string, Strs> chains;
+    std::map<string, std::set<string>> moved;
+    for (auto& [c, s] : flips) {
+        std::set<string> seen, seen2;
+        sub_chain(both, s, seen, chains[c]);
+        for (auto& b : bats_moved(both, s, seen2)) {
+            auto f = alias.find(b);
+            moved[c].insert(f != alias.end() ? f->second : b);
+        }
+    }
+    auto armed = [](const Strs& body, const string& press) {
+        static const std::regex act(R"(\bFlipperActivate\b)", RI);
+        const std::regex flag("(?:^|:|\\bThen\\b|\\bElse\\b)\\s*" + (press.empty() ? string(R"(\w*F\w*Press\w*)") : rx_escape(press)) +
+                                  "\\s*=\\s*1\\b",
+                              RI);
+        for (auto& b : body)
+            if (std::regex_search(b, act)) return true;
+        for (auto& b : body)
+            if (std::regex_search(b, flag)) return true;
+        return false;
+    };
+    Strs unplaced;
+    for (auto& [c, s] : flips) {
+        if (armed(chains[c], "")) continue;
+        std::vector<std::pair<string, string>> got;
+        for (auto& b : moved[c])  // sorted, as Python's sorted(moved[const])
+            if (pairs.count(b)) got.push_back(pairs[b]);
+        if (got.empty() && (c == "sLLFlipper" || c == "sLRFlipper")) {
+            // else what the key handler arms under this coil's button, but not a bat another coil's
+            // sub moves (an upper flipper on its own coil)
+            std::set<string> others;
+            for (auto& [c2, s2] : flips)
+                if (c2 != c) others.insert(moved[c2].begin(), moved[c2].end());
+            auto k = keyed.find(c == "sLLFlipper" ? "leftflipperkey" : "rightflipperkey");
+            if (k != keyed.end())
+                for (auto& bp : k->second)
+                    if (bp.first.empty() || !others.count(lower(bp.first))) got.push_back(bp);
+        }
+        got.erase(std::remove_if(got.begin(), got.end(), [&](auto& bp) { return armed(chains[c], bp.second); }), got.end());
+        if (!got.empty()) arm[c] = got;
+        else if (!pairs.empty() || !keyed.empty()) unplaced.push_back(c);
+    }
+    bool any_keyed = false, any_armed = false;
+    for (auto& [k, v] : keyed) any_keyed |= !v.empty();
+    for (auto& [c, b] : chains) any_armed |= armed(b, "");
+    if (pairs.empty() && !any_keyed && !any_armed)
+        rep.push_back("nfozzy: the table has FlipperActivate but never calls it, before the patch or after: its flipper tricks are not armed");
+    if (!arm.empty()) {
+        Strs said;
+        for (auto& [c, s] : flips) {
+            auto a = arm.find(c);
+            if (a == arm.end()) continue;
+            Strs bps;
+            for (auto& [b, p] : a->second) bps.push_back((b.empty() ? string("flag") : b) + "/" + p);
+            said.push_back(c + ": " + join(bps, ", "));
+        }
+        rep.push_back("flippers: nFozzy's tricks armed from the machine's coils (" + join(said, "; ") + ")");
+    }
+    Strs low_unplaced;
+    for (auto& c : unplaced)
+        if (c == "sLLFlipper" || c == "sLRFlipper") { low_unplaced = unplaced; break; }
+    if (!low_unplaced.empty())
+        rep.push_back("WARNING: nFozzy: no FlipperActivate pair found for " + join(unplaced, ", ") + "; name them in the map's `nfozzy_arm`");
+    return arm;
 }
 
 // PAD-992: the objects `PlaySoundAt "...", <obj>` in the map's own code names that have no
@@ -2006,15 +2265,18 @@ Strs sounds_at_shapes(const string& script, const std::map<string, string>& shap
 
 // the switches and lights the table has no object for are left out (a light named bare in
 // PadLampsInit that the table lacks would stop the whole script)
+// A lamp marked `optional` (a light only some copies of the table add, PAD-1994) goes as quietly:
+// it is not in the returned list.
 Strs drop_missing_lights(json::Value& m, const std::set<string>& names) {
     Strs gone;
-    std::set<string> low;
+    std::set<string> low, quiet;
     for (auto& [k, v] : m.obj) {
         if (k != "lamps") continue;
         for (auto& [n, e] : v.obj)
             if (n != "_" && !names.count(lower(n))) {
                 gone.push_back(n);
                 low.insert(lower(n));
+                if (truthy(e.get("optional"), false)) quiet.insert(lower(n));
             }
     }
     for (auto& d : m["dark"].arr)
@@ -2029,6 +2291,7 @@ Strs drop_missing_lights(json::Value& m, const std::set<string>& names) {
         if (k == "dark")
             v.arr.erase(std::remove_if(v.arr.begin(), v.arr.end(), [&](auto& e) { return low.count(lower(e.str)) > 0; }), v.arr.end());
     }
+    gone.erase(std::remove_if(gone.begin(), gone.end(), [&](const string& n) { return quiet.count(lower(n)) > 0; }), gone.end());
     return gone;
 }
 
@@ -2484,6 +2747,7 @@ bool patch_shadow(const Table& t, json::Value m, Patched& out, string& err) {
             }
         }
     }
+    const NfzArm nfz = nfozzy_arming(m, had, lines, rep);
     std::vector<std::pair<string, string>> quiet;
     for (auto& n : m["quiet_subs"].arr) {
         string args;
@@ -2531,7 +2795,7 @@ bool patch_shadow(const Table& t, json::Value m, Patched& out, string& err) {
             lines.insert(lines.begin() + long(init), "ExecuteGlobal GetTextFile(\"core.vbs\")   ' UnSpike: the bridge needs core.vbs (vpxshadow.py)");
         }
     }
-    Bytes text = join(lines, "\n") + gen({m, had, quiet, dof, lightseqs}) + stub;
+    Bytes text = join(lines, "\n") + gen({m, had, quiet, dof, lightseqs, nfz, &names}) + stub;
     if (!unlit.empty()) rep.insert(rep.begin(), "left out light(s) this copy of the table does not have: " + join(unlit, ", "));
     out.script = mute_music(batch_table_script(text), rep);
     out.streams = mute_sounds(t, m, rep);

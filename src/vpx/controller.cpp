@@ -18,7 +18,9 @@
 //           fires it: flippers, slingshots, bumpers).
 //
 // A C++ port of the mechanics of spike2-vpx's padcontroller.py (MIT, (c)
-// D. Vanderburgh, A. J. Bergh), reduced to what a table needs: no DOF, no B2S.
+// D. Vanderburgh, A. J. Bergh), reduced to what a table needs. No B2S: the table
+// starts B2S.Server itself. DOF only through unspike-dof.exe, when Config > DOF
+// turns it on (namespace dof below).
 //
 // NUMBERING (one convention for every number a table script hands over):
 //   switch    1000 + <SPIKE 2 switch id>; below 1000, the map's switch_rewrite;
@@ -37,9 +39,16 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <chrono>
+#include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
+#include <cwctype>
+#include <deque>
+#include <iterator>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -48,6 +57,7 @@
 
 #include "maps.h"
 #include "json.h"
+#include "b2s_settings.h"
 
 namespace {
 
@@ -68,7 +78,7 @@ constexpr u32 PADSW_MAGIC = 0x53444150u, PADSW_BYTES = 4096, MAX_ID = 256;
 constexpr u32 SW_GEN = 4, SW_SCR_GEN = 276, SW_SCR_HELD = 280, SW_MRG = 540, SW_SCR_SRC = 800;
 // padled.h's struct padled_shm (version 9)
 constexpr u32 PADLED_MAGIC = 0x44454c50u, PADLED_BYTES = 16384, NODES = 16, COILS = 16;
-constexpr u32 LED_VAL = 20, LED_COIL = 1556, DRIVE_TPS = 4780, DRIVE_UNTIL = 4784, DRIVE_PULSE_T = 5808,
+constexpr u32 LED_VAL = 20, LED_COIL = 1556, LED_LVL = 1812, DRIVE_TPS = 4780, DRIVE_UNTIL = 4784, DRIVE_PULSE_T = 5808,
               DRIVE_HOLD_T = 6320, HI_OFF = 7356, HI_IDX = 384, RULE_PWR = 15556, RULE_IN = 15812,
               STEP_CFG = 16072, STEP_POS = 16088, MAG_MODE = 16344;   // steppers: version 8, mag_mode: 9
 constexpr int LAMP_ON = 1;            // an LED level that is "lit"
@@ -161,12 +171,61 @@ struct Map {
     int sol_max = 68;
     std::map<int, std::vector<Coil>> lamp_groups;
     std::map<int, Coil> raw_lamps;           // raw_lamp_rewrite: a number 1-999 -> one LED read as its level, 0..255
+    std::map<int, Coil> raw_coils;           // raw_coil_rewrite: a number 1-999 -> one coil's drive level, 0..255 (PAD-2023)
     std::map<int, std::string> rgb_groups;   // numbers whose three LEDs are an insert's colour -> "RGB", "BGR"...
     std::vector<Fake> fakes;
 
     std::string game;                        // the card it runs: a variant's `game`, else its title
     std::map<int, Coil> mechs;               // GetMech(n) -> a node board's stepper [node, motor] (PAD-1228)
     int magnet_mode_mech = -1;               // GetMech(n) -> the Mag Sensor board's mode (Metallica), -1 none
+
+    // What DOF hears, in the ORIGINAL ROM's numbers (padcontroller.py's VpxMap._load_dof): the
+    // table's DOF config is keyed by the S/L/W numbers VPinMAME reported, so each is the map's own
+    // key read backwards. A solenoid's number, or its `dof` (null: never sent); a lamp named l<n>
+    // (lamp n) or f<n> (flasher solenoid n); every table switch number switch_rewrite sends to a
+    // SPIKE 2 id; and the dof_only_* outputs the table itself never uses.
+    std::map<int, Coil> dof_sols;                     // S number -> coil
+    std::map<int, std::vector<Coil>> dof_lamps;       // L number -> LEDs, lit when any is
+    std::map<int, std::vector<Coil>> dof_flashers;    // S number -> LEDs, at the brightest one's level
+    std::map<int, std::vector<int>> dof_switches;     // SPIKE 2 id -> W numbers
+
+    void load_dof(const unspike::json::Value& m) {
+        using unspike::json::Value;
+        for (auto& [k, v] : m["solenoids"].obj) {
+            if (k == "_" || v.type != Value::Object) continue;
+            const Value* d = v.get("dof");
+            if (d && d->is_null()) continue;
+            const int n = d ? d->i() : atoi(k.c_str());
+            if (n > 0 && n < 1000) dof_sols[n] = {v["coil"][0].i(), v["coil"][1].i()};
+        }
+        for (auto& [k, v] : m["lamps"].obj) {
+            if (k.size() < 2 || v.type != Value::Object || !v["leds"].size()) continue;
+            const char kind = char(tolower(static_cast<unsigned char>(k[0])));
+            size_t e = 1;
+            while (e < k.size() && isdigit(static_cast<unsigned char>(k[e]))) e++;
+            // l<n> or f<n>, then at most one letter (l12a: a second LED group of lamp 12)
+            if ((kind != 'l' && kind != 'f') || e == 1 || k.size() - e > 1 ||
+                (e < k.size() && !isalpha(static_cast<unsigned char>(k[e]))))
+                continue;
+            auto& leds = (kind == 'l' ? dof_lamps : dof_flashers)[atoi(k.c_str() + 1)];
+            for (auto& l : v["leds"].arr) {
+                const Coil c{l[0].i(), l[1].i()};
+                if (std::find(leds.begin(), leds.end(), c) == leds.end()) leds.push_back(c);
+            }
+        }
+        for (auto& [k, v] : m["dof_only_lamps"].obj) {
+            const int n = atoi(k.c_str());
+            if (k == "_" || n <= 0 || n >= 1000 || dof_lamps.count(n) || v.size() != 2) continue;
+            dof_lamps[n] = {{v[0].i(), v[1].i()}};
+        }
+        for (auto& [k, v] : switch_rewrite)
+            if (v > 0) dof_switches[v].push_back(k);
+        for (auto& [k, v] : m["dof_only_solenoids"].obj) {
+            const int n = atoi(k.c_str());
+            if (k == "_" || n <= 0 || n >= 1000 || dof_sols.count(n) || dof_flashers.count(n) || v.size() != 2) continue;
+            dof_sols[n] = {v[0].i(), v[1].i()};
+        }
+    }
 
     bool load(const unspike::json::Value& m) {
         title = m["title"].str;
@@ -185,7 +244,8 @@ struct Map {
             if (k != "_") solenoids[atoi(k.c_str())] = {v["coil"][0].i(), v["coil"][1].i()};
         auto groups = [&](const unspike::json::Value& t) {
             for (auto& [k, v] : t.obj) {
-                if (k == "_" || v.type != unspike::json::Value::Object || !v["leds"].size()) continue;
+                // `raw`: the call reads a raw_lamp_rewrite or raw_coil_rewrite level (PAD-2023)
+                if (k == "_" || v.type != unspike::json::Value::Object || !v["leds"].size() || v.get("raw")) continue;
                 std::vector<Coil> leds;
                 for (auto& l : v["leds"].arr) leds.push_back({l[0].i(), l[1].i()});
                 const int num = 1000 + leds[0].node * 100 + leds[0].idx;
@@ -202,6 +262,15 @@ struct Map {
             const int n = atoi(k.c_str());
             if (k == "_" || n < 1 || n > 999 || v.size() != 2) continue;
             raw_lamps[n] = {v[0].i(), v[1].i()};
+        }
+        // PAD-2023: a coil the game drives as a position, not on/off (TMNT LE's GLIDER DIVERTER
+        // SERVO: 150 left, 190 centre, 230 right): the number reads that coil's drive level
+        for (auto& [k, v] : m["raw_coil_rewrite"].obj) {
+            const int n = atoi(k.c_str());
+            if (k == "_" || n < 1 || n > 999 || v.size() != 2) continue;
+            const int node = v[0].i(-1), coil = v[1].i(-1);
+            if (node < 0 || node >= int(NODES) || coil < 0 || coil >= int(COILS)) continue;
+            raw_coils[n] = {node, coil};
         }
         groups(m["lamp_calls"]);
         groups(m["retrofit_lights"]["lights"]);
@@ -224,6 +293,7 @@ struct Map {
             f.travel = v["travel_ms"].d(400);
             fakes.push_back(f);
         }
+        load_dof(m);
         return true;
     }
 };
@@ -267,6 +337,7 @@ enum : DISPID {
     D_SWITCH = 1, D_CHANGEDLAMPS, D_CHANGEDSOLENOIDS, D_EMPTY, D_LAMP, D_SOLENOID, D_RUN, D_STOP, D_PAUSE, D_RUNNING,
     D_VERSION, D_GAMENAME, D_ROMNAME, D_ANYTHING, D_GETMECH, D_ZERO, D_STATUS, D_TRUE, D_FALSE, D_NOTHING, D_NOTE,
     D_BATCHVERSION, D_GETSWITCHES, D_FRAMELAMPS, D_SWITCHBATCH, D_LAMPFRAME,
+    D_DOFINIT, D_SHADOWDOFINIT, D_DOF, D_DOFFINISH, D_B2SOFF,
     D_DYNAMIC = 1000,
 };
 struct Name { const wchar_t* name; DISPID id; };
@@ -279,8 +350,10 @@ const Name kNames[] = {
     {L"games", D_ANYTHING}, {L"settings", D_ANYTHING}, {L"getmech", D_GETMECH},
     {L"mech", D_ZERO}, {L"dip", D_ZERO}, {L"solmask", D_ZERO}, {L"rawdmdwidth", D_ZERO}, {L"rawdmdheight", D_ZERO},
     {L"timefence", D_ZERO}, {L"padstatus", D_STATUS}, {L"padexternalstartup", D_TRUE},
-    {L"paddofinit", D_FALSE}, {L"padb2s", D_FALSE}, {L"paddof", D_NOTHING}, {L"paddoffinish", D_NOTHING},
-    {L"padb2sfinish", D_NOTHING}, {L"padsolenoid", D_NOTHING}, {L"padnote", D_NOTE},
+    {L"padb2s", D_FALSE}, {L"padb2sfinish", D_NOTHING}, {L"padsolenoid", D_NOTHING}, {L"padnote", D_NOTE},
+    // DOF (UnSpike.vbs, a shadow table's bridge): UnSpike's own host, Config > DOF
+    {L"paddofinit", D_DOFINIT}, {L"padshadowdofinit", D_SHADOWDOFINIT}, {L"paddof", D_DOF},
+    {L"paddoffinish", D_DOFFINISH}, {L"padb2soff", D_B2SOFF},
     // the batched calls of a patched table's generated script (batch_script.h): one frame of
     // lamps and steppers per tick, several switches in one call
     {L"padbatchversion", D_BATCHVERSION}, {L"padgetswitches", D_GETSWITCHES}, {L"padframelamps", D_FRAMELAMPS},
@@ -540,6 +613,359 @@ void stop() {
 }
 }  // namespace perfmon
 
+// --- DOF: where it is installed, and the host process (unspike-dof.exe) --------------
+// padcontroller.py's DofHost, reduced: UnSpike's Config > DOF picks the backend (config\launcher.ini
+// [dof] backend = off | auto | libdof | legacy, default off), unspike-dof.exe runs it, and the poll
+// feeds it the machine's S/L/W in the ROM's numbers. One owner for the cabinet's devices: no host
+// while B2S.Server's own DirectOutput plugin, or VPX 10.9's Plugin.DOF beside Plugin.B2S, has them.
+namespace dof {
+
+bool is_dir(const std::wstring& p) {
+    const DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+bool is_file(const std::wstring& p) {
+    const DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+std::wstring expand(const std::wstring& s) {
+    wchar_t b[MAX_PATH * 2];
+    const DWORD n = ExpandEnvironmentStringsW(s.c_str(), b, DWORD(std::size(b)));
+    return n && n <= std::size(b) ? std::wstring(b) : s;
+}
+std::wstring dir_of(const std::wstring& p) {
+    const size_t k = p.find_last_of(L"\\/");
+    return k == std::wstring::npos ? std::wstring() : p.substr(0, k);
+}
+std::wstring ini_get(const std::wstring& file, const wchar_t* sec, const wchar_t* key, const wchar_t* def = L"") {
+    if (file.empty()) return def;
+    wchar_t b[1024];
+    GetPrivateProfileStringW(sec, key, def, b, DWORD(std::size(b)), file.c_str());
+    return b;
+}
+
+struct Config {
+    std::wstring backend = L"off";   // off | auto | libdof | legacy
+    std::wstring dll;                // libdof: a dof64.dll of the user's choosing
+    bool b2s_off = false;            // no B2S backglass while UnSpike hosts DOF (b2s_backglass = off)
+};
+Config config() {
+    const std::wstring ini = module_dir() + L"config\\launcher.ini";
+    Config c;
+    c.backend = ini_get(ini, L"dof", L"backend", L"off");
+    for (auto& ch : c.backend) ch = wchar_t(towlower(ch));
+    c.dll = expand(ini_get(ini, L"dof", L"dll"));
+    c.b2s_off = ini_get(ini, L"dof", L"b2s_backglass", L"on") == L"off";
+    return c;
+}
+
+// the Visual Pinball this runs in: its exe, and its version (10.9 has libdof and Plugin.DOF)
+std::wstring host_exe() {
+    wchar_t p[MAX_PATH];
+    GetModuleFileNameW(nullptr, p, MAX_PATH);
+    return p;
+}
+bool host_version(int& major, int& minor) {
+    const std::wstring exe = host_exe();
+    DWORD h = 0;
+    const DWORD n = GetFileVersionInfoSizeW(exe.c_str(), &h);
+    if (!n) return false;
+    std::vector<char> buf(n);
+    VS_FIXEDFILEINFO* fi = nullptr;
+    UINT len = 0;
+    if (!GetFileVersionInfoW(exe.c_str(), 0, n, buf.data()) ||
+        !VerQueryValueW(buf.data(), L"\\", reinterpret_cast<void**>(&fi), &len) || !fi)
+        return false;
+    major = HIWORD(fi->dwFileVersionMS);
+    minor = LOWORD(fi->dwFileVersionMS);
+    return true;
+}
+
+// VPX 10.9's settings folder and VPinballX.ini (the user's, else a portable one beside the exe)
+std::wstring pref_dir() { return expand(L"%APPDATA%\\VPinballX\\10.9"); }
+std::wstring vpx_ini() {
+    const std::wstring user = pref_dir() + L"\\VPinballX.ini";
+    if (is_file(user)) return user;
+    const std::wstring portable = dir_of(host_exe()) + L"\\VPinballX.ini";
+    return is_file(portable) ? portable : std::wstring();
+}
+
+// libdof's base: the folder that holds directoutputconfig\ (VPX 10.9's DOFPlugin: [Plugin.DOF]
+// DOFPath, else the settings folder; padcontroller.py's _native_dof_base_dir)
+std::wstring libdof_base(const std::wstring& ini) {
+    std::wstring p = expand(ini_get(ini, L"Plugin.DOF", L"DOFPath"));
+    while (!p.empty() && (p.back() == L'\\' || p.back() == L'/')) p.pop_back();
+    if (!p.empty()) {
+        const size_t k = p.find_last_of(L"\\/");
+        std::wstring last = p.substr(k == std::wstring::npos ? 0 : k + 1);
+        for (auto& ch : last) ch = wchar_t(towlower(ch));
+        return last == L"directoutputconfig" ? dir_of(p) : p;
+    }
+    if (is_dir(pref_dir() + L"\\directoutputconfig")) return pref_dir();
+    if (!ini.empty() && is_dir(dir_of(ini) + L"\\directoutputconfig")) return dir_of(ini);
+    return {};
+}
+// VPX 10.9's dof64.dll: the one Config names, the host's plugins\dof, else a VPX 10.9 installed
+// beside a VPX 10.8 that runs the table (its settings folder names no exe: only the first two)
+std::wstring libdof_dll(const Config& c) {
+    if (!c.dll.empty()) return is_file(c.dll) ? c.dll : std::wstring();
+    const std::wstring host = dir_of(host_exe());
+    for (const wchar_t* sub : {L"\\plugins\\dof\\dof64.dll", L"\\dof\\dof64.dll", L"\\dof64.dll"})
+        if (is_file(host + sub)) return host + sub;
+    return {};
+}
+
+// B2S.Server's own DirectOutput plugin (Plugins64\DirectOutput or Plugins\DirectOutput beside
+// B2SBackglassServer.dll): it drives the cabinet from inside B2S.Server; "" when there is none
+std::wstring b2s_dof_plugin() {
+    wchar_t clsid[64];
+    LONG n = sizeof clsid;
+    if (RegQueryValueW(HKEY_CLASSES_ROOT, L"B2S.Server\\CLSID", clsid, &n) != ERROR_SUCCESS) return {};
+    for (REGSAM view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY}) {
+        HKEY k;
+        if (RegOpenKeyExW(HKEY_CLASSES_ROOT, (std::wstring(L"CLSID\\") + clsid + L"\\InprocServer32").c_str(), 0,
+                          KEY_READ | view, &k) != ERROR_SUCCESS)
+            continue;
+        wchar_t code[MAX_PATH * 2];
+        DWORD sz = sizeof code, type = 0;
+        const LONG r = RegQueryValueExW(k, L"CodeBase", nullptr, &type, reinterpret_cast<BYTE*>(code), &sz);
+        RegCloseKey(k);
+        if (r != ERROR_SUCCESS) continue;
+        std::wstring p = code;
+        if (p.rfind(L"file:///", 0) == 0) p = p.substr(8);
+        for (auto& ch : p)
+            if (ch == L'/') ch = L'\\';
+        const std::wstring dir = dir_of(p);
+        for (const wchar_t* sub : {L"\\Plugins64\\DirectOutput", L"\\Plugins\\DirectOutput"})
+            if (is_dir(dir + sub) || is_file(dir + sub + L".lnk")) return dir + sub;
+    }
+    return {};
+}
+// the folder of the table being played: the path UnSpike.vbs passes, else Visual Pinball's
+// current directory (the table's folder: UnSpike.vbs reads its own path from ".")
+std::wstring table_dir(const std::wstring& table) {
+    std::wstring d = dir_of(table);
+    if (d.empty()) {
+        wchar_t b[MAX_PATH * 2];
+        const DWORD n = GetCurrentDirectoryW(DWORD(std::size(b)), b);
+        if (n && n < std::size(b)) d = b;
+    }
+    while (d.size() > 3 && (d.back() == L'\\' || d.back() == L'/')) d.pop_back();
+    return d;
+}
+// DirectOutput registered for COM (legacy DOF), and its folder (its DirectOutput.log goes there)
+bool legacy_registered() {
+    CLSID c;
+    return SUCCEEDED(CLSIDFromProgID(L"DirectOutput.ComObject", &c));
+}
+std::wstring legacy_dir() {
+    wchar_t b[MAX_PATH * 2];
+    DWORD sz = sizeof b;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"SOFTWARE\\DirectOutput\\DirectOutput", L"InstallPath", RRF_RT_REG_SZ,
+                     nullptr, b, &sz) == ERROR_SUCCESS && is_dir(b))
+        return b;
+    return {};
+}
+
+struct Event { char kind; int number, value; bool state; };
+
+// unspike-dof.exe: started once, fed from a thread of its own (the poll never waits on DOF), and
+// told END when the table ends, so DOF's Finish releases the outputs. A job ends it with Visual
+// Pinball.
+class Host {
+public:
+    std::atomic<bool> up{false};
+    ~Host() { finish(); }
+
+    // "" when DOF is up; else why not
+    std::string start(const std::wstring& exe, const std::wstring& args, const std::wstring& cwd) {
+        SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, TRUE};
+        HANDLE in_r = nullptr, out_w = nullptr;
+        if (!CreatePipe(&in_r, &in_, &sa, 0) || !CreatePipe(&out_, &out_w, &sa, 0)) return "no pipe for unspike-dof.exe";
+        SetHandleInformation(in_, HANDLE_FLAG_INHERIT, 0);
+        SetHandleInformation(out_, HANDLE_FLAG_INHERIT, 0);
+        HANDLE nul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
+        // only the three handles it needs, whatever else Visual Pinball left inheritable
+        SIZE_T asz = 0;
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &asz);
+        std::vector<char> abuf(asz);
+        auto* al = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(abuf.data());
+        InitializeProcThreadAttributeList(al, 1, 0, &asz);
+        HANDLE inherit[3] = {in_r, out_w, nul};
+        UpdateProcThreadAttribute(al, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit, sizeof inherit, nullptr, nullptr);
+        STARTUPINFOEXW si{};
+        si.StartupInfo.cb = sizeof si;
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdInput = in_r;
+        si.StartupInfo.hStdOutput = out_w;
+        si.StartupInfo.hStdError = nul;
+        si.lpAttributeList = al;
+        std::wstring cmd = L"\"" + exe + L"\" " + args;
+        PROCESS_INFORMATION pi{};
+        const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE,
+                                       CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                                       cwd.empty() ? nullptr : cwd.c_str(), &si.StartupInfo, &pi);
+        const DWORD err = GetLastError();
+        DeleteProcThreadAttributeList(al);
+        CloseHandle(in_r);
+        CloseHandle(out_w);
+        if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
+        if (!ok) {
+            close_all();
+            return "cannot start unspike-dof.exe (error " + std::to_string(err) + ")";
+        }
+        job_ = CreateJobObjectW(nullptr, nullptr);
+        if (job_) {
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION li{};
+            li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &li, sizeof li);
+            AssignProcessToJobObject(job_, pi.hProcess);
+        }
+        ResumeThread(pi.hThread);
+        CloseHandle(pi.hThread);
+        proc_ = pi.hProcess;
+        reader_ = std::thread([this] { read(); });
+        // DOF opens the cabinet's devices before it answers (spike2-vpx waits 20 s too)
+        std::string first;
+        {
+            std::unique_lock lk(mu_);
+            cv_.wait_for(lk, std::chrono::seconds(20), [this] { return !first_.empty() || reader_done_; });
+            first = first_;
+        }
+        if (first != "UP") {
+            kill();
+            return first.rfind("ERR ", 0) == 0 ? first.substr(4)
+                   : first.empty()           ? "unspike-dof.exe did not answer in 20 s"
+                                             : "unspike-dof.exe said: " + first;
+        }
+        up = true;
+        writer_ = std::thread([this] { write(); });
+        return {};
+    }
+    // a frame's events: a state (S/L/W, and a script's E) goes only when it changed;
+    // with state false, every one goes (the script's own DOF calls, pulses included)
+    void post(const std::vector<Event>& evs) {
+        if (!up) return;
+        std::lock_guard lk(mu_);
+        bool any = false;
+        for (auto& e : evs) {
+            auto it = state_.find({e.kind, e.number});
+            if (e.state && it != state_.end() && it->second == e.value) continue;
+            state_[{e.kind, e.number}] = e.value;
+            q_.push_back(line(e.kind, e.number, e.value));
+            any = true;
+        }
+        if (any) cv_.notify_all();
+    }
+    // every output this host set back to 0 (the game stopped, or another map took over)
+    void zero() {
+        if (!up) return;
+        std::lock_guard lk(mu_);
+        for (auto& [k, v] : state_)
+            if (v) q_.push_back(line(k.first, k.second, 0));
+        state_.clear();
+        cv_.notify_all();
+    }
+    void finish() {
+        if (!proc_) return;
+        if (up) {
+            zero();
+            {
+                std::lock_guard lk(mu_);
+                closing_ = true;
+            }
+            cv_.notify_all();
+            if (writer_.joinable()) writer_.join();
+            // DOF's Finish releases the outputs: give it the time spike2-vpx gives it
+            if (WaitForSingleObject(proc_, 5000) != WAIT_OBJECT_0) logf("DOF: unspike-dof.exe did not finish in 5 s; ended");
+        }
+        kill();
+        up = false;
+    }
+
+private:
+    HANDLE job_ = nullptr, proc_ = nullptr, in_ = nullptr, out_ = nullptr;
+    std::thread reader_, writer_;
+    std::mutex mu_;
+    std::condition_variable cv_;
+    std::deque<std::string> q_;
+    bool closing_ = false, reader_done_ = false;
+    std::string first_;
+    std::map<std::pair<char, int>, int> state_;
+
+    static std::string line(char k, int n, int v) {
+        char b[48];
+        snprintf(b, sizeof b, "%c %d %d\n", k, n, v);
+        return b;
+    }
+    void read() {
+        std::string buf;
+        char b[512];
+        DWORD n = 0;
+        while (ReadFile(out_, b, sizeof b, &n, nullptr) && n) {
+            buf.append(b, n);
+            for (size_t e; (e = buf.find('\n')) != std::string::npos; buf.erase(0, e + 1)) {
+                std::string l = buf.substr(0, e);
+                while (!l.empty() && (l.back() == '\r' || l.back() == ' ')) l.pop_back();
+                if (l.empty()) continue;
+                std::lock_guard lk(mu_);
+                if (first_.empty()) {
+                    first_ = l;
+                    cv_.notify_all();
+                } else {
+                    logf("DOF: %s", l.c_str());   // an event DOF refused (said once each)
+                }
+            }
+        }
+        std::lock_guard lk(mu_);
+        reader_done_ = true;
+        cv_.notify_all();
+    }
+    void write() {
+        for (;;) {
+            std::string chunk;
+            bool done;
+            {
+                std::unique_lock lk(mu_);
+                cv_.wait(lk, [this] { return !q_.empty() || closing_; });
+                for (auto& l : q_) chunk += l;
+                q_.clear();
+                done = closing_;
+            }
+            if (done) chunk += "END\n";
+            DWORD w = 0;
+            if (!chunk.empty() && !WriteFile(in_, chunk.data(), DWORD(chunk.size()), &w, nullptr)) {
+                logf("DOF: unspike-dof.exe went away (error %lu)", GetLastError());
+                up = false;
+                return;
+            }
+            if (done) return;
+        }
+    }
+    void kill() {
+        if (job_) TerminateJobObject(job_, 0);
+        else if (proc_) TerminateProcess(proc_, 0);
+        if (proc_) WaitForSingleObject(proc_, 2000);
+        if (writer_.joinable()) {   // its WriteFile fails once the process is gone
+            {
+                std::lock_guard lk(mu_);
+                closing_ = true;
+            }
+            cv_.notify_all();
+            writer_.join();
+        }
+        if (reader_.joinable()) reader_.join();   // the pipe closed with the process
+        close_all();
+    }
+    void close_all() {
+        for (HANDLE* h : {&job_, &proc_, &in_, &out_})
+            if (*h && *h != INVALID_HANDLE_VALUE) { CloseHandle(*h); }
+        job_ = proc_ = in_ = out_ = nullptr;
+    }
+};
+
+}  // namespace dof
+
 class Controller : public IDispatch {
     LONG ref_ = 1;
     std::mutex mu_;
@@ -583,6 +1009,9 @@ class Controller : public IDispatch {
     struct FakeSt { bool open = false; double moving = 0; bool up = false, was_up = false, was_down = false; };
     std::vector<FakeSt> fake_st_;
 
+    // DOF (Config > DOF): unspike-dof.exe, fed the machine's S/L/W at each poll
+    std::unique_ptr<dof::Host> dof_;
+
 public:
     Controller() {
         InterlockedIncrement(&g_objects);
@@ -604,16 +1033,19 @@ public:
                     if (coil.node == nd && coil.idx == c) nums_[nd][c].push_back(num);
             }
         fake_st_.assign(map_.fakes.size(), FakeSt{});
+        if (dof_) dof_->zero();   // another title's numbers: what the old one lit goes dark
         mech_pos_.clear();
         frame_filter_ = false;
         frame_lamps_.clear();
         frame_mechs_.clear();
-        logf("map %s: %zu solenoids, %zu lamp groups (%zu RGB)", map_.title.c_str(), map_.solenoids.size(),
-             map_.lamp_groups.size(), map_.rgb_groups.size());
+        logf("map %s: %zu solenoids, %zu lamp groups (%zu RGB); DOF: %zu S, %zu L, %zu flashers, %zu switches",
+             map_.title.c_str(), map_.solenoids.size(), map_.lamp_groups.size(), map_.rgb_groups.size(),
+             map_.dof_sols.size(), map_.dof_lamps.size(), map_.dof_flashers.size(), map_.dof_switches.size());
         return true;
     }
     virtual ~Controller() {
         stop();
+        dof_finish();
         for (auto& [id, v] : props_) VariantClear(&v);
         logf("UnSpike.Controller released");
         InterlockedDecrement(&g_objects);
@@ -888,6 +1320,7 @@ private:
     }
     void stop() {
         perfmon::stop();
+        if (dof_) dof_->zero();   // the game stops: its toys go off
         if (job_) TerminateJobObject(job_, 0);
         else if (proc_) TerminateProcess(proc_, 0);
         if (proc_) { CloseHandle(proc_); proc_ = nullptr; logf("Stop"); }
@@ -1047,6 +1480,7 @@ private:
         if (map_.magnet_mode_mech >= 0) mech_pos_[map_.magnet_mode_mech] = ver >= 9 ? int(rd32(led_, MAG_MODE)) : 0;
         // lamps: raw levels (raw_lamp_rewrite), the map's groups, then every LED a table might name directly
         for (auto& [n, c] : map_.raw_lamps) lamp_set(n, led_level(c.node, c.idx));
+        for (auto& [n, c] : map_.raw_coils) lamp_set(n, led_[LED_LVL + u32(c.node) * COILS + u32(c.idx)]);
         for (auto& [n, leds] : map_.lamp_groups) {
             int lv[3] = {}, top = 0;
             for (size_t k = 0; k < leds.size(); k++) {
@@ -1143,6 +1577,7 @@ private:
                 set_fake_switch(st.open ? f.open : f.closed, true);
             }
         }
+        dof_poll();
     }
     // padcontroller.lamp_frame: the changed lamps PadFrameLamps named (all, if it named none),
     // then every stepper whose position moved since the last frame; the other changes are dropped
@@ -1180,6 +1615,137 @@ private:
         sol_unread_on_.clear();
         return out;
     }
+    // ---- DOF
+    // UnSpike's own DOF for the ROM name the backglass and DOF know the table by. True when it is
+    // up; false when Config > DOF is off, another DOF owns the cabinet, or it cannot start (the log
+    // says which). `shadow`: a shadow table, whose controller.vbs has already started B2S.Server.
+    bool dof_init(const std::wstring& rom, const std::wstring& table, bool shadow) {
+        if (dof_ && dof_->up) return true;   // the table's Reset key: the one that is up stays
+        const dof::Config cfg = dof::config();
+        auto off = [&](const std::string& why) {
+            logf("DOF for %s: off - %s", narrow(rom).c_str(), why.c_str());
+            return false;
+        };
+        if (cfg.backend == L"off") return off("Config > DOF is off");
+        if (cfg.backend != L"auto" && cfg.backend != L"libdof" && cfg.backend != L"legacy")
+            return off("unknown backend " + narrow(cfg.backend) + " in config\\launcher.ini [dof]");
+        // one owner for the cabinet's devices (padcontroller.py's dof_init and shadow_dof_init)
+        int major = 0, minor = 0;
+        dof::host_version(major, minor);
+        const bool v109 = major > 10 || (major == 10 && minor >= 9);
+        const std::wstring ini = dof::vpx_ini();
+        const bool plugin_dof = v109 && dof::ini_get(ini, L"Plugin.DOF", L"Enable") == L"1";
+        const bool plugin_b2s = v109 && dof::ini_get(ini, L"Plugin.B2S", L"Enable") == L"1";
+        const bool b2s_runs = shadow || !cfg.b2s_off;
+        if (b2s_runs && plugin_b2s && plugin_dof)
+            return off("VPX " + std::to_string(major) + "." + std::to_string(minor) +
+                       " drives the cabinet itself ([Plugin.DOF] and [Plugin.B2S] are on in " + narrow(ini) +
+                       "): turn Plugin.DOF off, or the backglass off in Config > DOF");
+        if (b2s_runs && !plugin_b2s) {
+            const std::wstring plugin = dof::b2s_dof_plugin();
+            if (!plugin.empty()) {
+                // spike2-vpx 0.8.5: the backglass stays, its plugins go. UnSpike's vpx folder's
+                // B2STableSettings.xml says ArePluginsOn 0, so B2S.Server shows the backglass
+                // without loading DirectOutput beside UnSpike's host. A table run from
+                // another folder, or a file that cannot be changed, leaves DOF to B2S.Server.
+                const std::wstring dir = dof::table_dir(table);
+                const bool ours = _wcsicmp(dir.c_str(), (root_ + L"vpx").c_str()) == 0;
+                // a ROM table asks before UnSpike.vbs starts B2S.Server; a shadow table's
+                // B2S.Server is up already and read the file as the launcher left it
+                if (ours && !shadow && unspike::b2s::plugins_on(dir) != 0) {
+                    if (unspike::b2s::set_plugins(dir, false))
+                        logf("B2S: plugins off for UnSpike's tables (%s); the backglass stays on",
+                             narrow(unspike::b2s::settings_file(dir)).c_str());
+                }
+                if (!ours || unspike::b2s::plugins_on(dir) != 0)
+                    return off("B2S.Server's own DirectOutput plugin (" + narrow(plugin) +
+                               ") drives the cabinet; the script's DOF calls go there. " +
+                               (ours ? "Its plugins could not be turned off in " + narrow(unspike::b2s::settings_file(dir)) +
+                                           " (ArePluginsOn); turn the backglass off in Config > DOF, or remove that "
+                                           "plugin, for UnSpike to drive it"
+                                     : "The table is not one of UnSpike's prepared tables (" + narrow(dir) + ")"));
+            }
+        }
+        // the backend
+        std::wstring backend = cfg.backend, dll, base, cwd;
+        if (backend == L"auto" || backend == L"libdof") {
+            dll = dof::libdof_dll(cfg);
+            base = dof::libdof_base(ini);
+            const bool ready = !dll.empty() && !base.empty() && dof::is_dir(base + L"\\directoutputconfig");
+            if (backend == L"libdof" && dll.empty())
+                return off("no dof64.dll: set its path in Config > DOF (VPX 10.9's plugins\\dof\\dof64.dll)");
+            if (backend == L"libdof" || ready) backend = L"libdof";
+            else backend = L"legacy";
+        }
+        if (backend == L"legacy" && !dof::legacy_registered())
+            return off(cfg.backend == L"auto"
+                           ? std::string("no DOF found (neither VPX 10.9's libdof with a directoutputconfig folder, nor "
+                                         "DirectOutput registered for COM)")
+                           : std::string("DirectOutput is not registered for COM (DirectOutput.ComObject)"));
+        std::wstring args = L"--backend " + backend;
+        if (backend == L"libdof") {
+            args += L" --dll \"" + dll + L"\"";
+            if (!base.empty()) args += L" --base \"" + base + L"\"";
+            // padcontroller.py's _LibDofProcess: DOF's relative paths from its config folder
+            const std::wstring sub = base + L"\\directoutputconfig";
+            // no base: its DirectOutput.log goes to UnSpike's logs, not into Visual Pinball's folder
+            cwd = base.empty() ? root_ + L"logs"
+                  : dof::is_dir(sub) && !dof::is_file(sub + L"\\GlobalConfig_B2SServer.xml") ? sub : base;
+        } else {
+            cwd = dof::legacy_dir();   // DirectOutput.log lands in DOF's folder
+            if (cwd.empty()) cwd = root_ + L"logs";
+        }
+        CreateDirectoryW((root_ + L"logs").c_str(), nullptr);
+        args += L" --table \"" + table + L"\" --rom \"" + rom + L"\"";
+        const std::wstring exe = root_ + L"unspike-dof.exe";
+        if (!dof::is_file(exe)) return off("unspike-dof.exe is not beside unspike-vpx.dll");
+        auto host = std::make_unique<dof::Host>();
+        const double t0 = now_ms();
+        const std::string why = host->start(exe, args, cwd);
+        if (!why.empty()) return off(why);
+        dof_ = std::move(host);
+        logf("DOF for %s: up in %.1f s (%s%s%s), VPX %d.%d", narrow(rom).c_str(), (now_ms() - t0) / 1000,
+             narrow(backend).c_str(), backend == L"libdof" ? ", " : "",
+             backend == L"libdof" ? narrow(dll + L", base " + (base.empty() ? L"none" : base)).c_str() : "", major, minor);
+        return true;
+    }
+    void dof_finish() {
+        if (!dof_) return;
+        dof_->finish();
+        dof_.reset();
+        logf("DOF finished");
+    }
+    // the machine's coils, lights and switches as the ROM's S, L and W (padcontroller.py's _poll_dof):
+    // a coil on its state, the board-fired ones included; a lamp lit when any of its LEDs is; a flasher
+    // at its LED's level; a switch as the game was handed it. Only the changes go.
+    void dof_poll() {
+        if (!dof_ || !dof_->up || !led_) return;
+        std::vector<dof::Event> ev;
+        auto coil_on = [&](const Coil& c) {
+            return c.node >= 0 && c.node < int(NODES) && c.idx >= 0 && c.idx < int(COILS) && sol(nums_[c.node][c.idx][0]) ? 1 : 0;
+        };
+        auto level = [&](const std::vector<Coil>& leds) {
+            int top = 0;
+            for (auto& l : leds)
+                if (l.node >= 0 && l.node < int(NODES)) top = std::max(top, led_level(l.node, l.idx));
+            return top >= LAMP_ON ? top : 0;
+        };
+        for (auto& [n, c] : map_.dof_sols) {
+            int v = coil_on(c);
+            if (auto f = map_.dof_flashers.find(n); f != map_.dof_flashers.end()) v = std::max(v, level(f->second));
+            ev.push_back({'S', n, v, true});
+        }
+        for (auto& [n, leds] : map_.dof_flashers)
+            if (!map_.dof_sols.count(n)) ev.push_back({'S', n, level(leds), true});
+        for (auto& [n, leds] : map_.dof_lamps) ev.push_back({'L', n, level(leds) ? 1 : 0, true});
+        for (auto& [sid, ws] : map_.dof_switches) {
+            if (sid <= 0 || sid >= int(MAX_ID)) continue;
+            const int v = made(sid) ? 1 : 0;
+            for (int w : ws) ev.push_back({'W', w, v, true});
+        }
+        dof_->post(ev);
+    }
+
     std::wstring status() {
         int lamps_on = 0;
         for (auto& [n, v] : lamp_state_) lamps_on += v != 0;
@@ -1228,7 +1794,7 @@ HRESULT Controller::invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, 
         poll();
         const int n = arg_int(arg(0));
         auto it = lamp_state_.find(n);
-        if (map_.raw_lamps.count(n)) ret_int(res, it != lamp_state_.end() ? it->second : 0);   // the level itself
+        if (map_.raw_lamps.count(n) || map_.raw_coils.count(n)) ret_int(res, it != lamp_state_.end() ? it->second : 0);   // the level itself
         else ret_bool(res, it != lamp_state_.end() && it->second);
         return S_OK;
     }
@@ -1316,6 +1882,27 @@ HRESULT Controller::invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, 
         }
         for (size_t k = 0; k + 1 < e.size(); k += 2) set_switch(arg_int(&e[k]), arg_bool(&e[k + 1]));
         clear_list(e);
+        return S_OK;
+    }
+    case D_DOFINIT:         // PadDOFInit(rom, table): UnSpike.vbs, before it starts B2S.Server
+        if (!put) ret_bool(res, dof_init(arg_str(arg(0)), arg_str(arg(1)), false));
+        return S_OK;
+    case D_SHADOWDOFINIT:   // PadShadowDOFInit(rom): a shadow table's bridge, B2S.Server already up
+        if (!put) ret_bool(res, dof_init(arg_str(arg(0)), L"", true));
+        return S_OK;
+    case D_DOF: {           // PadDOF kind, number, value: the script's own DOF call
+        if (put || !dof_) return S_OK;
+        const std::wstring k = arg_str(arg(0));
+        if (!k.empty()) dof_->post({{char(towupper(k[0])), arg_int(arg(1)), arg_int(arg(2)), false}});
+        return S_OK;
+    }
+    case D_DOFFINISH:
+        dof_finish();
+        return S_OK;
+    case D_B2SOFF: {        // Config > DOF: no B2S backglass while UnSpike hosts DOF
+        if (put) return S_OK;
+        const dof::Config c = dof::config();
+        ret_bool(res, c.b2s_off && c.backend != L"off");
         return S_OK;
     }
     case D_LAMPFRAME: {
