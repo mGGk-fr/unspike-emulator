@@ -803,7 +803,12 @@ s64 Process::syscall(Thread& t) {
         ret = f->truncate(nr == 93 ? s64(a1) : s64(u64(a2) | (u64(a3) << 32)));
         break;
     }
-    case 36: case 118: case 148: case 373: ret = 0; break;  // sync / fsync / fdatasync / syncfs
+    case 36: case 373: ret = 0; break;                   // sync / syncfs
+    case 118: case 148: {                                // fsync / fdatasync: the game's saves reach the disk
+        FilePtr f = get_fd(int(a0));
+        ret = f ? f->sync() : -L_EBADF;
+        break;
+    }
     case 15: case 94: case 182: case 198: case 212: case 306: case 325: case 333: case 348: ret = 0; break;  // chmod/chown/utimensat
     case 99: case 266: case 267: case 100: {  // statfs / statfs64 / fstatfs64 / fstatfs
         const u32 out = (nr == 266 || nr == 267) ? a2 : a1;
