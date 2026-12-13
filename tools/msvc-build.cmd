@@ -1,6 +1,6 @@
 @echo off
 rem msvc-build.cmd <build dir> <dynarmic dir> <boost include dir> [clean]
-rem Builds unspike.exe, unspike-launcher.exe, unspike-vpx.dll, register-vpx.exe
+rem Builds unspike.exe, unspike-launcher.exe, unspike-vpx.dll, unspike-dof.exe, register-vpx.exe
 rem (+ unspike-vpxtool.exe) with MSVC + Ninja: finds Visual
 rem Studio, configures the build dir the first time, then builds.
 rem With "clean", cleans the build dir instead (the Makefile's make clean).
@@ -49,4 +49,4 @@ if /i "%~4"=="clean" (
     cmake --build "%~1" --target clean || exit /b 1
     exit /b 0
 )
-cmake --build "%~1" --target unspike unspike-azahar unspike-launcher unspike-vpx register-vpx unspike-vpxtool || exit /b 1
+cmake --build "%~1" --target unspike unspike-azahar unspike-launcher unspike-vpx unspike-dof register-vpx unspike-vpxtool || exit /b 1

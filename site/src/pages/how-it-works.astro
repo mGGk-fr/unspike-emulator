@@ -28,7 +28,7 @@ const ext = { target: '_blank', rel: 'noopener' };
       <div><span>Hardware</span><p>The display processor, NVRAM and node-board bus simulated by UnSpike's hardware shim.</p></div>
       <div><span>Screen</span><p>The game's OpenGL ES drawn in a Windows window through <a href={ANGLE} {...ext}>ANGLE</a>, on Direct3D&nbsp;11.</p></div>
       <div><span>Video &amp; sound</span><p>H.264 clips decoded by Windows' Media Foundation; the game's sound played through WASAPI.</p></div>
-      <div><span>Cabinet</span><p>Keyboard keys become flippers, start, coins and the coin door's service buttons.</p></div>
+      <div><span>Cabinet</span><p>Keyboard keys become flippers, start, coins and the coin door's service buttons. On a cabinet, DOF toys follow the machine's coils, lamps and switches.</p></div>
     </div>
   </div>
 </section>
@@ -51,6 +51,10 @@ const ext = { target: '_blank', rel: 'noopener' };
       <article>
         <h3>Scripted tributes</h3>
         <p>A table with its own rules keeps its script as a <em>shadow game</em> for mechanisms, animations and playfield sounds; the real game decides everything else.</p>
+      </article>
+      <article>
+        <h3>Backglass and DOF</h3>
+        <p>B2S.Server shows the table's backglass. On a cabinet, <code>unspike-dof.exe</code> drives DOF through VPX&nbsp;10.9's libdof or DirectOutput. It hears the machine under the original ROM's numbers, so existing DOF configs apply.</p>
       </article>
     </div>
   </div>

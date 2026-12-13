@@ -21,7 +21,7 @@ BUILD=$1; OVL=$2; ANGLE=$3; DYN=$4; VPX=$5
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${6:-$HERE/dist}
 
-for f in "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/register-vpx.exe" \
+for f in "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/unspike-dof.exe" "$BUILD/register-vpx.exe" \
          "$OVL/lib/hwshim.so" "$OVL/gl/libGLESv2.so.2" \
          "$OVL/gl/libEGL.so.1" "$ANGLE/libEGL.dll" "$ANGLE/libGLESv2.dll" "$VPX/LICENSE" "$DYN/LICENSE.txt"; do
     [ -f "$f" ] || { echo "missing $f" >&2; exit 1; }
@@ -32,7 +32,7 @@ mkdir -p "$OUT"
 rm -rf "$OUT/runtime" "$OUT/compat" "$OUT/licenses" "$OUT/tmp"  # compat is built into the launcher now
 mkdir -p "$OUT/runtime/guest" "$OUT/licenses" "$OUT/roms" "$OUT/nvram" "$OUT/config" "$OUT/logs" "$OUT/tmp"
 
-cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/register-vpx.exe" \
+cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/unspike-dof.exe" "$BUILD/register-vpx.exe" \
    "$ANGLE/libEGL.dll" "$ANGLE/libGLESv2.dll" "$OUT/"
 AZ=${DYNARMIC_AZAHAR:-}
 if [ -n "$AZ" ]; then

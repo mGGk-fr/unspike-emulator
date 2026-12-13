@@ -64,6 +64,30 @@ At a game's first start a quick guide covers the screen: how to move it, the sho
 
 A new machine (empty NVRAM) can stop in Stern's service menu: move with `8` / `9`, confirm with `0`, go back with `7` (default keys). Many machines open on a **Guided Setup** list instead (language, country, pricing...). There the right flipper (Right Shift) moves down the list and `1` (Start) selects. To keep the factory settings, go down to **Save & Exit** and press `1`. Watch the highlighted line: once a line is opened, the flippers change its value instead. Left alone, the list can close by itself without saving.
 
+### Backglass and cabinet toys (DOF)
+
+A ROM table (Godzilla, Metallica, Turtles, The Beatles) starts B2S.Server beside the game, as with Visual PinMAME. Its `.directb2s` backglass shows, and the table script's own DOF calls reach B2S.Server's DirectOutput. A scripted tribute starts its own B2S.Server as before. Visual Pinball's **ForceDisableB2S** setting turns both off.
+
+On a cabinet, **Config › Cabinet toys (DOF)** has UnSpike drive DOF itself. The toys then follow the machine: its coils, lamps and switches, under the original ROM's numbers, so your DOF Config Tool settings for that ROM apply. It works with Visual Pinball 10.8 and 10.9 alike:
+
+- With VPX 10.9, UnSpike uses its **libdof** (`plugins\dof\dof64.dll`) and the `directoutputconfig\` folder of `[Plugin.DOF] DOFPath`, else of `%APPDATA%\VPinballX\10.9`.
+- Without it, UnSpike uses **DirectOutput**, if that is installed and registered.
+- With VPX 10.8, you can still use a VPX 10.9 libdof: give its path as `dll` in `config\launcher.ini`.
+
+```ini
+[dof]
+backend = auto          ; off (default) | auto | libdof | legacy (DirectOutput)
+dll = D:\VPX 10.9\plugins\dof\dof64.dll   ; optional
+b2s_backglass = on      ; off = Config › No backglass with DOF (a fallback)
+```
+
+Only one program may drive the cabinet. While UnSpike drives DOF, the backglass stays on, but B2S.Server loads no plugin for UnSpike's tables. Its own DirectOutput plugin (`Plugins64\DirectOutput`) is then not a second driver. The switch is `ArePluginsOn` in `vpx\B2STableSettings.xml`, beside the prepared tables. Your other tables keep their B2S settings. UnSpike leaves the cabinet to the existing setup when:
+
+- that file cannot be changed;
+- VPX 10.9 has both `[Plugin.DOF]` and `[Plugin.B2S]` enabled.
+
+Turn on **Config › No backglass with DOF** only if your B2S.Server ignores that setting. `logs\vpx.log` says which DOF started, or why none did. Prepared scripted tributes need **Update** on the Tables page to follow UnSpike's DOF.
+
 After moving or copying the UnSpike folder, run `register-vpx.exe` once (UAC) so that `UnSpike.Controller` points at its new place. It can Install, Update, Reinstall or Uninstall. Shortcuts: `register-vpx.exe /install`, `/u`, `/status`.
 
 ## 4. Without Visual Pinball
@@ -100,6 +124,7 @@ Default cabinet keys follow Visual Pinball's layout (change them under **Config 
 unspike.exe                 runtime (also usable from other front ends)
 unspike-launcher.exe        launcher
 unspike-vpx.dll             Visual Pinball connector (UnSpike.Controller)
+unspike-dof.exe             cabinet toys' host (DOF), when Config turns it on
 register-vpx.exe            register / update / uninstall the connector
 libEGL.dll, libGLESv2.dll   ANGLE (OpenGL ES on Direct3D 11)
 runtime\guest\              UnSpike's ARM guest libraries
@@ -124,6 +149,8 @@ README.txt                  short notes shipped in the zip
 | Screen window off-screen or the wrong size | Delete `nvram\<id>\unspike\screen.ini` to get the default place back. A saved position on a monitor that is gone is ignored automatically. |
 | F1 / F2 do nothing under VPX | Click the screen window first; Visual Pinball has the keyboard. |
 | Esc does nothing while playing a VPX table | Esc stops Test runs only; close the table in Visual Pinball. |
+| Cabinet toys stay still | Check **Config › Cabinet toys (DOF)**, then the `DOF for ...` line in `logs\vpx.log`: it names the backend or why there is none (B2S.Server's DirectOutput plugin, Plugin.DOF, no DOF found). |
+| No backglass | B2S.Server must be installed and registered; **Config › No backglass with DOF** and Visual Pinball's ForceDisableB2S turn it off. |
 
 Logs: `logs\<id>.log` for the game, `logs\vpx.log` for the connector, `%TEMP%\unspike-vpx.log` for the table side.
 

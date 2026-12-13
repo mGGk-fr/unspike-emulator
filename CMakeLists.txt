@@ -138,7 +138,7 @@ target_link_libraries(unspike-launcher PRIVATE unspike-vpxpatch comctl32 comdlg3
 # a table script drives as it would drive VPinMAME.Controller
 add_library(unspike-vpx SHARED src/vpx/controller.cpp src/vpx/controller.def src/version.rc)
 target_include_directories(unspike-vpx PRIVATE src ${CMAKE_BINARY_DIR}/generated)
-target_link_libraries(unspike-vpx PRIVATE ole32 oleaut32 advapi32)
+target_link_libraries(unspike-vpx PRIVATE ole32 oleaut32 advapi32 version)
 
 # register-vpx.exe - register / update / uninstall UnSpike.Controller (HKCU);
 # register_vpx.rc embeds requireAdministrator (UAC) + Common Controls v6
@@ -152,13 +152,18 @@ if(MSVC)
     target_link_options(register-vpx PRIVATE "/MANIFEST:NO")
 endif()
 
+# unspike-dof.exe - the DOF host unspike-vpx.dll starts (Config > DOF): VPX 10.9's
+# libdof or DirectOutput's COM object, in a process of its own
+add_executable(unspike-dof src/dof/dofhost.cpp src/version.rc)
+target_link_libraries(unspike-dof PRIVATE ole32 oleaut32)
+
 # unspike-vpxtool - the patcher from a console (verify / script / patch), for development
 add_executable(unspike-vpxtool src/vpx/vpxtool.cpp)
 target_include_directories(unspike-vpxtool PRIVATE ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(unspike-vpxtool PRIVATE unspike-vpxpatch ole32)
 
 if(MSVC)
-    foreach(t unspike-launcher unspike-vpxpatch unspike-vpx register-vpx unspike-vpxtool)
+    foreach(t unspike-launcher unspike-vpxpatch unspike-vpx register-vpx unspike-vpxtool unspike-dof)
         target_compile_options(${t} PRIVATE /W3 /EHsc /permissive- /utf-8)
         target_compile_definitions(${t} PRIVATE NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
     endforeach()

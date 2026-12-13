@@ -141,6 +141,7 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Tables mapped | 19 titles (31 maps), the same as spike2-vpx main; a title plays once its card is known (28 cards today) | 19 titles (31 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
 | VR | — | VPX OpenGL build, Stern LCD in the VR backbox |
+| DOF | The machine's S/L/W and the script's E events, through libdof or DirectOutput | The same, plus cabinet buttons, shaker, Stern overlays |
 | Cabinet lighting | — | Expression lighting (blades, speakers, topper) |
 | Front ends | — | Launch script export (LaunchBox and others) |
 | Written in | C++ | Python (Tk app) with C guest libraries |
@@ -250,8 +251,34 @@ Numbering, shared with spike2-vpx:
 | Coil | the map's small number |
 | Coin door service buttons | `9008`–`9011` |
 
+### Backglass and cabinet toys (DOF)
+
+A ROM table starts B2S.Server beside UnSpike's controller, as `controller.vbs` does with VPinMAME. Its `.directb2s` backglass shows, and the script's own `DOF n` calls (E events) reach B2S.Server's DirectOutput. B2S.Server passes nothing else from a controller other than VPinMAME. A scripted tribute keeps its own B2S.Server. Visual Pinball's **ForceDisableB2S** setting, or the table's `B2SOff`, turns both off.
+
+**Config › Cabinet toys (DOF)** has UnSpike drive DOF itself. `unspike-dof.exe` then hears the machine's coils, lamps and switches under the original ROM's numbers (S, L and W, read backwards from the map), plus the script's E events. That works with Visual Pinball 10.8 and 10.9 alike, because the host runs in its own process:
+
+- **libdof** is VPX 10.9's `plugins\dof\dof64.dll`. Its configuration is `directoutputconfig\` under `[Plugin.DOF] DOFPath`, else under `%APPDATA%\VPinballX\10.9`. Under VPX 10.8, give the path of a VPX 10.9 `dof64.dll` in `config\launcher.ini`.
+- **DirectOutput** is the legacy framework, as registered for COM (`DirectOutput.ComObject`).
+
+`config\launcher.ini`:
+
+```ini
+[dof]
+backend = auto          ; off (default) | auto (libdof, else DirectOutput) | libdof | legacy
+dll = D:\VPX 10.9\plugins\dof\dof64.dll   ; optional: libdof outside Visual Pinball's folder
+b2s_backglass = on      ; off: no B2S.Server while UnSpike hosts DOF (Config › No backglass with DOF, a fallback)
+```
+
+Only one program may own the cabinet's devices. B2S.Server's own DirectOutput plugin (`Plugins64\DirectOutput`) would be a second one, so while UnSpike hosts DOF the backglass stays and its plugins go: `vpx\B2STableSettings.xml`, beside the prepared tables, says `<ArePluginsOn>0</ArePluginsOn>` (as spike2-vpx 0.8.5 does for its staged tables). The launcher writes it when DOF is on and puts it back to 1 when DOF is off. Tables elsewhere keep their own B2S settings. UnSpike does not host DOF:
+
+- when that file cannot be changed (B2S.Server's plugin then keeps the cabinet);
+- for a table outside UnSpike's `vpx\` folder while B2S.Server has that plugin;
+- when VPX 10.9 has both `[Plugin.DOF]` and `[Plugin.B2S]` enabled.
+
+The script's DOF calls then stay with B2S.Server, and `logs\vpx.log` says why. **No backglass with DOF** is only for a B2S.Server that ignores `ArePluginsOn`. The cabinet's own extras in spike2-vpx (button LEDs, shaker, Expression Lighting strips, Stern overlays) are not ported.
+
 Logs:
-- `logs\vpx.log`: the controller;
+- `logs\vpx.log`: the controller, DOF included (`DirectOutput.log` is in DOF's configuration folder, else in `logs\`);
 - `logs\<id>.log`: the game;
 - `%TEMP%\unspike-vpx.log`: the table side.
 
@@ -331,6 +358,7 @@ See the header of [`tools/release.sh`](tools/release.sh) for `--no-push`, `--ski
 src/            unspike.exe: CPU, loader, syscalls, filesystems, screen, video, sound, input
 src/gui/        unspike-launcher.exe
 src/vpx/        the Visual Pinball connector and table patchers
+src/dof/        unspike-dof.exe: the DOF host the connector starts
   controller.cpp    UnSpike.Controller (COM, in-process): switches in, lamps and coils out
   register_vpx.cpp  register-vpx.exe: install / update / uninstall UnSpike.Controller
   vpxfile.cpp       read, patch and re-sign a .vpx (OLE storage, MD2 MAC)

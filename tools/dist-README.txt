@@ -101,6 +101,8 @@ The folder
   unspike.exe                 the emulator (command line)
   unspike-launcher.exe        the launcher
   unspike-vpx.dll             the Visual Pinball connector (UnSpike.Controller)
+  unspike-dof.exe             the cabinet toys' host (DOF), when Config turns
+                              "Cabinet toys (DOF)" on
   register-vpx.exe            registers unspike-vpx.dll for your Windows user
                               (runs as administrator; /u uninstalls)
   libEGL.dll, libGLESv2.dll   ANGLE: OpenGL ES rendering on Direct3D 11

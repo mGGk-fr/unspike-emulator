@@ -10,6 +10,7 @@ const toc = [
   ['download', '1. Download'],
   ['add', '2. Add a game and its table'],
   ['vpx', '3. Play in Visual Pinball X'],
+  ['dof', 'Backglass and cabinet toys'],
   ['play', '4. Without Visual Pinball'],
   ['update', '5. Updating'],
   ['folders', 'Folder layout'],
@@ -101,6 +102,11 @@ const toc = [
         </article>
       </div>
 
+      <h3 id="dof">Backglass and cabinet toys (DOF)</h3>
+      <p>A ROM table (Godzilla, Metallica, Turtles, The Beatles) starts B2S.Server beside the game, as with Visual PinMAME. Its backglass shows, and the script's own DOF calls reach B2S.Server's DirectOutput. A scripted tribute starts its own B2S.Server as before.</p>
+      <p>On a cabinet, <b>Config &rsaquo; Cabinet toys (DOF)</b> has UnSpike drive DOF itself. The toys follow the machine's coils, lamps and switches, under the original ROM's numbers, so your DOF Config Tool settings for that ROM apply. This works with Visual Pinball 10.8 and 10.9 alike: UnSpike uses VPX&nbsp;10.9's libdof (<code>plugins\dof\dof64.dll</code>), or DirectOutput when that is installed. Under 10.8, give a VPX&nbsp;10.9 <code>dof64.dll</code> as <code>dll</code> in the <code>[dof]</code> section of <code>config\launcher.ini</code>.</p>
+      <p class="note">Only one program may drive the cabinet. While UnSpike drives DOF, the backglass stays on but B2S.Server loads no plugin for UnSpike's tables (<code>ArePluginsOn</code> in <code>vpx\B2STableSettings.xml</code>), so its DirectOutput plugin leaves the cabinet to UnSpike. UnSpike leaves it to VPX&nbsp;10.9's Plugin.DOF when Plugin.B2S is on too. <b>Config &rsaquo; No backglass with DOF</b> is only a fallback. <code>logs\vpx.log</code> says which DOF started, or why none did. Prepared scripted tributes need <b>Update</b> on the Tables page.</p>
+
       <h2 id="play">4. Without Visual Pinball</h2>
       <p>UnSpike also runs a game on its own, in its screen window, with the keyboard as the cabinet buttons: handy to check a card, or to set a machine up in Stern's service menu.</p>
       <ol class="small-steps">
@@ -135,6 +141,7 @@ const toc = [
 unspike-azahar.exe          the runtime on Azahar's CPU engine
 unspike-launcher.exe        the launcher
 unspike-vpx.dll             Visual Pinball connector (UnSpike.Controller)
+unspike-dof.exe             cabinet toys' host (DOF), when Config turns it on
 register-vpx.exe            register / update / uninstall the connector
 roms\\                       your card images
 nvram\\<id>\\                 each machine's NVRAM, settings, audits and screen place
@@ -154,6 +161,7 @@ vpx\\                        tables prepared for Visual Pinball`}</code></pre>
             <tr><th scope="row">The screen is off-screen or the wrong size</th><td>Delete <code>nvram\&lt;id&gt;\unspike\screen.ini</code>. A place on a monitor that is gone is ignored on its own.</td></tr>
             <tr><th scope="row">F1 / F2 do nothing in Visual Pinball</th><td>Click the screen window first: Visual Pinball has the keyboard.</td></tr>
             <tr><th scope="row">Esc does nothing in Visual Pinball</th><td>Esc stops Test runs only; close the table in Visual Pinball.</td></tr>
+            <tr><th scope="row">The cabinet's toys stay still</th><td>Check <b>Config &rsaquo; Cabinet toys (DOF)</b>, then the <code>DOF for &hellip;</code> line in <code>logs\vpx.log</code>: it names the backend, or why there is none.</td></tr>
           </tbody>
         </table>
       </div>

@@ -1475,15 +1475,28 @@ string gen(const Gen& g) {
     for (auto& [k, s] : saucers) out.push_back("Dim bs" + k);
     out.insert(out.end(), {"", "' the B2S.Server LoadEM made (DOF, the backglass): `Controller` is",
                            "' UnSpike.Controller once Table1_Init has run, so B2S calls go here",
-                           "Dim PadB2S",
+                           "Dim PadB2S, PadShadowDOFOn",
                            "Function PadB2SCtl",
                            "\tIf IsObject(PadB2S) Then Set PadB2SCtl = PadB2S Else Set PadB2SCtl = Controller",
                            "End Function",
                            "Function PadB2SText(t)   ' controller.vbs as it loads: its B2S calls to PadB2SCtl",
                            "\tDim re : Set re = New RegExp",
                            "\tre.Pattern = \"\\bController\\.B2S\" : re.IgnoreCase = True : re.Global = True",
-                           "\tPadB2SText = re.Replace(t, \"PadB2SCtl.B2S\")",
-                           "End Function"});
+                           "\tt = re.Replace(t, \"PadB2SCtl.B2S\")",
+                           // controller.vbs's DOF sub: its events to UnSpike's DOF when that is up
+                           // (spike2-vpx's padmigrate.shadow_dof_script); scores stay on B2S
+                           "\tre.Pattern = \"\\bPadB2SCtl\\.B2SSetData[ \\t]+(?=DOFevent\\b)\"",
+                           "\tt = re.Replace(t, \"PadSendShadowDOF \")",
+                           "\tre.Pattern = \"(\\bSub[ \\t]+DOF[ \\t]*\\([ \\t]*DOFevent[ \\t]*,[ \\t]*State[ \\t]*\\)[ \\t]*\\r?\\n[ \\t]*If[ \\t]+)B2SOn([ \\t]+Then\\b)\"",
+                           "\tPadB2SText = re.Replace(t, \"$1(B2SOn Or PadShadowDOFOn)$2\")",
+                           "End Function",
+                           "Sub PadSendShadowDOF(eventNumber, level)   ' a DOF event of controller.vbs's",
+                           "\tIf PadShadowDOFOn Then",
+                           "\t\tController.PadDOF \"E\", eventNumber, level",
+                           "\tElse",
+                           "\t\tPadB2SCtl.B2SSetData eventNumber, level",
+                           "\tEnd If",
+                           "End Sub"});
     if (!g.dof.empty() || truthy(m.get("flipper_dof"), false))
         out.insert(out.end(), {"Sub PadDOF(e, s, toy)   ' a DOF call of the table's, from a sub the bridge stands in for",
                                "\tOn Error Resume Next   ' a table without controller.vbs has no DOF",
@@ -1527,6 +1540,9 @@ string gen(const Gen& g) {
                            "\tController.GameName = " + vb(m["title"].str),
                            "\tIf IsObject(PadB2S) Then Controller.PadB2S PadB2S",
                            "\tErr.Clear",
+                           // UnSpike's own DOF (Config > DOF), unless B2S.Server's DirectOutput has the cabinet
+                           "\tPadShadowDOFOn = CBool(Controller.PadShadowDOFInit(Eval(\"cGameName\")))",
+                           "\tErr.Clear",
                            "\tController.Run GetPlayerHWnd",
                            "\tIf Err Then MsgBox \"Can't start the game: \" & Err.Description",
                            "\tOn Error Goto 0",
@@ -1568,7 +1584,8 @@ string gen(const Gen& g) {
     }
     out.insert(out.end(), {"End Sub", "", "Sub Table1_Exit", "\tOn Error Resume Next", "\tController.Stop"});
     if (had_(g.had, "Table1_Exit")) out.push_back("\tTable1_Exit_orig");
-    out.insert(out.end(), {"\tController.PadB2SFinish",
+    out.insert(out.end(), {"\tController.PadDOFFinish",
+                           "\tController.PadB2SFinish",
                            "\tIf IsObject(PadB2S) Then PadB2S.Stop  ' its backglass closes with the table",
                            "End Sub",
                            "Sub Table1_Paused : Controller.Pause = 1 : End Sub",

@@ -50,6 +50,7 @@
 #include "rom_import.h"
 #include "unspike_vbs.h"  // kUnSpikeVbs: compat/vpx/UnSpike.vbs
 #include "../vpx/patch_table.h"
+#include "../vpx/b2s_settings.h"
 
 #include <dwmapi.h>
 #include <uxtheme.h>
@@ -74,7 +75,7 @@ enum : int {
     ID_MENU_TEST, ID_MENU_ADD, ID_MENU_TABLES, ID_MENU_CONFIG, ID_MENU_ABOUT, ID_MENU_EXIT, ID_BACK,
     ID_OPEN_ROOT, ID_OPEN_LOGS, ID_OPEN_LICENSES,
     ID_KEYLIST, ID_KEY_CHANGE, ID_KEY_CLEAR, ID_KEY_RESET, ID_OPEN_KEYS,
-    ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH, ID_AZAHAR,
+    ID_VPX_PREPARE, ID_OPEN_VPX, ID_SPLASH, ID_AZAHAR, ID_DOF, ID_DOF_B2S,
     ID_WZ_LIST, ID_WZ_TABLES, ID_WZ_LINK, ID_WZ_PICK, ID_WZ_PICK_IMG, ID_WZ_PREV, ID_WZ_NEXT, ID_WZ_CANCEL, ID_WZ_OPEN, ID_WZ_COPY,
     ID_WZ_REPORT, ID_WZ_PATH,
     ID_TABLES_LIST, ID_TABLES_DETAIL, ID_TABLES_UPDATE, ID_TABLES_UPDATE_ALL, ID_PERF, ID_HWVIDEO,
@@ -184,6 +185,11 @@ std::wstring cfg_file() { return in_root(L"config\\launcher.ini"); }
 std::wstring cfg_get(const wchar_t* key, const wchar_t* def) { return ini_read(cfg_file(), L"launcher", key, def); }
 void cfg_set(const wchar_t* key, const std::wstring& v) {
     WritePrivateProfileStringW(L"launcher", key, v.c_str(), cfg_file().c_str());
+}
+// [dof]: backend = off | auto | libdof | legacy, dll = a dof64.dll, b2s_backglass = on | off
+std::wstring dof_get(const wchar_t* key, const wchar_t* def) { return ini_read(cfg_file(), L"dof", key, def); }
+void dof_set(const wchar_t* key, const std::wstring& v) {
+    WritePrivateProfileStringW(L"dof", key, v.c_str(), cfg_file().c_str());
 }
 
 // --- compatibility list ----------------------------------------------------------
@@ -400,6 +406,7 @@ void start_scan() {
 // --- window state ----------------------------------------------------------------
 HINSTANCE g_inst;
 HWND g_list, g_log, g_status, g_filter, g_display, g_splash, g_verbose, g_strace, g_perf, g_hwvideo, g_hz, g_azahar, g_extra;
+HWND g_dof, g_dof_b2s;  // Config > Visual Pinball: UnSpike's DOF host (unspike-vpx.dll reads [dof])
 HWND g_start, g_stop, g_rescan, g_open_roms, g_open_nvram, g_clear, g_info;
 namespace ui {  // the toggles (Config page), drawn by the window
 bool on(HWND h);
@@ -490,6 +497,16 @@ void update_buttons() {
 }
 
 // --- settings --------------------------------------------------------------------
+// spike2-vpx 0.8.5: while UnSpike drives DOF, B2S.Server keeps the backglass but loads no plugin
+// (ArePluginsOn 0 in the vpx folder's B2STableSettings.xml, where UnSpike's prepared tables are);
+// with DOF off its DirectOutput plugin has the cabinet again. A shadow table's B2S.Server starts
+// before UnSpike's DOF, so it reads what this leaves there.
+void sync_b2s_plugins() {
+    const std::wstring vpx_dir = in_root(L"vpx");
+    if (GetFileAttributesW(vpx_dir.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    const bool unspike_dof = dof_get(L"backend", L"off") != L"off" && dof_get(L"b2s_backglass", L"on") != L"off";
+    unspike::b2s::set_plugins(vpx_dir, !unspike_dof);
+}
 void load_settings() {
     ui::set_on(g_display, cfg_get(L"display", L"1") == L"1");
     ui::set_on(g_splash, cfg_get(L"splash", L"1") == L"1");  // on by default
@@ -500,6 +517,9 @@ void load_settings() {
     ui::set_on(g_hz, cfg_get(L"hz", L"60") == L"50");
     ui::set_on(g_azahar, cfg_get(L"jit", L"vita3k") == L"azahar");
     SetWindowTextW(g_extra, cfg_get(L"extra_env", L"").c_str());
+    ui::set_on(g_dof, dof_get(L"backend", L"off") != L"off");
+    ui::set_on(g_dof_b2s, dof_get(L"b2s_backglass", L"on") == L"off");
+    sync_b2s_plugins();
 }
 void save_settings() {
     cfg_set(L"display", ui::on(g_display) ? L"1" : L"0");
@@ -511,6 +531,11 @@ void save_settings() {
     cfg_set(L"hz", ui::on(g_hz) ? L"50" : L"60");
     cfg_set(L"jit", ui::on(g_azahar) ? L"azahar" : L"vita3k");
     cfg_set(L"extra_env", get_text(g_extra));
+    // a backend set by hand (libdof, legacy) stays while DOF is on
+    if (!ui::on(g_dof)) dof_set(L"backend", L"off");
+    else if (dof_get(L"backend", L"off") == L"off") dof_set(L"backend", L"auto");
+    dof_set(L"b2s_backglass", ui::on(g_dof_b2s) ? L"off" : L"on");
+    sync_b2s_plugins();
     if (Rom r; selected_rom(r) && r.compat >= 0) cfg_set(L"last", r.path.empty() ? L"?" + r.name : r.path);
 }
 
@@ -2095,6 +2120,11 @@ void layout() {
         row({g_open_root, g_open_roms, g_open_logs}, y);
         y += BH + S(12);
         section(y, L"VISUAL PINBALL  \x00B7  GODZILLA LE, BATMAN 66");
+        for (HWND t : {g_dof, g_dof_b2s}) {
+            place(t, M, y, cw, S(40));
+            y += S(44);
+        }
+        y += S(4);
         row({g_vpx_prepare, g_open_vpx}, y);
         y += BH + S(12);
         section(y, L"CABINET KEYS");
@@ -2312,6 +2342,12 @@ void create_controls() {
     g_azahar = toggle(L"Azahar CPU engine", have_azahar() ? L"Azahar's dynarmic. Off: Vita3K's dynarmic"
                                                           : L"unspike-azahar.exe is missing: Vita3K's dynarmic is used",
                       ID_AZAHAR);
+    g_dof = toggle(L"Cabinet toys (DOF)",
+                   L"UnSpike drives DOF from the machine: VPX 10.9's libdof, else DirectOutput. Off: the table's own",
+                   ID_DOF);
+    g_dof_b2s = toggle(L"No backglass with DOF",
+                       L"Fallback only: B2S.Server stays off. Normally it keeps the backglass with its plugins off",
+                       ID_DOF_B2S);
     g_extra = mk(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, ID_EXTRA);
     SendMessageW(g_extra, EM_SETCUEBANNER, TRUE, LPARAM(L"K=V K2=V2"));
     g_open_root = button(L"UnSpike", ID_OPEN_ROOT, L"\xE8B7");
@@ -2373,7 +2409,7 @@ void create_controls() {
                             g_wz_open, g_wz_copy, g_wz_report, g_wz_path};
     g_pages[PAGE_TEST] = {g_list, g_start, g_stop, g_rescan, g_open_nvram, g_status, g_filter, g_clear, g_log};
     g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_perf, g_hwvideo, g_hz, g_azahar, g_extra, g_open_root, g_open_roms,
-                            g_open_logs, g_vpx_prepare, g_open_vpx, g_open_keys};
+                            g_open_logs, g_dof, g_dof_b2s, g_vpx_prepare, g_open_vpx, g_open_keys};
     g_pages[PAGE_KEYS] = {g_keylist, g_key_change, g_key_clear, g_key_reset};
     g_pages[PAGE_ABOUT] = {g_about_text, g_open_licenses};
 }
@@ -3224,6 +3260,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
             }
             return 0;
         case ID_DISPLAY: case ID_SPLASH: case ID_VERBOSE: case ID_STRACE: case ID_PERF: case ID_HWVIDEO: case ID_HZ: case ID_AZAHAR:
+        case ID_DOF: case ID_DOF_B2S:
             if (HIWORD(w) == BN_CLICKED) save_settings();
             return 0;
         case ID_EXTRA:

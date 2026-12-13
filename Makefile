@@ -1,6 +1,6 @@
 # Makefile - build UnSpike into dist/ (GNU make, from Git Bash or MSYS2).
 #
-#   make            build unspike.exe, unspike-launcher.exe, unspike-vpx.dll and
+#   make            build unspike.exe, unspike-launcher.exe, unspike-vpx.dll, unspike-dof.exe,
 #                   register-vpx.exe, copy them into dist/
 #   make guest      rebuild the ARM guest libraries (hwshim, GL bridge) into dist/
 #   make full       everything: exes, guest libraries, licences, README
@@ -47,9 +47,9 @@ MSVC = MSYS2_ARG_CONV_EXCL='*' DYNARMIC_AZAHAR='$(DYNARMIC_AZAHAR)' cmd.exe /c "
 
 all: exe
 	@mkdir -p $(DIST)
-	cp $(BUILD)/unspike.exe $(BUILD)/unspike-launcher.exe $(BUILD)/unspike-vpx.dll $(BUILD)/register-vpx.exe $(DIST)/
+	cp $(BUILD)/unspike.exe $(BUILD)/unspike-launcher.exe $(BUILD)/unspike-vpx.dll $(BUILD)/unspike-dof.exe $(BUILD)/register-vpx.exe $(DIST)/
 	@if [ -n "$(DYNARMIC_AZAHAR)" ]; then cp $(BUILD)/unspike-azahar.exe $(DIST)/ && echo "dist updated: $(DIST)/unspike-azahar.exe"; fi
-	@echo "dist updated: $(DIST)/unspike.exe, unspike-launcher.exe, unspike-vpx.dll, register-vpx.exe"
+	@echo "dist updated: $(DIST)/unspike.exe, unspike-launcher.exe, unspike-vpx.dll, unspike-dof.exe, register-vpx.exe"
 
 # an exe in use cannot be replaced: the game and the launcher must be closed
 check-idle:
