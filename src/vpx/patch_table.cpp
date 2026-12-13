@@ -97,13 +97,24 @@ MapRevision map_revision(const std::string& stem) {
     return r;
 }
 
+namespace {
+// Maps the launcher never offers and the patcher never uses. `listed: false` in the map: one kept
+// for a table's other edition (TMNT LE beside its Pro) or for a private table (D&D LE). And the
+// maps UnSpike switches off itself, whatever spike2-vpx's map says, so a new import of the maps
+// keeps them off: the TMNT LE with Glider, whose LE card starts no game yet.
+const char* const kSwitchedOff[] = {"turtles_le_glider"};
+bool off(const BuiltinMap& b, const json::Value& m) {
+    for (const char* s : kSwitchedOff)
+        if (std::string(b.stem) == s) return true;
+    return m.get("listed") && m["listed"].type == json::Value::Bool && !m["listed"].b;
+}
+}  // namespace
+
 std::vector<std::string> supported_tables() {
     std::vector<std::string> out;
     for (auto& b : kMaps) {
         json::Value m;
-        // `listed: false`: a map kept for a table's other edition (TMNT LE beside its Pro)
-        if (::vpx::map_json(b, m) && !(m.get("listed") && m["listed"].type == json::Value::Bool && !m["listed"].b))
-            out.push_back(describe(m));
+        if (::vpx::map_json(b, m) && !off(b, m)) out.push_back(describe(m));
     }
     return out;
 }
@@ -132,7 +143,7 @@ std::vector<TableInfo> tables_for_game(const std::string& game) {
     std::vector<TableInfo> out;
     for (auto& b : kMaps) {
         json::Value m;
-        if (!::vpx::map_json(b, m)) continue;
+        if (!::vpx::map_json(b, m) || off(b, m)) continue;
         const std::string g = m.get("game") && !m["game"].str.empty() ? m["game"].str : std::string(b.title);
         if (g == game) out.push_back(info(b, m));
     }
@@ -144,7 +155,7 @@ std::vector<TableInfo> tables_by_stem(const std::vector<std::string>& stems) {
     for (auto& s : stems)
         for (auto& b : kMaps) {
             json::Value m;
-            if (s == b.stem && ::vpx::map_json(b, m)) out.push_back(info(b, m));
+            if (s == b.stem && ::vpx::map_json(b, m) && !off(b, m)) out.push_back(info(b, m));
         }
     return out;
 }
@@ -153,7 +164,7 @@ std::vector<TableInfo> all_tables() {
     std::vector<TableInfo> out;
     for (auto& b : kMaps) {
         json::Value m;
-        if (::vpx::map_json(b, m)) out.push_back(info(b, m));
+        if (::vpx::map_json(b, m) && !off(b, m)) out.push_back(info(b, m));
     }
     return out;
 }
@@ -252,7 +263,7 @@ bool author_table(const std::wstring& file, TableInfo& map) {
     const std::string made_for = script_title(unspike_flavour(script));
     for (auto& b : kMaps) {
         json::Value c;
-        if (!::vpx::map_json(b, c) || !is_builds_on(c) || !detect(script, c)) continue;
+        if (!::vpx::map_json(b, c) || off(b, c) || !is_builds_on(c) || !detect(script, c)) continue;
         // the title the author's patch was made for is one of the maps this table fits (padvpx.py's
         // patch_of_this): the TMNT LE, or the glider map itself
         bool fits = false;
@@ -294,7 +305,7 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
     for (auto& b : kMaps) {
         if (!only.empty() && !in(only, b.stem)) continue;
         json::Value c;
-        if (!::vpx::map_json(b, c)) continue;
+        if (!::vpx::map_json(b, c) || off(b, c)) continue;
         // a map made on its author's own table is tried with that table, and only then
         if (is_builds_on(c) != !base.empty()) continue;
         if (!detect(script, c)) continue;

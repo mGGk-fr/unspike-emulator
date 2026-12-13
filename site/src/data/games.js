@@ -492,23 +492,15 @@ export const games = [
     name: 'Teenage Mutant Ninja Turtles',
     edition: 'Limited Edition',
     // the card boots, but no game starts on it (spike2-vpx PAD-811): turtles_le.vpxmap.json
-    // stays unlisted and the v2.86d table is prepared for the Pro card; the glider table
-    // (turtles_le_glider) is listed, but cannot play until the card starts a game
+    // stays unlisted and the v2.86d table is prepared for the Pro card; UnSpike switches the
+    // glider table (turtles_le_glider) off until the card starts a game (src/vpx/patch_table.cpp)
     status: 'known',
     image: {
       file: 'turtles_le-1_59_0.Release.8G.sdcard.raw',
       version: '1.59.0',
       md5: '846e8eefd3cdd5ca1cc1b6e68fa6cf8a',
     },
-    table: {
-      title: 'TMNT LE with Glider',
-      version: '',
-      authors: 'Msaint30, on Bigus / Cheese3075\'s mash-up',
-      site: 'Google Drive',
-      url: 'https://drive.google.com/drive/folders/17p9HrFV7oylfsAd0utpbHML8y8a1g2EO',
-      note: 'Prepare it with the v2.86d download it is made on. The LE card does not start a game yet.',
-      kind: 'ROM table, made on its author\'s table',
-    },
+    table: null,
   },
   {
     name: 'Teenage Mutant Ninja Turtles',
@@ -544,5 +536,6 @@ export const games = [
 // The 8 GB cards above are all of this exact size (an image with its own `size` differs).
 export const IMAGE_SIZE = '7,861,174,272';
 
-// the built-in table maps the launcher lists (compat/vpx, less "listed": false)
-export const MAP_COUNT = 32;
+// the built-in table maps the launcher lists (compat/vpx, less "listed": false and the maps
+// UnSpike switches off itself: kSwitchedOff in src/vpx/patch_table.cpp)
+export const MAP_COUNT = 31;
