@@ -87,7 +87,7 @@ Version **1.1.0**. These card images are known (`compat/roms.ini`). A card is re
 | **Rush** (Limited Edition) — runs | `rush_le-1_19_0.Release.16G.sdcard.raw`<br>v1.19.0, MD5 `82bdd6df8cc2fc2fd2eb6da0e4c3ac45` | [*Rush LE Tribute* 2.0.2](https://vpuniverse.com/files/file/32514-rush-le-tribute-20/) by drhotwing (VPUniverse) |
 | **Star Wars** (Pro) — runs | `star_wars_pro-1_31_0.Release.8G.sdcard.raw`<br>v1.31.0, MD5 `1a69b9a395307a44e35af4c9ec7a279c` | [*Star Wars (Stern layout)*, build of July 13, 2025](https://vpuniverse.com/forums/topic/6988-star-wars-2017-stern-inspired/page/2/) by Llyrric (VPUniverse forums) |
 | **Stranger Things** (Limited Edition) — known card | `stranger_things_le-1_13_0.Release.8G.sdcard.raw`<br>v1.13.0, MD5 `3329984fbdb04e58fa120024f7ca1873` | — |
-| **Teenage Mutant Ninja Turtles** (Limited Edition) — known card | `turtles_le-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `846e8eefd3cdd5ca1cc1b6e68fa6cf8a` | — (the card boots, but no game starts on it: the table plays with the Pro card) |
+| **Teenage Mutant Ninja Turtles** (Limited Edition) — known card | `turtles_le-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `846e8eefd3cdd5ca1cc1b6e68fa6cf8a` | [*TMNT LE with Glider*](https://drive.google.com/drive/folders/17p9HrFV7oylfsAd0utpbHML8y8a1g2EO) by Msaint30 (Google Drive), made on the v2.86d download. The card boots, but no game starts on it yet: the v2.86d table plays with the Pro card. |
 | **Teenage Mutant Ninja Turtles** (Pro) — runs | `turtles_pro-1_59_0.Release.8G.sdcard.raw`<br>v1.59.0, MD5 `2afb796c83325b373148010484e51d8c` | [*TMNT (Stern–Data East mash-up)* v2.86d](https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/) by Bigus / Cheese3075 (VPUniverse) |
 | **Venom** (Pro) — known card | `venom_pro-1_07_0.Release.8G.sdcard.raw`<br>v1.07.0, MD5 `d8fc6a20b1a176ab4a3f435db6b65678` | — |
 
@@ -95,7 +95,7 @@ The file name is only a hint: UnSpike matches the image by size (7,861,174,272 b
 
 SPIKE 3 cards are not supported: their partitions are encrypted with a key kept inside the machine.
 
-**Tables.** The patcher has all 31 table maps of spike2-vpx built in (its main after 0.6.1), for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out, batched controller calls included. A title plays once its card image is in `compat/roms.ini` too, and today all 19 do. Stranger Things LE, Venom Pro and JAWS Pro are recognised cards without a table map.
+**Tables.** The patcher has all 34 table maps of spike2-vpx 0.8.5 built in, for 19 Stern games. Every patch was checked against spike2-vpx's own Python patchers: same script and objects out, batched controller calls included. A title plays once its card image is in `compat/roms.ini` too, and today all 19 do. Stranger Things LE, Venom Pro and JAWS Pro are recognised cards without a table map.
 
 | Stern game | Table release | Kind |
 |---|---|---|
@@ -118,6 +118,9 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 | Rush (LE) | Rush LE Tribute 2.0.2 | tribute |
 | Star Wars 2017 (Pro) | Llyrric’s Stern-layout build of July 13, 2025 | tribute |
 | Teenage Mutant Ninja Turtles (Pro) | TMNT (Stern–Data East mash-up) v2.86d | ROM table |
+| Teenage Mutant Ninja Turtles (LE) | Msaint30's TMNT LE with Glider, made on the v2.86d download | ROM table, made on its author's table |
+
+Msaint30's glider table is spike2-vpx's patch of the TMNT mash-up with a glider built in. To prepare it, choose that table, then the v2.86d download it is made on: UnSpike patches the download and keeps the author's own changes on top (`src/vpx/vpxmerge.cpp`, the port of `vpxmerge.py`). It needs the LE card, which does not start a game yet, so it does not play today.
 
 A *ROM table* was built for another machine's ROM and is rewired to the SPIKE 2 game. A *tribute* is a scripted table: its script stays as a shadow game while the real game plays. spike2-vpx's [Supported Tables](https://github.com/ajbergh/spike2-vpx/blob/main/Docs/Supported-Tables.md) page has the download links.
 
@@ -138,7 +141,7 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Installation | A folder to unzip; it can be moved or copied | A Windows installer; separate folders for the WSL runtime and the card cache |
 | Card image | Read in place from `roms\`; recognised by size and MD5 | Imported into a card cache (raw images or ZIP); option to get the image from Stern |
 | Visual Pinball X connector | `UnSpike.Controller` | `Spike2Vpx.Controller` |
-| Tables mapped | 19 titles (31 maps), the same as spike2-vpx main; a title plays once its card is known (28 cards today) | 19 titles (31 maps) |
+| Tables mapped | 19 titles (34 maps), the same as spike2-vpx 0.8.5; a title plays once its card is known (28 cards today) | 19 titles (34 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
 | VR | — | VPX OpenGL build, Stern LCD in the VR backbox |
 | DOF | The machine's S/L/W and the script's E events, through libdof or DirectOutput | The same, plus cabinet buttons, shaker, Stern overlays |

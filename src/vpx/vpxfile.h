@@ -70,6 +70,12 @@ Bytes reshape_item(const Bytes& item, const std::vector<std::pair<double, double
 bool write_patched(const Table& src, const std::wstring& dst, const Bytes* script, const std::vector<Bytes>& new_items,
                    const std::map<std::string, Bytes>& streams, Bytes& mac_out, std::string& err);
 
+// Copy `src` to `dst`, then put `gamedata` in place of its GameData, write `streams` (names
+// under GameStg), take out the streams named in `drop` and re-sign (vpxfile.py's write_patched
+// with `drop`: a merge that ends with fewer objects than `src` has).
+bool write_table(const Table& src, const std::wstring& dst, const Bytes& gamedata, const std::map<std::string, Bytes>& streams,
+                 const std::vector<std::string>& drop, Bytes& mac_out, std::string& err);
+
 std::string hex(const Bytes& b);
 
 }  // namespace unspike::vpx

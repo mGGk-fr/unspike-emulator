@@ -1369,7 +1369,9 @@ std::map<int, Strs> lamp_groups(const json::Value& m) {
 std::map<int, std::vector<const json::Value*>> lamp_calls(const json::Value& m) {
     std::map<int, std::vector<const json::Value*>> out;
     for (auto& [name, v] : entries(m["lamp_calls"]))
-        if (v->type == json::Value::Object) out[lamp_number((*v)["leds"])].push_back(v);
+        // PAD-2023: `raw` is a raw_lamp_rewrite or raw_coil_rewrite number: the sub gets that
+        // level, 0..255 (TMNT LE's glider servo, a position)
+        if (v->type == json::Value::Object) out[v->get("raw") ? (*v)["raw"].i() : lamp_number((*v)["leds"])].push_back(v);
     return out;
 }
 std::vector<std::pair<string, string>> flipper_subs(const json::Value& m, const std::map<string, bool>& had) {
@@ -1627,7 +1629,12 @@ string gen(const Gen& g) {
         {"StartGameKey", cab["start"].i()}, {"LeftFlipperKey", cab["left_flipper"].i()}, {"RightFlipperKey", cab["right_flipper"].i()}};
     if (cab["up_right_flipper"].i()) keymap.push_back({"RightFlipperKey", cab["up_right_flipper"].i()});
     if (cab["up_left_flipper"].i()) keymap.push_back({"LeftFlipperKey", cab["up_left_flipper"].i()});
-    if (!cab["launch_key"].str.empty() && cab["launch"].i()) keymap.push_back({cab["launch_key"].str, cab["launch"].i()});
+    // one key, or several: a tribute that reads its Action button from more than one key (the TMNT
+    // Glider: the lockbar key, Enter, = and C) has cabinets wired to any of them (PAD-2023)
+    if (cab["launch"].i()) {
+        if (!cab["launch_key"].str.empty()) keymap.push_back({cab["launch_key"].str, cab["launch"].i()});
+        for (auto& k : cab["launch_key"].arr) keymap.push_back({k.str, cab["launch"].i()});
+    }
     Strs keys = {"Sub Table1_KeyDown(ByVal KeyCode)"};
     for (auto& [k, n] : keymap) keys.push_back("\tIf KeyCode = " + k + " Then Controller.Switch(" + S(n) + ") = True");
     if (cab["coin"].i()) keys.push_back("\tIf KeyCode = AddCreditKey Then vpmTimer.PulseSw " + S(cab["coin"].i()));

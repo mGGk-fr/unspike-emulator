@@ -78,7 +78,7 @@ constexpr u32 PADSW_MAGIC = 0x53444150u, PADSW_BYTES = 4096, MAX_ID = 256;
 constexpr u32 SW_GEN = 4, SW_SCR_GEN = 276, SW_SCR_HELD = 280, SW_MRG = 540, SW_SCR_SRC = 800;
 // padled.h's struct padled_shm (version 9)
 constexpr u32 PADLED_MAGIC = 0x44454c50u, PADLED_BYTES = 16384, NODES = 16, COILS = 16;
-constexpr u32 LED_VAL = 20, LED_COIL = 1556, DRIVE_TPS = 4780, DRIVE_UNTIL = 4784, DRIVE_PULSE_T = 5808,
+constexpr u32 LED_VAL = 20, LED_COIL = 1556, LED_LVL = 1812, DRIVE_TPS = 4780, DRIVE_UNTIL = 4784, DRIVE_PULSE_T = 5808,
               DRIVE_HOLD_T = 6320, HI_OFF = 7356, HI_IDX = 384, RULE_PWR = 15556, RULE_IN = 15812,
               STEP_CFG = 16072, STEP_POS = 16088, MAG_MODE = 16344;   // steppers: version 8, mag_mode: 9
 constexpr int LAMP_ON = 1;            // an LED level that is "lit"
@@ -171,6 +171,7 @@ struct Map {
     int sol_max = 68;
     std::map<int, std::vector<Coil>> lamp_groups;
     std::map<int, Coil> raw_lamps;           // raw_lamp_rewrite: a number 1-999 -> one LED read as its level, 0..255
+    std::map<int, Coil> raw_coils;           // raw_coil_rewrite: a number 1-999 -> one coil's drive level, 0..255 (PAD-2023)
     std::map<int, std::string> rgb_groups;   // numbers whose three LEDs are an insert's colour -> "RGB", "BGR"...
     std::vector<Fake> fakes;
 
@@ -243,7 +244,8 @@ struct Map {
             if (k != "_") solenoids[atoi(k.c_str())] = {v["coil"][0].i(), v["coil"][1].i()};
         auto groups = [&](const unspike::json::Value& t) {
             for (auto& [k, v] : t.obj) {
-                if (k == "_" || v.type != unspike::json::Value::Object || !v["leds"].size()) continue;
+                // `raw`: the call reads a raw_lamp_rewrite or raw_coil_rewrite level (PAD-2023)
+                if (k == "_" || v.type != unspike::json::Value::Object || !v["leds"].size() || v.get("raw")) continue;
                 std::vector<Coil> leds;
                 for (auto& l : v["leds"].arr) leds.push_back({l[0].i(), l[1].i()});
                 const int num = 1000 + leds[0].node * 100 + leds[0].idx;
@@ -260,6 +262,15 @@ struct Map {
             const int n = atoi(k.c_str());
             if (k == "_" || n < 1 || n > 999 || v.size() != 2) continue;
             raw_lamps[n] = {v[0].i(), v[1].i()};
+        }
+        // PAD-2023: a coil the game drives as a position, not on/off (TMNT LE's GLIDER DIVERTER
+        // SERVO: 150 left, 190 centre, 230 right): the number reads that coil's drive level
+        for (auto& [k, v] : m["raw_coil_rewrite"].obj) {
+            const int n = atoi(k.c_str());
+            if (k == "_" || n < 1 || n > 999 || v.size() != 2) continue;
+            const int node = v[0].i(-1), coil = v[1].i(-1);
+            if (node < 0 || node >= int(NODES) || coil < 0 || coil >= int(COILS)) continue;
+            raw_coils[n] = {node, coil};
         }
         groups(m["lamp_calls"]);
         groups(m["retrofit_lights"]["lights"]);
@@ -1469,6 +1480,7 @@ private:
         if (map_.magnet_mode_mech >= 0) mech_pos_[map_.magnet_mode_mech] = ver >= 9 ? int(rd32(led_, MAG_MODE)) : 0;
         // lamps: raw levels (raw_lamp_rewrite), the map's groups, then every LED a table might name directly
         for (auto& [n, c] : map_.raw_lamps) lamp_set(n, led_level(c.node, c.idx));
+        for (auto& [n, c] : map_.raw_coils) lamp_set(n, led_[LED_LVL + u32(c.node) * COILS + u32(c.idx)]);
         for (auto& [n, leds] : map_.lamp_groups) {
             int lv[3] = {}, top = 0;
             for (size_t k = 0; k < leds.size(); k++) {
@@ -1782,7 +1794,7 @@ HRESULT Controller::invoke(DISPID id, REFIID, LCID, WORD flags, DISPPARAMS* dp, 
         poll();
         const int n = arg_int(arg(0));
         auto it = lamp_state_.find(n);
-        if (map_.raw_lamps.count(n)) ret_int(res, it != lamp_state_.end() ? it->second : 0);   // the level itself
+        if (map_.raw_lamps.count(n) || map_.raw_coils.count(n)) ret_int(res, it != lamp_state_.end() ? it->second : 0);   // the level itself
         else ret_bool(res, it != lamp_state_.end() && it->second);
         return S_OK;
     }

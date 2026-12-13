@@ -336,6 +336,103 @@ Strs lair_subs(const json::Value& m, const std::vector<int>& van) {
             ""};
 }
 
+// PAD-2027: a glider table patched before the machine steered and centred its glider is patched again
+const char* const GLIDER_MARK =
+    "' UnSpike: the glider follows the machine's servo, centre too, and reports its ball on GLIDER LOCK OPTO";
+
+// PAD-2027 (patch_turtles_le.py's glider_subs): Msaint30's glider on this table (its GL_ ramps,
+// GL_Diverter and GL_SetDiverter, kept from the author's table by the merge) steered by the machine. The
+// ball on the deck closes GLIDER LOCK OPTO; the game then turns GLIDER DIVERTER SERVO, read as a
+// lamp (raw_coil_rewrite): low levels point left, high ones right, the middle is centred. The table's
+// own GL_Timer, which caught and steered the ball by itself, is switched off. Its newer
+// GL_SetDiverter only turns left or right, so a centred servo centres the diverter and models
+// directly, and the table's own diverter angles are put back before the next left or right turn.
+// A table without that glider leaves the timer off and nothing else.
+Strs glider_subs(const json::Value& g) {
+    const int x0 = g["deck"]["x"][0].i(), x1 = g["deck"]["x"][1].i(), y0 = g["deck"]["y"][0].i(), y1 = g["deck"]["y"][1].i();
+    const int z = g["deck"]["z_above"].i();
+    const json::Value* cv = g.get("centre");
+    const string angle = cv && truthy(cv) ? py((*cv)["angle"]) : "4", model = cv && truthy(cv) ? py((*cv)["model"]) : "4";
+    const int left = g["left_at_most"].i(), right = g["right_at_least"].i(), hold = g["hold_ms"].i();
+    return {"",
+            GLIDER_MARK,
+            "' A ball on the glider's deck closes GLIDER LOCK OPTO. The game then turns the",
+            fmt("' GLIDER DIVERTER SERVO (its drive level: %d and below points left, %d and above", left, right),
+            "' right, centred between). While it is centred the ball waits at the top of the",
+            fmt("' deck, %d ms at most, then rolls off to the left as the table's own glider let it.", hold),
+            "Dim padGliderOn, padGlider91, padGliderLvl, padGliderDir, padGliderT0, padGliderHeld",
+            "Dim padGliderA0, padGliderA1",
+            "padGliderOn = -1 : padGlider91 = False : padGliderLvl = -1 : padGliderDir = 0 : padGliderT0 = 0",
+            "Set padGliderHeld = CreateObject(\"Scripting.Dictionary\")",
+            "Sub PadGliderStart",
+            "\tpadGliderOn = 0",
+            "\tOn Error Resume Next",
+            "\tGL_Timer.Enabled = False",
+            "\tpadGliderA0 = GL_Diverter.StartAngle : padGliderA1 = GL_Diverter.EndAngle",
+            "\tErr.Clear",
+            "\tGL_SetDiverter 1",
+            "\tIf Err.Number = 0 Then padGliderOn = 1",
+            "\tOn Error GoTo 0",
+            "\tIf padGliderOn = 1 Then PadGliderSteer 0",
+            "\tIf padGliderOn = 0 Then PadGliderTimer.Enabled = False",
+            "End Sub",
+            "Sub PadGliderSteer(dir)",
+            "\tpadGliderDir = dir",
+            "\tOn Error Resume Next",
+            "\tIf dir = 0 Then",
+            "\t\tGL_Diverter.StartAngle = " + angle + " : GL_Diverter.EndAngle = " + angle + " : GL_Diverter.RotateToEnd",
+            "\t\tGL_primGlider.RotY = " + model + " : GL_primGlider2.RotY = " + model,
+            "\tElse",
+            "\t\tIf Not IsEmpty(padGliderA0) Then GL_Diverter.StartAngle = padGliderA0 : GL_Diverter.EndAngle = padGliderA1",
+            "\t\tGL_SetDiverter dir",
+            "\tEnd If",
+            "\tOn Error GoTo 0",
+            "\tIf dir <> 0 Then padGliderHeld.RemoveAll",
+            "End Sub",
+            "Sub PadGliderTimer_Timer",
+            "\tDim b, on91, k, p, lvl",
+            "\tIf padGliderOn = -1 Then PadGliderStart",
+            "\tIf padGliderOn = 0 Then Exit Sub",
+            fmt("\tlvl = LampState(%d)", g["servo"].i()),
+            "\tIf lvl <> padGliderLvl Then",
+            "\t\tpadGliderLvl = lvl",
+            fmt("\t\tIf lvl > 0 And lvl <= %d Then", left),
+            "\t\t\tPadGliderSteer 1",
+            fmt("\t\tElseIf lvl >= %d Then", right),
+            "\t\t\tPadGliderSteer -1",
+            "\t\tElseIf lvl > 0 Then",
+            "\t\t\tPadGliderSteer 0",
+            "\t\tEnd If",
+            "\tEnd If",
+            "\ton91 = False",
+            "\tFor Each b In GetBalls",
+            fmt("\t\tIf b.Z > %d And b.X > %d And b.X < %d And b.Y > %d And b.Y < %d Then", z, x0, x1, y0, y1),
+            "\t\t\ton91 = True",
+            "\t\t\tIf Not padGlider91 And padGliderHeld.Count = 0 Then padGliderT0 = GameTime",
+            "\t\t\tk = CStr(b.ID)",
+            fmt("\t\t\tIf padGliderDir = 0 And (b.Y < %d Or padGliderHeld.Exists(k)) Then", g["hold_above_y"].i()),
+            fmt("\t\t\t\tIf GameTime - padGliderT0 < %d Then", hold),
+            "\t\t\t\t\tIf Not padGliderHeld.Exists(k) Then padGliderHeld.Add k, Array(b.X, b.Y, b.Z)",
+            "\t\t\t\t\tp = padGliderHeld(k)",
+            "\t\t\t\t\tb.X = p(0) : b.Y = p(1) : b.Z = p(2)",
+            "\t\t\t\t\tb.VelX = 0 : b.VelY = 0 : b.VelZ = 0",
+            "\t\t\t\tElse",
+            "\t\t\t\t\tPadGliderSteer 1",
+            "\t\t\t\tEnd If",
+            "\t\t\tEnd If",
+            "\t\tEnd If",
+            "\tNext",
+            "\tIf on91 <> padGlider91 Then",
+            "\t\tpadGlider91 = on91",
+            fmt("\t\tController.Switch(%d) = on91", 1000 + g["opto"].i()),
+            "\t\tIf Not on91 Then",
+            "\t\t\tpadGliderHeld.RemoveAll",
+            "\t\t\tpadGliderLvl = -1        ' the deck is empty: back to where the servo points",
+            "\t\tEnd If",
+            "\tEnd If",
+            "End Sub"};
+}
+
 Strs pad_subs(const json::Value& m) {
     Strs gi;
     for (auto& l : m["gi_leds"]["leds"].arr) gi.push_back(fmt("LampState(%d)", lamp_num(l)));
@@ -913,6 +1010,10 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
     }
 
     text = join(out, "\n") + join(pad_subs(m), "\n");
+    if (truthy(m.get("glider"))) {
+        text += "\n" + join(glider_subs(m["glider"]), "\n");
+        rep.push_back(fmt("glider: steered by the servo (lamp %d), deck reports opto %d", m["glider"]["servo"].i(), m["glider"]["opto"].i()));
+    }
     string how;
     text = exit_sub(text, how);
     rep.push_back("on close: " + how);
@@ -1131,6 +1232,8 @@ bool retrofit_items(const Table& t, const json::Value& m, std::vector<Bytes>& it
 }
 
 }  // namespace
+
+std::vector<std::string> turtles_glider_subs(const json::Value& glider) { return glider_subs(glider); }
 
 bool patch_turtles(const Table& t, const json::Value& m, Patched& out, std::string& err) {
     string text;

@@ -1072,15 +1072,16 @@ bool write_unspike_vbs(const std::wstring& out_dir) {
     const bool ok = fwrite(kUnSpikeVbs, 1, sizeof kUnSpikeVbs, f) == sizeof kUnSpikeVbs;
     return fclose(f) == 0 && ok;
 }
+// `base`: the author's own table a map `builds_on` (src is then the download it is made on)
 PrepResult prepare_vpx_core(const std::wstring& src, const std::vector<std::string>& only,
-                            const unspike::vpx::Progress& progress = {}) {
+                            const unspike::vpx::Progress& progress = {}, const std::wstring& base = L"") {
     PrepResult r;
     const std::wstring out_dir = in_root(L"vpx");
     CreateDirectoryW(out_dir.c_str(), nullptr);
     auto step = [&](int i, int, const char* what) {
         if (progress) progress(i, kPrepSteps, what);
     };
-    r.ok = unspike::vpx::prepare_table(src, out_dir, r.prep, r.err, only, step);
+    r.ok = unspike::vpx::prepare_table(src, out_dir, r.prep, r.err, only, step, base);
     if (!r.ok) return r;
     step(kPrepSteps, 0, "Registering UnSpike.Controller");
     write_unspike_vbs(out_dir);
@@ -1185,10 +1186,23 @@ std::wstring prep_message(const PrepResult& r) {
 
 // Config > Prepare table (and the Tables page's): any table UnSpike has a map for
 void prepare_vpx() {
-    std::wstring src;
+    std::wstring src, base;
+    std::vector<std::string> only;
     if (!pick_vpx(src, L"Your copy of a table UnSpike supports (it is only read)")) return;
+    // an author's own table, made on another download (Msaint30's TMNT LE with Glider): that
+    // download is patched, and the author's changes merged in
+    if (unspike::vpx::TableInfo ti; unspike::vpx::author_table(src, ti)) {
+        const std::wstring q = L"This is " + widen(ti.describe) + L", made on " + widen(ti.from_describe) +
+                               L".\n\nUnSpike patches that original download and keeps the author's own changes on top. "
+                               L"Choose the original next." +
+                               (ti.from_url.empty() ? L"" : L"\n\nIt is at " + widen(ti.from_url));
+        if (MessageBoxW(g_wnd, q.c_str(), L"UnSpike for Visual Pinball", MB_ICONINFORMATION | MB_OKCANCEL) != IDOK) return;
+        base = src;
+        if (!pick_vpx(src, L"The original download: " + widen(ti.from_describe) + L" (it is only read)")) return;
+        only = {ti.stem};
+    }
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
-    const PrepResult r = prepare_vpx_core(src, {});
+    const PrepResult r = prepare_vpx_core(src, only, {}, base);
     SetCursor(old);
     tables_changed();
     MessageBoxW(g_wnd, prep_message(r).c_str(), L"UnSpike for Visual Pinball", r.ok ? MB_ICONINFORMATION : MB_ICONERROR);
@@ -1434,7 +1448,7 @@ void wz_rom_worker(std::wstring src, int ci) {
     PostMessageW(g_wnd, WM_APP_WIZARD, 1, 0);
 }
 
-void wz_table_worker(std::wstring src, std::vector<std::string> only) {
+void wz_table_worker(std::wstring src, std::vector<std::string> only, std::wstring base) {
     int prev = 0;
     std::wstring prev_what;
     auto progress = [&](int step, int steps, const char* what) {
@@ -1447,7 +1461,7 @@ void wz_table_worker(std::wstring src, std::vector<std::string> only) {
         g_wz_prog.steps = steps;
         wz_post(true);
     };
-    const PrepResult r = prepare_vpx_core(src, only, progress);
+    const PrepResult r = prepare_vpx_core(src, only, progress, base);
     {
         std::lock_guard lk(g_wz_mu);
         auto& p = g_wz_prog;
@@ -2557,7 +2571,11 @@ void wz_sync() {
             next_ok = true;
         } else {
             const auto& t = w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)];
-            body = L"1. Download " + widen(t.describe) + L".\n2. Choose the .vpx: it is only read; the prepared copy goes in vpx\\.";
+            body = t.builds_on
+                       ? L"1. Download " + widen(t.describe) + L" (the link).\n2. Download " + widen(t.from_describe) +
+                             L", the table it is made on" + (t.from_url.empty() ? L"" : L": " + widen(t.from_url)) +
+                             L".\n3. Choose the author's .vpx, then the original: both are only read; the prepared copy goes in vpx\\."
+                       : L"1. Download " + widen(t.describe) + L".\n2. Choose the .vpx: it is only read; the prepared copy goes in vpx\\.";
             if (g_wz.table_ok && g_wz.bar == Bar::Off) {
                 const std::wstring behind = patch_behind(w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)]);
                 body = behind.empty() ? L"Already prepared: " + g_wz.vpx_path + L"\nNext, or choose the .vpx to prepare it again."
@@ -2803,9 +2821,18 @@ bool update_table_row(const TableRow& r, std::wstring& log) {
     }
     const std::wstring name = widen(r.map.name);
     PrepResult res;
+    // a table made on its author's own table needs that one too: the one it was made with, else asked for
+    std::wstring base = r.known ? r.rec.base : L"";
+    if (r.map.builds_on && (base.empty() || !file_exists(base))) {
+        const std::wstring title = L"Where is the author's table, " + widen(r.map.describe) + L"? (it is only read)";
+        if (!pick_vpx(base, title)) {
+            log += L"\x2717 " + name + L": the author's table was not chosen\n";
+            return false;
+        }
+    }
     auto run = [&](const std::wstring& src) {
         HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
-        res = prepare_vpx_core(src, {r.map.stem});
+        res = prepare_vpx_core(src, {r.map.stem}, {}, base);
         SetCursor(old);
     };
     const std::wstring known = r.known ? r.rec.source : L"";
@@ -2820,7 +2847,8 @@ bool update_table_row(const TableRow& r, std::wstring& log) {
     }
     if (!res.ok && ask) {
         const std::wstring title = (!known.empty() && !file_exists(known) ? L"Where is your copy of " : L"Your copy of ") +
-                                   widen(r.map.describe) + L" now? (it is only read)";
+                                   (r.map.builds_on ? widen(r.map.from_describe) : widen(r.map.describe)) +
+                                   L" now? (it is only read)";
         std::wstring src;
         if (pick_vpx(src, title)) run(src);
         else if (res.err.empty()) res.err = "no table chosen";
@@ -2898,15 +2926,32 @@ void wz_pick(bool image = false) {
         wz_begin(Wz::Rom, L"Source: " + src);
         wz_start(wz_rom_worker, src, w->compat);
     } else if (g_wz.step == WZ_TABLE) {
-        if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0", L"The table you downloaded (it is only read)",
-                       L"vpx_source_dir", src))
-            return;
+        if (w->tables.empty()) return;
+        const auto& sel = w->tables[std::clamp(g_wz_table_sel, 0, int(w->tables.size()) - 1)];
         std::vector<std::string> only;
-        for (auto& t : w->tables) only.push_back(t.stem);
+        std::wstring base;
+        if (sel.builds_on) {
+            // the author's table first, then the original download it is made on
+            if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0",
+                           (L"The author's table you downloaded: " + widen(sel.name) + L" (it is only read)").c_str(),
+                           L"vpx_source_dir", base))
+                return;
+            if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0",
+                           (L"The original it is made on: " + widen(sel.from_describe) + L" (it is only read)").c_str(),
+                           L"vpx_source_dir", src))
+                return;
+            only = {sel.stem};
+        } else {
+            if (!pick_file(L"Visual Pinball tables (*.vpx)\0*.vpx\0", L"The table you downloaded (it is only read)",
+                           L"vpx_source_dir", src))
+                return;
+            for (auto& t : w->tables)
+                if (!t.builds_on) only.push_back(t.stem);
+        }
         g_wz.table_ok = false;
         g_wz.vpx_path.clear();
-        wz_begin(Wz::Table, L"Source: " + src);
-        wz_start(wz_table_worker, src, only);
+        wz_begin(Wz::Table, L"Source: " + src + (base.empty() ? L"" : L"\nThe author's table: " + base));
+        wz_start(wz_table_worker, src, only, base);
     }
     wz_sync();
 }

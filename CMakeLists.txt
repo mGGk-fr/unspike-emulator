@@ -126,7 +126,7 @@ s2_embed(compat/vpx/UnSpike.vbs kUnSpikeVbs unspike_vbs.h)
 s2_embed(compat/vpx/revisions.ini kRevisionsIni revisions_ini.h)
 
 # the table patcher (Visual Pinball .vpx files), used by the launcher and the tool below
-add_library(unspike-vpxpatch STATIC src/vpx/vpxfile.cpp src/vpx/patch_godzilla.cpp src/vpx/patch_shadow.cpp src/vpx/patch_beatles.cpp src/vpx/patch_metallica.cpp src/vpx/patch_turtles.cpp src/vpx/inflate.cpp
+add_library(unspike-vpxpatch STATIC src/vpx/vpxfile.cpp src/vpx/patch_godzilla.cpp src/vpx/patch_shadow.cpp src/vpx/patch_beatles.cpp src/vpx/patch_metallica.cpp src/vpx/patch_turtles.cpp src/vpx/inflate.cpp src/vpx/vpxmerge.cpp
             src/vpx/patch_table.cpp)
 target_include_directories(unspike-vpxpatch PRIVATE src ${CMAKE_BINARY_DIR}/generated)
 

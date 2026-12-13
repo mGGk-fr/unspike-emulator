@@ -4,7 +4,12 @@
 //   unspike-vpxtool verify <table.vpx>          the table's MAC against the digest UnSpike computes
 //   unspike-vpxtool script <table.vpx> [out]    the table's script
 //   unspike-vpxtool items  <table.vpx>          its playfield objects
-//   unspike-vpxtool patch  <table.vpx> <out dir>  the patch of the built-in map that fits it (compat/vpx/)
+//   unspike-vpxtool patch  <table.vpx> <out dir> [author's table.vpx]
+//                                       the patch of the built-in map that fits it (compat/vpx/); with the
+//                                       author's own table, a map that builds_on it (vpxmerge.h)
+//   unspike-vpxtool merge  <original.vpx> <author's.vpx> <patched.vpx> <out.vpx> [base.vbs]
+//                                       vpxmerge.py's command line: the author's changes kept on the patch
+//   unspike-vpxtool glider <map.json>   the glider script the TMNT patcher writes for a map (tests)
 //   unspike-vpxtool dump   <table.vpx> <dir>      its script and every GameItem stream, raw (for tests)
 //   unspike-vpxtool apply  <table.vpx> <map> <dir> [script]
 //                                       one built-in map's patcher run as it is, no detection
@@ -20,6 +25,7 @@
 #include "patch_shadow.h"
 #include "patch_table.h"
 #include "vpxfile.h"
+#include "vpxmerge.h"
 
 using namespace unspike;
 namespace json = unspike::json;
@@ -34,10 +40,46 @@ int wmain(int argc, wchar_t** argv) {
     if (cmd == L"patch") {
         if (argc < 4) return 2;
         unspike::vpx::Prepared p;
-        const bool ok = unspike::vpx::prepare_table(path, argv[3], p, err);
+        const bool ok = unspike::vpx::prepare_table(path, argv[3], p, err, {}, {}, argc > 4 ? argv[4] : L"");
         if (ok) printf("wrote %ls (%s)\n", p.dst.c_str(), p.title.c_str());
         for (auto& r : p.report) printf("  %s\n", r.c_str());
         if (!ok) fprintf(stderr, "refused: %s\n", err.c_str());
+        return ok ? 0 : 1;
+    }
+    auto slurp = [](const wchar_t* p, std::string& out) {
+        FILE* f = _wfopen(p, L"rb");
+        if (!f) return false;
+        char buf[65536];
+        for (size_t n; (n = fread(buf, 1, sizeof buf, f)) > 0;) out.append(buf, n);
+        fclose(f);
+        return true;
+    };
+    if (cmd == L"glider") {
+        std::string text;
+        json::Value m;
+        if (!slurp(argv[2], text) || !json::parse(text.data(), text.size(), m)) return 2;
+        for (auto& l : unspike::vpx::turtles_glider_subs(m["glider"])) printf("%s\n", l.c_str());
+        return 0;
+    }
+    if (cmd == L"merge" && argc > 5) {
+        unspike::vpx::Table o, e, n;
+        if (!o.load(argv[2], err) || !e.load(argv[3], err) || !n.load(argv[4], err)) {
+            fprintf(stderr, "%s\n", err.c_str());
+            return 1;
+        }
+        std::string base;
+        const bool has_base = argc > 6 && slurp(argv[6], base);
+        const unspike::vpx::TableImage ni{n.items, n.sounds, n.script()};
+        const auto plan = unspike::vpx::merge_plan(o, e, ni, has_base ? &base : nullptr, nullptr);
+        for (auto& r : plan.report) printf("%s\n", r.c_str());
+        unspike::vpx::Bytes mac;
+        if (!unspike::vpx::write_merge(e, argv[5], plan, mac, err)) {
+            fprintf(stderr, "%s\n", err.c_str());
+            return 1;
+        }
+        unspike::vpx::Table check;
+        const bool ok = check.load(argv[5], err) && check.verify();
+        printf("wrote %ls  verify %s  %zu objects\n", argv[5], ok ? "OK" : "MISMATCH", plan.items.size());
         return ok ? 0 : 1;
     }
     unspike::vpx::Table t;

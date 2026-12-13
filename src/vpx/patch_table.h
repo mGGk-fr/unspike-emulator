@@ -27,6 +27,11 @@ struct TableInfo {
     std::string describe;    // "marty02's "Godzilla Limited Edition v2.6" (VPUniverse)"
     int rev = 1;             // its patch revision now, and why it last changed
     std::string note;
+    // `builds_on`: the table is made on top of its author's own table (Msaint30's TMNT LE with
+    // Glider), so preparing it takes two: the author's table (`url`) and the original download
+    // it is made on (`from_describe`, at `from_url`)
+    bool builds_on = false;
+    std::string from_describe, from_url;
 };
 std::vector<TableInfo> tables_for_game(const std::string& game);
 // the same, for maps named by stem (wizard.ini tables=)
@@ -48,6 +53,7 @@ std::vector<TableInfo> all_tables();
 struct PreparedRecord {
     std::wstring file;      // the copy's file name, in out_dir
     std::wstring source;    // the table it was made from
+    std::wstring base;      // a `builds_on` table: the author's own table merged in
     std::string stem, unspike, src_mac, when;
     int rev = 0;
 };
@@ -62,7 +68,16 @@ constexpr int kPrepareSteps = 7;
 // and records the map and revision used in <out_dir>\tables.ini.
 // `only` (map stems), when not empty, limits the maps tried to those: the Add game wizard knows
 // the card, and a Pro and an LE map can both match one table.
+// `base`: for a map that `builds_on` its author's own table, that table (src is then the original
+// download it is made on): the patch of src, with the author's own changes merged in
+// (vpxmerge.h). Without `base` such maps are not tried; with it, only they are.
 bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepared& out, std::string& err,
-                   const std::vector<std::string>& only = {}, const Progress& progress = {});
+                   const std::vector<std::string>& only = {}, const Progress& progress = {},
+                   const std::wstring& base = L"");
+
+// Whether `file` is an author's own table that a `builds_on` map is made on (a spike2-vpx patch
+// of a table those maps fit, Msaint30's TMNT LE with Glider): then `map` says which, and what
+// original download preparing it also takes.
+bool author_table(const std::wstring& file, TableInfo& map);
 
 }  // namespace unspike::vpx
