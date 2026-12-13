@@ -285,6 +285,19 @@ Function vpmKeyUp(ByVal keycode)
 	End With
 End Function
 
+' ---- the nudge keys (issue #10). Neither this script nor Visual Pinball's
+' system scripts nudge: a table nudges from its own Table1_KeyDown. A table
+' whose key handler only hands its keys to vpmKeyDown (The Beatles, Godzilla)
+' had no nudge at all; its patcher calls this from Table1_KeyDown. The tilt bob
+' is vpmNudge.TiltSwitch, as ever (keyBangBack above).
+Sub PadNudgeKey(ByVal keycode)
+	Select Case keycode
+		Case LeftTiltKey   vpmNudge.DoNudge  90, 2
+		Case RightTiltKey  vpmNudge.DoNudge 270, 2
+		Case CenterTiltKey vpmNudge.DoNudge   0, 2
+	End Select
+End Sub
+
 ' Visual Pinball's ForceDisableB2S setting or the table's B2SOff: no B2S, and
 ' so (as with controller.vbs) no DOF either
 Private Function PadB2SDisabled

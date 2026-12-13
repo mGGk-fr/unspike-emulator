@@ -156,6 +156,14 @@ string patch_script(const string& src, const json::Value& m, std::vector<string>
     bool in_update_lamps = false, in_sol_block = false;
     const bool has_saucer_lock = has(lower(src), "sub soundsaucerlock");
     const auto trough = m["switch_holds"]["trough"];
+    // a table that nudges from its own key handler keeps its nudge; else PadNudgeKey (issue #10)
+    static const std::regex re_nudge(R"(\bif\s+keycode\s*=\s*(left|right|center)tiltkey\b)", RI);
+    static const std::regex re_keydown(R"(^sub\s+table1_keydown\b)", RI);
+    bool own_nudge = false;
+    for (const string& l : split_lines(src)) {
+        const size_t q = l.find('\'');
+        if (std::regex_search(q == string::npos ? l : l.substr(0, q), re_nudge)) own_nudge = true;
+    }
 
     // every switch number in a line through `f`
     auto sw_sub = [&](const string& line, auto f) {
@@ -224,6 +232,12 @@ string patch_script(const string& src, const json::Value& m, std::vector<string>
         }
         if (starts(low, "loadvpm ")) {
             out.push_back("LoadVPM \"01000000\",\"UnSpike.vbs\",3.10");
+            continue;
+        }
+        // the table hands its tilt keys to vpmKeyDown, which never nudged (issue #10)
+        if (!own_nudge && search(low, re_keydown)) {
+            out.push_back(line);
+            out.push_back("\tPadNudgeKey KeyCode   ' UnSpike.vbs: the nudge keys");
             continue;
         }
 

@@ -27,6 +27,7 @@
 //
 // Everything else - art, physics, sounds kept for the playfield, animations -
 // is the author's.
+#include <algorithm>
 #include <set>
 
 #include "patch_rom.h"
@@ -139,6 +140,13 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
     static const std::regex re_eqn(R"(=\s*\d+)");
     static const std::regex re_haspup(R"(^dim\s+haspup\s*:\s*haspup\s*=\s*true)");
     static const std::regex re_keys(R"(^sub\s+table1_key(down|up)\b)");
+
+    // a table that nudges from its own key handler keeps its nudge; else PadNudgeKey (issue #10)
+    static const std::regex re_nudge(R"(\bif\s+keycode\s*=\s*(left|right|center)tiltkey\b)", RI);
+    const bool own_nudge = std::any_of(lines.begin(), lines.end(), [](const string& l) {
+        const size_t q = l.find('\'');
+        return std::regex_search(q == string::npos ? l : l.substr(0, q), re_nudge);
+    });
 
     Strs out;
     string cur;   // the sub being walked: its lowered name ("" none)
@@ -301,6 +309,8 @@ bool patch_script(const string& src, const json::Value& m, string& text, Strs& r
                               c["up_left_flipper"].i(), on, on));
             out.push_back(fmt("\tIf KeyCode = RightFlipperKey Then Controller.Switch(%d) = %s : vpmFlips.FlipUR %s",
                               c["up_right_flipper"].i(), on, on));
+            // the table hands its tilt keys to vpmKeyDown, which never nudged (issue #10)
+            if (has(low, "keydown") && !own_nudge) out.push_back("\tPadNudgeKey KeyCode   ' UnSpike.vbs: the nudge keys");
             continue;
         }
 
