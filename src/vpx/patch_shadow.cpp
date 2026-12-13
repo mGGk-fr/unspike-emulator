@@ -1472,9 +1472,67 @@ string has_items(const string& text, const std::set<string>* names) {
     return out + text.substr(last);
 }
 
+// ---- the nudge keys (issue #10). A scripted tribute nudges from its own Table1_KeyDown, most
+// of them only while their own game is running (JPSalas's `If bGameInPlay AND NOT Tilted Then`,
+// Munsters' `ElseIf bGameInPlay`): in a shadow game that game never starts, so the keys did
+// nothing. The machine takes each tilt key whose nudge the table writes on one line (`If keycode =
+// LeftTiltKey Then Nudge 90, 8:PlaySound ...:CheckTilt`), keeping the nudge and its sound but not
+// the shadow game's CheckTilt; a key the table never handles nudges the table's own way, at the
+// force of its other nudges. A key the table handles over several lines stays the table's
+// (Black Knight's, which are not guarded).
+struct NudgeKey { string key, stmt; };
+std::vector<NudgeKey> nudge_keys(const Strs& lines, Strs& rep) {
+    std::vector<NudgeKey> out;
+    SubHead h;
+    size_t a = lines.size();
+    for (size_t i = 0; i < lines.size() && a == lines.size(); i++)
+        if (sub_header(rstrip(lines[i]), "Table1_KeyDown_orig", h)) a = i;
+    if (a == lines.size()) return out;
+    const size_t b = sub_end(lines, a);
+    static const std::regex one(R"(^\s*if\s+keycode\s*=\s*(left|right|center)tiltkey\s+then\s+(\S.*)$)", RI);
+    static const std::regex force(R"(\bnudge\s+-?\d+(?:\.\d+)?\s*,\s*(\d+(?:\.\d+)?))", RI);
+    struct Dir { const char* key; const char* low; const char* angle; };
+    const Dir dirs[] = {{"LeftTiltKey", "left", "90"}, {"RightTiltKey", "right", "270"}, {"CenterTiltKey", "center", "0"}};
+    std::map<string, string> found;
+    std::set<string> used;
+    string f;
+    for (size_t i = a + 1; i < b; i++) {
+        const string code = rstrip(code_of(lines[i]));
+        std::smatch mo;
+        if (f.empty() && std::regex_search(code, mo, force)) f = mo[1].str();
+        for (auto& d : dirs)
+            if (has_ci(code, string(d.low) + "tiltkey")) used.insert(d.low);
+        if (!std::regex_match(code, mo, one)) continue;
+        Strs keep;
+        bool nudges = false;
+        for (auto& s : statement_texts(mo[2].str())) {
+            const string t = strip(s);
+            if (t.empty() || istarts(t, 0, "checktilt")) continue;
+            if (istarts(t, 0, "nudge")) nudges = true;
+            keep.push_back(t);
+        }
+        const string low = lower(mo[1].str());
+        if (nudges && !found.count(low)) found[low] = join(keep, " : ");
+    }
+    if (f.empty()) f = "2";
+    Strs said;
+    for (auto& d : dirs) {
+        if (found.count(d.low)) {
+            out.push_back({d.key, found[d.low]});
+            said.push_back(string(d.key) + " (the table's)");
+        } else if (!used.count(d.low)) {
+            out.push_back({d.key, string("Nudge ") + d.angle + ", " + f});
+            said.push_back(string(d.key) + " (Nudge " + d.angle + ", " + f + ")");
+        }
+    }
+    if (!said.empty()) rep.push_back("nudge keys the machine's, never the shadow game's: " + join(said, ", "));
+    return out;
+}
+
 struct Gen {
     const json::Value& m;
     const std::map<string, bool>& had;
+    const std::vector<NudgeKey>& nudges;
     const std::vector<std::pair<string, string>>& quiet;
     const Calls& dof;
     const Strs& lightseqs;
@@ -1635,9 +1693,23 @@ string gen(const Gen& g) {
         if (!cab["launch_key"].str.empty()) keymap.push_back({cab["launch_key"].str, cab["launch"].i()});
         for (auto& k : cab["launch_key"].arr) keymap.push_back({k.str, cab["launch"].i()});
     }
-    Strs keys = {"Sub Table1_KeyDown(ByVal KeyCode)"};
+    // the nudge keys (nudge_keys) and the tilt bob: Visual Pinball's plumb, or a cabinet's, presses
+    // MechanicalTilt, which is the machine's TILT PENDULUM and never the shadow game's CheckTilt
+    const int tilt = cab["tilt"].i();
+    for (auto& n : g.nudges) skip.push_back(n.key);
+    if (tilt) skip.push_back("MechanicalTilt");
+    Strs keys;
+    if (!g.nudges.empty()) {
+        keys = {"Sub PadNudge(ByVal KeyCode)", "\tOn Error Resume Next   ' UnSpike: the table's nudge, whatever its sound needs"};
+        for (auto& n : g.nudges) keys.push_back("\tIf KeyCode = " + n.key + " Then " + n.stmt);
+        keys.insert(keys.end(), {"End Sub", ""});
+    }
+    keys.push_back("Sub Table1_KeyDown(ByVal KeyCode)");
     for (auto& [k, n] : keymap) keys.push_back("\tIf KeyCode = " + k + " Then Controller.Switch(" + S(n) + ") = True");
     if (cab["coin"].i()) keys.push_back("\tIf KeyCode = AddCreditKey Then vpmTimer.PulseSw " + S(cab["coin"].i()));
+    // a pulse, as core.vbs's cvpmNudge.DoMechTilt: a plumb may never send the key back up
+    if (tilt) keys.push_back("\tIf KeyCode = MechanicalTilt Then vpmTimer.PulseSw " + S(tilt));
+    if (!g.nudges.empty()) keys.push_back("\tPadNudge KeyCode");
     for (int down = 1; down >= 0; down--) {
         const string orig = down ? "Table1_KeyDown_orig KeyCode" : "Table1_KeyUp_orig KeyCode";
         const bool had_orig = had_(g.had, down ? "Table1_KeyDown" : "Table1_KeyUp");
@@ -2795,7 +2867,8 @@ bool patch_shadow(const Table& t, json::Value m, Patched& out, string& err) {
             lines.insert(lines.begin() + long(init), "ExecuteGlobal GetTextFile(\"core.vbs\")   ' UnSpike: the bridge needs core.vbs (vpxshadow.py)");
         }
     }
-    Bytes text = join(lines, "\n") + gen({m, had, quiet, dof, lightseqs, nfz, &names}) + stub;
+    const auto nudges = nudge_keys(lines, rep);
+    Bytes text = join(lines, "\n") + gen({m, had, nudges, quiet, dof, lightseqs, nfz, &names}) + stub;
     if (!unlit.empty()) rep.insert(rep.begin(), "left out light(s) this copy of the table does not have: " + join(unlit, ", "));
     out.script = mute_music(batch_table_script(text), rep);
     out.streams = mute_sounds(t, m, rep);
