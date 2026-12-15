@@ -2,7 +2,7 @@
 
 UnSpike is a portable Windows program: unzip it, add your own SPIKE 2 card images, and play. Nothing is installed into Program Files, and nothing is written outside its folder, except the registration of its Visual Pinball connector for your Windows user.
 
-Most players use UnSpike with [Visual Pinball X](https://github.com/vpinball/vpinball): the table is the playfield, UnSpike runs the card's game in place of Visual PinMAME, and the SPIKE LCD opens in UnSpike's own window beside the table. This guide follows that path. UnSpike also runs a game on its own, without Visual Pinball, in its screen window with the keyboard as the cabinet buttons: see [Without Visual Pinball](#4-without-visual-pinball).
+Most players use UnSpike with [Visual Pinball X](https://github.com/vpinball/vpinball): the table is the playfield, UnSpike runs the card's game in place of Visual PinMAME, and the backbox LCD opens in UnSpike's own window beside the table. A playfield panel, as on Star Wars Limited Edition, is drawn on the table. This guide follows that path. UnSpike also runs a game on its own, without Visual Pinball, in its screen window with the keyboard as the cabinet buttons: see [Without Visual Pinball](#4-without-visual-pinball).
 
 > Use only images of SD cards you own. UnSpike ships no Stern code, images or data. Stern and SPIKE are trademarks of Stern Pinball, Inc.; UnSpike is not affiliated with or endorsed by Stern Pinball.
 
@@ -56,7 +56,7 @@ Which titles UnSpike knows, which reach attract mode, and which table goes with 
 ## 3. Play in Visual Pinball X
 
 1. Open the prepared `vpx\<name> (UnSpike).vpx` in Visual Pinball X **64-bit** (not the original table).
-2. The game starts with the table; the SPIKE LCD opens in UnSpike's screen window, always on top. Closing the table stops the game.
+2. The game starts with the table; the backbox LCD opens in UnSpike's screen window, always on top. A machine that also has a playfield panel (Star Wars Limited Edition) draws that panel on the table, not in a second window. Closing the table stops the game.
 3. The screen window is borderless: drag anywhere to move it, drag the edges to resize, double-click to maximize. Its place and size are remembered per game (in `nvram\<id>\unspike\screen.ini`, so emptying the NVRAM resets them).
 4. The keyboard stays with Visual Pinball. Click the screen window once before using **F1** (the FPS / CPU / RAM panel) or **F2** (the quick guide).
 
@@ -66,7 +66,7 @@ A new machine (empty NVRAM) can stop in Stern's service menu: move with `8` / `9
 
 ### Backglass and cabinet toys (DOF)
 
-A ROM table (Godzilla, Metallica, Turtles, The Beatles) starts B2S.Server beside the game, as with Visual PinMAME. Its `.directb2s` backglass shows, and the table script's own DOF calls reach B2S.Server's DirectOutput. A scripted tribute starts its own B2S.Server as before. Visual Pinball's **ForceDisableB2S** setting turns both off.
+A ROM table (Godzilla, Metallica, Turtles, The Beatles, Star Wars Limited Edition) starts B2S.Server beside the game, as with Visual PinMAME. Its `.directb2s` backglass shows, and the table script's own DOF calls reach B2S.Server's DirectOutput. A scripted tribute starts its own B2S.Server as before. Visual Pinball's **ForceDisableB2S** setting turns both off.
 
 On a cabinet, **Config › Cabinet toys (DOF)** has UnSpike drive DOF itself. The toys then follow the machine: its coils, lamps and switches, under the original ROM's numbers, so your DOF Config Tool settings for that ROM apply. It works with Visual Pinball 10.8 and 10.9 alike:
 

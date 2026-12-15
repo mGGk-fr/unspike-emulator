@@ -386,6 +386,7 @@ void state_set(const wchar_t* key, long v) {
 }
 
 bool g_placed = false;  // the window is shown in its first place: changes from now on are the user's
+HWND g_primary_wnd = nullptr;  // the backbox window: placement, F1, F2 and close apply to it alone
 bool g_sizing = false;  // inside a drag or a resize (saved once, at the end)
 bool g_zoomed = false;  // maximized, as last seen: WM_SIZE saves only when that changes
 
@@ -865,7 +866,11 @@ struct Renderer {
     int fb_w, fb_h;
     HWND wnd = nullptr;
     EGLDisplay dpy = nullptr;
+    EGLConfig cfg = nullptr;
+    EGLContext ctx = nullptr;
     EGLSurface surf = nullptr;
+    HWND wnd2 = nullptr;          // SPIKE display 2, the playfield panel
+    EGLSurface surf2 = nullptr;
     bool closing = false;
 
     // guest name -> host object
@@ -1154,6 +1159,83 @@ struct Renderer {
         if (scis) gl.Enable(0x0C11);
     }
 
+    // SPIKE display 2 (Star Wars' playfield LCD, Stranger Things' projector).
+    // The game already draws it into fbo_screen2. Visual Pinball copies a window
+    // onto the playfield flasher, and it only reads a window the compositor is
+    // still painting: a hidden window and one parked off the desktop both come
+    // back black. This one stays on the monitor, covered by the backbox window
+    // (that one is topmost and larger), with no taskbar button. One context, a
+    // second surface.
+    static constexpr int kPlayW = 640, kPlayH = 360;
+
+    void keep_under_backbox() {
+        RECT mr{}, pr{};
+        GetWindowRect(wnd, &mr);
+        GetWindowRect(wnd2, &pr);
+        if (pr.left == mr.left && pr.top == mr.top && pr.right - pr.left == kPlayW && pr.bottom - pr.top == kPlayH)
+            return;
+        // not topmost: the backbox window, which is, hides it completely
+        SetWindowPos(wnd2, HWND_NOTOPMOST, mr.left, mr.top, kPlayW, kPlayH, SWP_NOACTIVATE);
+    }
+
+    bool open_playfield() {
+        if (wnd2) return surf2 != nullptr;
+        RECT mr{};
+        GetWindowRect(wnd, &mr);
+        wnd2 = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"unspike-display", UNSPIKE_PLAYFIELD_WTITLE,
+                               kWndStyle, mr.left, mr.top, kPlayW, kPlayH, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (!wnd2) {
+            logf("[display] playfield window: CreateWindow failed\n");
+            return false;
+        }
+        surf2 = egl.CreateWindowSurface(dpy, cfg, wnd2, nullptr);
+        if (!surf2) {
+            logf("[display] playfield window: EGL surface failed (0x%x)\n", egl.GetError());
+            DestroyWindow(wnd2);
+            wnd2 = nullptr;
+            return false;
+        }
+        // twice, as the main window: a process the launcher started comes up hidden.
+        // behind the backbox window, so this one frame is not what the player sees
+        ShowWindow(wnd2, SW_SHOWNOACTIVATE);
+        ShowWindow(wnd2, SW_SHOWNOACTIVATE);
+        keep_under_backbox();
+        logf("[display] playfield window %dx%d (%s), covered by the backbox window\n", kPlayW, kPlayH,
+             UNSPIKE_PLAYFIELD_TITLE);
+        return true;
+    }
+
+    void present_playfield() {
+        if (!open_playfield()) return;
+        RECT rc;
+        GetClientRect(wnd2, &rc);
+        const int ww = rc.right, wh = rc.bottom;
+        if (ww <= 0 || wh <= 0) return;
+        int dw = ww, dh = int(s64(ww) * fb_h / fb_w);
+        if (dh > wh) { dh = wh; dw = int(s64(wh) * fb_w / fb_h); }
+        const int dx = (ww - dw) / 2, dy = (wh - dh) / 2;
+        float cc[4];
+        unsigned char cm[4];
+        gl.GetFloatv(0x0C22, cc);
+        gl.GetBooleanv(0x0C23, cm);
+        const bool scis = gl.IsEnabled(0x0C11);
+        if (scis) gl.Disable(0x0C11);
+        gl.ColorMask(1, 1, 1, 1);
+        if (!egl.MakeCurrent(dpy, surf2, surf2, ctx)) return;
+        gl.BindFramebuffer(0x8D40, 0);
+        gl.ClearColor(0, 0, 0, 1);
+        gl.Clear(0x4000);
+        gl.BindFramebuffer(0x8CA8, fbo_screen2);
+        gl.BlitFramebuffer(0, 0, fb_w, fb_h, dx, dy, dx + dw, dy + dh, 0x4000, 0x2601);
+        egl.SwapBuffers(dpy, surf2);
+        keep_under_backbox();
+        egl.MakeCurrent(dpy, surf, surf, ctx);
+        gl.BindFramebuffer(0x8D40, map_fbo[cur_guest_fbo < MAXFBO ? cur_guest_fbo : 0]);
+        gl.ClearColor(cc[0], cc[1], cc[2], cc[3]);
+        gl.ColorMask(cm[0], cm[1], cm[2], cm[3]);
+        if (scis) gl.Enable(0x0C11);
+    }
+
     void dispatch(u32 op, const u8* pl, u32 len) {
         const u32* u = reinterpret_cast<const u32*>(pl);
         const float* fv = reinterpret_cast<const float*>(pl);
@@ -1169,13 +1251,14 @@ struct Renderer {
         case OP_SWAP:
             if (++swaps == trace_at) trace_left = 1;
             if (cur_tgt == 0) present();
+            else present_playfield();
             hdr->frame_ack++;
             break;
-        case OP_TARGET:  // a second display (not on this title): rendered offscreen, not shown
+        case OP_TARGET:  // display 0 is the backbox; star_wars uses 2 for the playfield LCD
             cur_tgt = int(u[0]);
             if (cur_tgt && !fbo_screen2) {
                 fbo_screen2 = make_target(tex_screen2);
-                logf("[display] the game also draws to display %d - not shown\n", cur_tgt);
+                logf("[display] the game also draws to display %d (the playfield window)\n", cur_tgt);
             }
             map_fbo[0] = cur_tgt ? fbo_screen2 : fbo_screen;
             if (cur_guest_fbo == 0) gl.BindFramebuffer(0x8D40, map_fbo[0]);
@@ -1502,7 +1585,9 @@ struct Renderer {
     static constexpr DWORD kWndExStyle = WS_EX_TOPMOST | WS_EX_APPWINDOW;
 
     static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
+        const bool primary = !g_primary_wnd || h == g_primary_wnd;
         if (m == WM_CLOSE) {
+            if (!primary) return 0;  // the playfield window stays: the table copies it
             // closing the screen stops the emulator, as closing the cabinet would
             logf("[display] window closed - stopping\n");
             ExitProcess(0);
@@ -1527,27 +1612,27 @@ struct Renderer {
             if (bottom) return HTBOTTOM;
             return HTCAPTION;  // drag from anywhere in the content
         }
-        if (m == WM_KEYDOWN && w == VK_F1 && !(l & (1 << 30))) {  // F1: stats panel on/off
+        if (primary && m == WM_KEYDOWN && w == VK_F1 && !(l & (1 << 30))) {  // F1: stats panel on/off
             g_hud_on = !g_hud_on;
             return 0;
         }
-        if (m == WM_KEYDOWN && w == VK_F2 && !(l & (1 << 30))) {  // F2: the guide on/off, remembered
+        if (primary && m == WM_KEYDOWN && w == VK_F2 && !(l & (1 << 30))) {  // F2: the guide on/off, remembered
             g_guide_on = !g_guide_on;
             state_set(L"guide", g_guide_on ? 1 : 0);
             return 0;
         }
         // the window's place, saved when a move or a resize ends, and on maximize / restore
-        if (m == WM_ENTERSIZEMOVE) g_sizing = true;
-        if (m == WM_EXITSIZEMOVE) {
+        if (primary && m == WM_ENTERSIZEMOVE) g_sizing = true;
+        if (primary && m == WM_EXITSIZEMOVE) {
             g_sizing = false;
             save_placement(h);
         }
-        if (m == WM_SIZE && (w == SIZE_MAXIMIZED || w == SIZE_RESTORED) && (w == SIZE_MAXIMIZED) != g_zoomed) {
+        if (primary && m == WM_SIZE && (w == SIZE_MAXIMIZED || w == SIZE_RESTORED) && (w == SIZE_MAXIMIZED) != g_zoomed) {
             g_zoomed = w == SIZE_MAXIMIZED;
             save_placement(h);
         }
         // Test mode (not --no-activate / VPX): Escape closes the screen and stops the run
-        if (m == WM_KEYDOWN && w == VK_ESCAPE && !(l & (1 << 30)) && !g_display_noactivate) {
+        if (primary && m == WM_KEYDOWN && w == VK_ESCAPE && !(l & (1 << 30)) && !g_display_noactivate) {
             PostMessageW(h, WM_CLOSE, 0, 0);
             return 0;
         }
@@ -1578,9 +1663,10 @@ struct Renderer {
         if (cw > maxw) { ch = ch * maxw / cw; cw = maxw; }
         if (ch > maxh) { cw = cw * maxh / ch; ch = maxh; }
         // always on top: the game's screen stays over the Visual Pinball table (or any other window)
-        wnd = CreateWindowExW(kWndExStyle, wc.lpszClassName, UNSPIKE_WNAME L" - Screen (F1: stats, F2: guide)",
+        wnd = CreateWindowExW(kWndExStyle, wc.lpszClassName, UNSPIKE_SCREEN_WTITLE,
                               kWndStyle, CW_USEDEFAULT, CW_USEDEFAULT, cw, ch, nullptr, nullptr, wc.hInstance, nullptr);
         if (!wnd) { why = "CreateWindow failed"; return false; }
+        g_primary_wnd = wnd;
         // where it was last time, for this machine (screen.ini)
         g_guide_on = state_get(L"guide", 1) != 0;
         if (!g_display_shot.empty() || !g_display_ctl.empty()) {  // screenshots: stats panel on from the start, so its numbers are settled
@@ -1619,12 +1705,11 @@ struct Renderer {
                                    0x3040, 0x40,                               // RENDERABLE_TYPE: ES3
                                    0x3033, 0x4,                                // SURFACE_TYPE: WINDOW
                                    0x3038};
-        EGLConfig cfg = nullptr;
         EGLint n = 0;
         if (!egl.ChooseConfig(dpy, cfg_attr, &cfg, 1, &n) || n < 1) { why = "no GLES 3 config"; return false; }
         surf = egl.CreateWindowSurface(dpy, cfg, wnd, nullptr);
         const EGLint ctx_attr[] = {0x3098, 3, 0x3038};  // CONTEXT_CLIENT_VERSION 3
-        EGLContext ctx = egl.CreateContext(dpy, cfg, nullptr, ctx_attr);
+        ctx = egl.CreateContext(dpy, cfg, nullptr, ctx_attr);
         if (!surf || !ctx || !egl.MakeCurrent(dpy, surf, surf, ctx)) {
             char b[64];
             snprintf(b, sizeof b, "EGL surface/context failed (0x%x)", egl.GetError());

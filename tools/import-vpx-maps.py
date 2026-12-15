@@ -7,7 +7,9 @@ is copied as it is written there, with two changes:
   - its "_" notes start with a credit line naming the file and UnSpike's reader;
   - its output table is "<name> (UnSpike).vpx" instead of "<name> (PAD).vpx".
 Then src/vpx/maps_list.h is written: the list CMakeLists.txt embeds and maps.h builds
-its registry from. A map spike2-vpx dropped is reported, not deleted.
+its registry from. A map spike2-vpx dropped is reported, not deleted, and leaves the
+list. A map that lives only in compat/vpx/ (its notes do not start "From spike2-vpx")
+stays on disk and stays in the list.
 """
 import json
 import os
@@ -20,7 +22,8 @@ DST = os.path.join(REPO, "compat", "vpx")
 
 # the patcher of a ROM table's map ("patcher" in the map), in UnSpike's C++
 PATCHERS = {"patch_godzilla.py": "patch_godzilla.cpp", "patch_beatles.py": "patch_beatles.cpp",
-            "patch_metallica_spike.py": "patch_metallica.cpp", "patch_turtles_le.py": "patch_turtles.cpp"}
+            "patch_metallica_spike.py": "patch_metallica.cpp", "patch_turtles_le.py": "patch_turtles.cpp",
+            "patch_star_wars.py": "patch_star_wars.cpp"}
 
 
 def credit(fname, m):
@@ -80,17 +83,25 @@ def main(argv):
         text = convert(f, text)
         with open(os.path.join(DST, f), "w", encoding="utf-8", newline="") as fh:
             fh.write(text)
-    gone = sorted(set(f for f in os.listdir(DST) if f.endswith(".json")) - set(names))
-    for f in gone:
-        print("not in spike2-vpx any more (kept): %s" % f)
+    local = []
+    for f in sorted(x for x in os.listdir(DST) if x.endswith((".shadow.json", ".vpxmap.json")) and x not in names):
+        with open(os.path.join(DST, f), encoding="utf-8") as mf:
+            note = json.load(mf).get("_")
+        head = note[0] if isinstance(note, list) and note else note if isinstance(note, str) else ""
+        if str(head).startswith("From spike2-vpx"):
+            print("not in spike2-vpx any more (kept): %s" % f)
+        else:
+            local.append(f)
+            print("UnSpike's own map (kept, and listed): %s" % f)
     with open(os.path.join(REPO, "src", "vpx", "maps_list.h"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("// maps_list.h - the table maps built into UnSpike, one S2_MAP(file, title, shadow) each.\n"
-                 "// Written by tools/import-vpx-maps.py; CMakeLists.txt embeds each file as kMap_<stem>.\n")
-        for f in names:
+                 "// Written by tools/import-vpx-maps.py; CMakeLists.txt embeds each file as kMap_<stem>.\n"
+                 "// spike2-vpx's maps, plus a map that lives only in compat/vpx/.\n")
+        for f in sorted(names + local):
             with open(os.path.join(DST, f), encoding="utf-8") as mf:
                 title = json.load(mf)["title"]
             fh.write('S2_MAP(%s, "%s", %s)\n' % (f.split(".")[0], title, "true" if f.endswith(".shadow.json") else "false"))
-    print("%d maps into %s" % (len(names), DST))
+    print("%d maps into %s (%d of them UnSpike's own)" % (len(names) + len(local), DST, len(local)))
     return 0
 
 

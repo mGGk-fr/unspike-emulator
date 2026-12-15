@@ -461,6 +461,24 @@ export const games = [
   },
   {
     name: 'Star Wars',
+    edition: 'Limited Edition',
+    status: 'runs',
+    image: {
+      file: 'star_wars_le-1_31_0.Release.8G.sdcard.raw',
+      version: '1.31.0',
+      md5: '2a10f29370daf7c01370987eafa34e88',
+    },
+    table: {
+      title: 'Star Wars LE (Stern 2017)',
+      version: 'v0.9.1',
+      authors: 'TreeFarmerCharlie, llyrric, Dazz',
+      site: 'VPUniverse',
+      url: 'https://vpuniverse.com/files/file/33760-star-wars-le-stern-2017-v09-vr-tfc-mod-pinmame-nfozzyvpx/',
+      kind: 'ROM table, rewired to the SPIKE 2 machine. The playfield panel is drawn on the table',
+    },
+  },
+  {
+    name: 'Star Wars',
     edition: 'Pro',
     status: 'runs',
     image: {
@@ -538,4 +556,4 @@ export const IMAGE_SIZE = '7,861,174,272';
 
 // the built-in table maps the launcher lists (compat/vpx, less "listed": false and the maps
 // UnSpike switches off itself: kSwitchedOff in src/vpx/patch_table.cpp)
-export const MAP_COUNT = 31;
+export const MAP_COUNT = 32;

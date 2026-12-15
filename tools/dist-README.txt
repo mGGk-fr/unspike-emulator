@@ -23,7 +23,8 @@ playfield, UnSpike runs the card's game in place of Visual PinMAME.
    MD5. The first MD5 check of a card takes a few seconds, a little longer for
    a 16 GB one; the result is then cached.
 2. Open the prepared "... (UnSpike).vpx" in Visual Pinball X 64-bit. The game
-   starts with the table; its screen opens in a window of its own.
+   starts with the table; the backbox screen opens in a window of its own.
+   A playfield panel (Star Wars LE) is drawn on the table.
 3. Without Visual Pinball: in the launcher, choose Test, select a game marked
    "ready" and click Start (or double-click it). The game's screen opens in
    its own window, with the keyboard as the cabinet buttons.
@@ -59,6 +60,9 @@ today, each with its card image in roms\:
       card: Black Knight: Sword of Rage (Limited Edition) 1.19.0
   - drhotwing's "Rush LE Tribute" 2.0.2 (VPUniverse)
       card: Rush (Limited Edition) 1.19.0 (a 16 GB card)
+  - TreeFarmerCharlie, llyrric and Dazz's "Star Wars LE (Stern 2017)" v0.9.1 (VPUniverse)
+      https://vpuniverse.com/files/file/33760-star-wars-le-stern-2017-v09-vr-tfc-mod-pinmame-nfozzyvpx/
+      card: Star Wars (Limited Edition) 1.31.0
   - Llyrric's "Star Wars (Stern layout)", build of July 13, 2025 (VPUniverse forums)
       card: Star Wars (Pro) 1.31.0
   - "The Beatles (Original 2018)" v007 (VPUniverse)
@@ -79,7 +83,7 @@ today, each with its card image in roms\:
       card: The Munsters (Pro) 1.28.0
   - Bigus / Cheese3075's "TMNT (Stern-Data East mash-up)" v2.86d (VPUniverse)
       card: Teenage Mutant Ninja Turtles (Pro) 1.59.0
-Most of these (except Godzilla, The Beatles, Metallica and TMNT) are scripted tributes: the
+Most of these (except Godzilla, The Beatles, Metallica, Star Wars LE and TMNT) are scripted tributes: the
 table's own script stays as the "shadow game" (mechanisms, animations,
 playfield sounds); the real game runs the rules, the lights, the coils and
 the sound. These are all the tables UnSpike's patcher knows (see UnSpike's
@@ -94,8 +98,9 @@ README).
    or Uninstall. ("register-vpx.exe /u" uninstalls without asking;
    /install and /status are also available.)
 2. Open that copy in Visual Pinball X 64-bit and play. The game starts with
-   the table; its screen opens in a window of its own. Closing the table
-   stops the game.
+   the table; the backbox screen opens in a window of its own. A playfield
+   panel (Star Wars LE) is drawn on the table, not in a second window.
+   Closing the table stops the game.
 
 The folder
 ----------
