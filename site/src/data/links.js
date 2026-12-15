@@ -14,4 +14,4 @@ export const ANGLE = 'https://chromium.googlesource.com/angle/angle';
 export const STERN_SD = 'https://www.sternpinball.com/support/sd-cards/';
 export const MEDIA_PACK = 'https://support.microsoft.com/topic/media-feature-pack-list-for-windows-n-editions';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0-beta.1';
