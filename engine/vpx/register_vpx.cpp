@@ -26,7 +26,7 @@
 
 namespace {
 
-// Same CLSID / ProgID as src/vpx/controller.cpp
+// Same CLSID / ProgID as engine/vpx/controller.cpp
 constexpr wchar_t kClsid[] = L"{6F3B2A1E-8C4D-4E7A-9B15-2D7E0C9A4F61}";
 constexpr wchar_t kProgId[] = L"UnSpike.Controller";
 constexpr wchar_t kTitle[] = L"UnSpike Visual Pinball connector";

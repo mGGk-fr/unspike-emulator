@@ -42,15 +42,15 @@ A SPIKE 2 game is a dynamically linked **armhf (32-bit ARM) Linux** program, plu
 
 | Layer | What UnSpike does | Source |
 |---|---|---|
-| CPU | ARMv7 (ARM, Thumb, VFP, NEON) is recompiled to x64 by [dynarmic](https://github.com/Vita3K/dynarmic) (Vita3K's fork; [Azahar's](https://github.com/azahar-emu/dynarmic) as an option, `unspike-azahar.exe`) | `src/cpu.cpp` |
-| Loader | It loads the card's own `ld-linux` and libc. No library is replaced, except the ones UnSpike adds below. | `src/loader.cpp` |
-| Linux | Linux system calls are translated to Win32: files, `mmap`, threads and futexes, clocks, signals, sockets, `/proc` | `src/syscall.cpp`, `src/proc.cpp`, `src/memory.cpp`, `src/timer.cpp` |
-| Files | The card's ext4 and FAT partitions are read straight from the image. Writes go to a per-machine upper layer (`nvram\<id>\`), and `/tmp`, `/run` and `/dev/shm` are volatile. | `src/lowerfs.cpp`, `src/vfs.cpp` |
+| CPU | ARMv7 (ARM, Thumb, VFP, NEON) is recompiled to x64 by [dynarmic](https://github.com/Vita3K/dynarmic) (Vita3K's fork; [Azahar's](https://github.com/azahar-emu/dynarmic) as an option, `unspike-azahar.exe`) | `engine/cpu.cpp` |
+| Loader | It loads the card's own `ld-linux` and libc. No library is replaced, except the ones UnSpike adds below. | `engine/loader.cpp` |
+| Linux | Linux system calls are translated to Win32: files, `mmap`, threads and futexes, clocks, signals, sockets, `/proc` | `engine/syscall.cpp`, `engine/proc.cpp`, `engine/memory.cpp`, `engine/timer.cpp` |
+| Files | The card's ext4 and FAT partitions are read straight from the image. Writes go to a per-machine upper layer (`nvram\<id>\`), and `/tmp`, `/run` and `/dev/shm` are volatile. | `engine/lowerfs.cpp`, `engine/vfs.cpp` |
 | Hardware | The display processor, NVRAM and node-board bus are simulated by `hwshim.so`, an ARM library from spike2-vpx loaded with `LD_PRELOAD` | built by `tools/build-guest.sh` |
-| Screen | The game's GLES calls go through a guest-side bridge into a host window, drawn with [ANGLE](https://chromium.googlesource.com/angle/angle) (GLES on Direct3D 11) | `src/display.cpp`, `guest/` |
-| Video | The game's H.264 clips are decoded by Windows ([Media Foundation](https://learn.microsoft.com/windows/win32/medfound/microsoft-media-foundation-sdk)) | `src/video.cpp` |
-| Sound | The game's PCM is played through WASAPI | `src/audio.cpp` |
-| Cabinet | Keyboard keys become the cabinet's switches (flippers, start, coin door, service buttons) | `src/input.cpp`, `src/keys.h` |
+| Screen | The game's GLES calls go through a guest-side bridge into a host window, drawn with [ANGLE](https://chromium.googlesource.com/angle/angle) (GLES on Direct3D 11) | `engine/display.cpp`, `guest/` |
+| Video | The game's H.264 clips are decoded by Windows ([Media Foundation](https://learn.microsoft.com/windows/win32/medfound/microsoft-media-foundation-sdk)) | `engine/video.cpp` |
+| Sound | The game's PCM is played through WASAPI | `engine/audio.cpp` |
+| Cabinet | Keyboard keys become the cabinet's switches (flippers, start, coin door, service buttons) | `engine/input.cpp`, `engine/keys.h` |
 
 Switch, lamp and coil states are exchanged through the same shared blocks spike2-vpx uses (`/dev/shm/padsw` and `/dev/shm/padled`). That keeps the Visual Pinball side compatible with spike2-vpx's tables and maps.
 
@@ -121,7 +121,7 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 | Star Wars 2017 (Pro) | Llyrric’s Stern-layout build of July 13, 2025 | tribute |
 | Teenage Mutant Ninja Turtles (Pro) | TMNT (Stern–Data East mash-up) v2.86d | ROM table |
 
-Msaint30's TMNT LE with Glider (spike2-vpx's patch of the TMNT mash-up with a glider built in) is switched off in UnSpike until the LE card starts a game: its map and the merge it needs (`src/vpx/vpxmerge.cpp`, the port of `vpxmerge.py`) are built in, but the launcher does not offer it (`kSwitchedOff` in `src/vpx/patch_table.cpp`).
+Msaint30's TMNT LE with Glider (spike2-vpx's patch of the TMNT mash-up with a glider built in) is switched off in UnSpike until the LE card starts a game: its map and the merge it needs (`engine/vpx/vpxmerge.cpp`, the port of `vpxmerge.py`) are built in, but the launcher does not offer it (`kSwitchedOff` in `engine/vpx/patch_table.cpp`).
 
 A *ROM table* was built for another machine's ROM and is rewired to the SPIKE 2 game. A *tribute* is a scripted table: its script stays as a shadow game while the real game plays. spike2-vpx's [Supported Tables](https://github.com/ajbergh/spike2-vpx/blob/main/Docs/Supported-Tables.md) page has the download links.
 
@@ -237,12 +237,12 @@ The connector takes the place of [Visual PinMAME](https://github.com/vpinball/pi
 
 There are two kinds of table, and each has its own patcher. Both are ported from spike2-vpx's Python tools.
 
-- **ROM tables** (`*.vpxmap.json`, `src/vpx/patch_godzilla.cpp`). The table was written for a PinMAME ROM, and its script is rewired:
+- **ROM tables** (`*.vpxmap.json`, `engine/vpx/patch_godzilla.cpp`). The table was written for a PinMAME ROM, and its script is rewired:
   - switch numbers become SPIKE 2 ids;
   - solenoid callbacks follow the SPIKE 2 coils;
   - lamps follow their LEDs;
   - missing inserts are added as new lights.
-- **Scripted tributes** (`*.shadow.json`, `src/vpx/patch_shadow.cpp`). The table has its own rules in VBScript. That script stays as a *shadow game* for the mechanisms, animations and playfield sounds. Its switch subs are taken over by the bridge, ball creation is cut out, and the real game runs the rules, lights, coils and sound.
+- **Scripted tributes** (`*.shadow.json`, `engine/vpx/patch_shadow.cpp`). The table has its own rules in VBScript. That script stays as a *shadow game* for the mechanisms, animations and playfield sounds. Its switch subs are taken over by the bridge, ball creation is cut out, and the real game runs the rules, lights, coils and sound.
 
 The table's own music and voices are replaced by silence, because the game plays the real ones.
 
@@ -359,10 +359,10 @@ See the header of [`tools/release.sh`](tools/release.sh) for `--no-push`, `--ski
 ## Repository layout
 
 ```
-src/            unspike.exe: CPU, loader, syscalls, filesystems, screen, video, sound, input
-src/gui/        unspike-launcher.exe
-src/vpx/        the Visual Pinball connector and table patchers
-src/dof/        unspike-dof.exe: the DOF host the connector starts
+engine/         unspike.exe: CPU, loader, syscalls, filesystems, screen, video, sound, input
+engine/vpx/     the Visual Pinball connector and table patchers
+engine/dof/     unspike-dof.exe: the DOF host the connector starts
+launcher/       unspike-launcher.exe
   controller.cpp    UnSpike.Controller (COM, in-process): switches in, lamps and coils out
   register_vpx.cpp  register-vpx.exe: install / update / uninstall UnSpike.Controller
   vpxfile.cpp       read, patch and re-sign a .vpx (OLE storage, MD2 MAC)
@@ -407,10 +407,10 @@ The file's header documents every key. The launcher only starts images whose MD5
 **The Add game wizard's links.** `compat/wizard.ini` (compiled in as well) gives each card its `rom_url`, the download page of its image (by default `[_common] rom_url`, Stern's [SD card images](https://www.sternpinball.com/support/sd-cards/) page). Optionally, it also gives `tables`, the maps that run it (by default, the maps of its `game`), and `table_url`.
 
 **A table.** The maps come from spike2-vpx. To take a newer release's:
-1. Run `python -I tools/import-vpx-maps.py <spike2-vpx folder>`. It copies every `*.shadow.json` and `*.vpxmap.json` into `compat/vpx/`, adds the MIT credit, renames the output to `… (UnSpike).vpx` and rewrites `src/vpx/maps_list.h`.
+1. Run `python -I tools/import-vpx-maps.py <spike2-vpx folder>`. It copies every `*.shadow.json` and `*.vpxmap.json` into `compat/vpx/`, adds the MIT credit, renames the output to `… (UnSpike).vpx` and rewrites `engine/vpx/maps_list.h`.
 2. Rebuild. CMake compiles in every `compat/vpx/*.json`.
 
-A scripted tribute's map (`*.shadow.json`) goes through `src/vpx/patch_shadow.cpp`, the port of `vpxshadow.py`. A ROM table's map (`*.vpxmap.json`) goes through the patcher its `patcher` key names: `patch_godzilla.cpp`, `patch_beatles.cpp`, `patch_metallica.cpp` or `patch_turtles.cpp`. A map that asks for something not ported is refused rather than half-patched. Today that is only `test_shoot`, which no map uses. Port the missing part first, then check it against the Python original. `unspike-vpxtool apply <table> <map> <dir> [script]` runs one map's patcher as it is: give it and spike2-vpx's patcher the same script and the same table objects, and compare the scripts and objects they write.
+A scripted tribute's map (`*.shadow.json`) goes through `engine/vpx/patch_shadow.cpp`, the port of `vpxshadow.py`. A ROM table's map (`*.vpxmap.json`) goes through the patcher its `patcher` key names: `patch_godzilla.cpp`, `patch_beatles.cpp`, `patch_metallica.cpp` or `patch_turtles.cpp`. A map that asks for something not ported is refused rather than half-patched. Today that is only `test_shoot`, which no map uses. Port the missing part first, then check it against the Python original. `unspike-vpxtool apply <table> <map> <dir> [script]` runs one map's patcher as it is: give it and spike2-vpx's patcher the same script and the same table objects, and compare the scripts and objects they write.
 
 ## Community
 

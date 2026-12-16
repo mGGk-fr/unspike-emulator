@@ -6,7 +6,7 @@ Each <title>.shadow.json / <title>.vpxmap.json of <spike2-vpx>/tools/spike2_emu/
 is copied as it is written there, with two changes:
   - its "_" notes start with a credit line naming the file and UnSpike's reader;
   - its output table is "<name> (UnSpike).vpx" instead of "<name> (PAD).vpx".
-Then src/vpx/maps_list.h is written: the list CMakeLists.txt embeds and maps.h builds
+Then engine/vpx/maps_list.h is written: the list CMakeLists.txt embeds and maps.h builds
 its registry from. A map spike2-vpx dropped is reported, not deleted, and leaves the
 list. A map that lives only in compat/vpx/ (its notes do not start "From spike2-vpx")
 stays on disk and stays in the list.
@@ -33,9 +33,9 @@ def credit(fname, m):
         reader = PATCHERS[m["patcher"]]
     else:   # a table that loads the controller itself (dungeons_and_dragons_le): no patcher
         return ["From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its %s, which UnSpike's" % fname,
-                "controller (src/vpx/controller.cpp) reads compiled in."]
+                "controller (engine/vpx/controller.cpp) reads compiled in."]
     return ["From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its %s, which UnSpike's" % fname,
-            "patcher (src/vpx/%s) and controller (src/vpx/controller.cpp) read compiled in." % reader]
+            "patcher (engine/vpx/%s) and controller (engine/vpx/controller.cpp) read compiled in." % reader]
 
 
 def convert(fname, text):
@@ -93,7 +93,7 @@ def main(argv):
         else:
             local.append(f)
             print("UnSpike's own map (kept, and listed): %s" % f)
-    with open(os.path.join(REPO, "src", "vpx", "maps_list.h"), "w", encoding="utf-8", newline="\n") as fh:
+    with open(os.path.join(REPO, "engine", "vpx", "maps_list.h"), "w", encoding="utf-8", newline="\n") as fh
         fh.write("// maps_list.h - the table maps built into UnSpike, one S2_MAP(file, title, shadow) each.\n"
                  "// Written by tools/import-vpx-maps.py; CMakeLists.txt embeds each file as kMap_<stem>.\n"
                  "// spike2-vpx's maps, plus a map that lives only in compat/vpx/.\n")

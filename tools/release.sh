@@ -3,7 +3,7 @@
 #
 #   tools/release.sh <version> [options]
 #
-#   <version>     X.Y.Z (must match src/version.h after the bump)
+#   <version>     X.Y.Z (must match engine/version.h after the bump)
 #
 # Options:
 #   --dry-run     print the plan, write the changelog, do not commit / tag / push / release
@@ -13,7 +13,7 @@
 #
 # What it does (normal run, from the repo root, in Git Bash):
 #   1. Checks a clean tree (or only version.h dirty), gh and local.mk
-#   2. Writes MAJOR / MINOR / PATCH and UNSPIKE_VERSION into src/version.h
+#   2. Writes MAJOR / MINOR / PATCH and UNSPIKE_VERSION into engine/version.h
 #   3. Commits that bump when it changed
 #   4. Builds with `make full zip` → release/UnSpike-<version>.zip
 #   5. Creates annotated tag v<version>
@@ -73,7 +73,7 @@ fi
 IFS=. read -r MAJ MIN PAT <<<"$VER"
 TAG="v$VER"
 ZIP="release/UnSpike-$VER.zip"
-VERSION_H=src/version.h
+VERSION_H=engine/version.h
 BRANCH=$(git branch --show-current)
 PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
 # if HEAD is already on PREV_TAG and we are re-releasing the same version, compare further back

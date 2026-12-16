@@ -43,14 +43,14 @@
 #include <thread>
 #include <vector>
 
-#include "../keys.h"
-#include "../version.h"
+#include "../engine/keys.h"
+#include "../engine/version.h"
 #include "compat_ini.h"  // kCompatIni: compat/roms.ini, generated at build time
 #include "wizard_ini.h"  // kWizardIni: compat/wizard.ini, the Add game wizard's links
 #include "rom_import.h"
 #include "unspike_vbs.h"  // kUnSpikeVbs: compat/vpx/UnSpike.vbs
-#include "../vpx/patch_table.h"
-#include "../vpx/b2s_settings.h"
+#include "../engine/vpx/patch_table.h"
+#include "../engine/vpx/b2s_settings.h"
 
 #include <dwmapi.h>
 #include <uxtheme.h>
@@ -79,6 +79,8 @@ enum : int {
     ID_WZ_LIST, ID_WZ_TABLES, ID_WZ_LINK, ID_WZ_PICK, ID_WZ_PICK_IMG, ID_WZ_PREV, ID_WZ_NEXT, ID_WZ_CANCEL, ID_WZ_OPEN, ID_WZ_COPY,
     ID_WZ_REPORT, ID_WZ_PATH,
     ID_TABLES_LIST, ID_TABLES_DETAIL, ID_TABLES_UPDATE, ID_TABLES_UPDATE_ALL, ID_PERF, ID_HWVIDEO,
+    ID_ROM_ALL, ID_ROM_HAVE, ID_ROM_NEED,
+    ID_WZ_ALL, ID_WZ_NEED, ID_WZ_HAVE,
 };
 constexpr const wchar_t* kVersion = UNSPIKE_W(UNSPIKE_VERSION);
 enum Page { PAGE_MENU, PAGE_TEST, PAGE_CONFIG, PAGE_ABOUT, PAGE_WIZARD, PAGE_TABLES, PAGE_KEYS, PAGE_COUNT };
@@ -411,6 +413,7 @@ HWND g_start, g_stop, g_rescan, g_open_roms, g_open_nvram, g_clear, g_info;
 namespace ui {  // the toggles (Config page), drawn by the window
 bool on(HWND h);
 void set_on(HWND h, bool v);
+void set_primary(HWND h, bool v);
 }  // namespace ui
 HFONT g_font, g_mono;
 
@@ -437,14 +440,41 @@ double g_cores = 0;
 std::wstring g_running_id;
 
 int selected_row() { return ListView_GetNextItem(g_list, -1, LVNI_SELECTED); }
+
+// a list row's index in g_roms. The list is filtered, so the row number is not that index.
+int rom_index_at(int row) {
+    if (row < 0) return -1;
+    LVITEMW it{};
+    it.mask = LVIF_PARAM;
+    it.iItem = row;
+    return ListView_GetItem(g_list, &it) ? int(it.lParam) : -1;
+}
+
 // the selected runnable card, as a copy (the scanner may replace g_roms)
 bool selected_rom(Rom& out) {
-    const int i = selected_row();
+    const int i = rom_index_at(selected_row());
     std::lock_guard lk(g_scan_mu);
     if (i < 0 || i >= int(g_roms.size())) return false;
     out = g_roms[i];
     return true;
 }
+
+// Test page: which cards the list shows. Installed matched a known card.
+// To install is a known card that is not in roms\ yet.
+enum class RomShow { All, Installed, Needed };
+RomShow g_rom_show = RomShow::All;
+HWND g_rom_all = nullptr, g_rom_have = nullptr, g_rom_need = nullptr;
+
+bool rom_visible(const Rom& r) {
+    switch (g_rom_show) {
+    case RomShow::Installed: return r.st == St::Ok;
+    case RomShow::Needed: return r.st == St::Missing;
+    case RomShow::All: return true;
+    }
+    return true;
+}
+
+void set_rom_show(RomShow s);
 
 const wchar_t* status_text(const Rom& r, wchar_t* b) {
     switch (r.st) {
@@ -464,25 +494,27 @@ void refresh_list() {
     std::lock_guard lk(g_scan_mu);
     SendMessageW(g_list, WM_SETREDRAW, FALSE, 0);
     ListView_DeleteAllItems(g_list);
-    int sel = -1;
+    int sel = -1, first_ok = -1, n = 0;
     for (int i = 0; i < int(g_roms.size()); i++) {
         const Rom& r = g_roms[i];
+        if (!rom_visible(r)) continue;
         // the game's name only once known: while hashing, compat is just the first
         // card of that size (several share 7861174272 bytes), so the file's name
         std::wstring title = r.compat >= 0 && (r.st == St::Ok || r.st == St::Missing) ? g_compat[r.compat].title : r.name;
         wchar_t st[64];
         LVITEMW it{};
-        it.mask = LVIF_TEXT;
-        it.iItem = i;
+        it.mask = LVIF_TEXT | LVIF_PARAM;
+        it.iItem = n;
+        it.lParam = i;
         it.pszText = title.data();
         ListView_InsertItem(g_list, &it);
-        ListView_SetItemText(g_list, i, 1, const_cast<wchar_t*>(status_text(r, st)));
+        ListView_SetItemText(g_list, n, 1, const_cast<wchar_t*>(status_text(r, st)));
         const std::wstring key = r.path.empty() ? L"?" + r.name : r.path;
-        if (key == keep || (sel < 0 && r.compat >= 0 && keep == g_compat[r.compat].id && r.st == St::Ok)) sel = i;
+        if (key == keep || (sel < 0 && r.compat >= 0 && keep == g_compat[r.compat].id && r.st == St::Ok)) sel = n;
+        if (first_ok < 0 && r.st == St::Ok) first_ok = n;
+        n++;
     }
-    if (sel < 0)
-        for (int i = 0; i < int(g_roms.size()); i++)
-            if (g_roms[i].st == St::Ok) { sel = i; break; }
+    if (sel < 0) sel = first_ok >= 0 ? first_ok : (n ? 0 : -1);
     if (sel >= 0) ListView_SetItemState(g_list, sel, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
     SendMessageW(g_list, WM_SETREDRAW, TRUE, 0);
 }
@@ -494,6 +526,15 @@ void update_buttons() {
     EnableWindow(g_stop, g_running);
     EnableWindow(g_open_nvram, ok || r.st == St::Missing);
     EnableWindow(g_rescan, !g_scanning && !g_running);
+}
+
+void set_rom_show(RomShow s) {
+    g_rom_show = s;
+    ui::set_primary(g_rom_all, s == RomShow::All);
+    ui::set_primary(g_rom_have, s == RomShow::Installed);
+    ui::set_primary(g_rom_need, s == RomShow::Needed);
+    refresh_list();
+    update_buttons();
 }
 
 // --- settings --------------------------------------------------------------------
@@ -1513,6 +1554,7 @@ std::vector<HWND> g_pages[PAGE_COUNT];
 
 // the Add game wizard's page: four steps (the game, its card image, its table, done)
 HWND g_wz_list, g_wz_tables, g_wz_link, g_wz_pick, g_wz_pick_img, g_wz_prev, g_wz_next, g_wz_stop, g_wz_open, g_wz_copy;
+HWND g_wz_all, g_wz_need, g_wz_have;
 HWND g_wz_report, g_wz_path;
 HWND g_wz_title, g_wz_body, g_wz_phase, g_wz_detail;  // never shown: the page paints their text
 enum WzStep { WZ_GAME, WZ_ROM, WZ_TABLE, WZ_DONE };
@@ -1955,6 +1997,11 @@ void set_on(HWND h, bool v) {
     own[h].on = v;
     InvalidateRect(h, nullptr, FALSE);
 }
+void set_primary(HWND h, bool v) {
+    if (!h || own[h].primary == v) return;
+    own[h].primary = v;
+    InvalidateRect(h, nullptr, FALSE);
+}
 
 // dark scroll bars (and selection) on the list and edit controls
 void dark(HWND h) { SetWindowTheme(h, L"DarkMode_Explorer", nullptr); }
@@ -2017,7 +2064,8 @@ LRESULT list_draw(NMLVCUSTOMDRAW* cd) {
         St st = St::Unknown;
         {
             std::lock_guard lk(g_scan_mu);
-            if (i < int(g_roms.size())) st = g_roms[i].st;
+            const int ri = rom_index_at(i);
+            if (ri >= 0 && ri < int(g_roms.size())) st = g_roms[ri].st;
         }
         cb = status_color(st);
         if (st == St::Missing || st == St::Unknown) ca = MUTED;
@@ -2102,6 +2150,8 @@ void layout() {
     if (g_page == PAGE_TEST) {
         label(y, S(16), nullptr, &ui::fine, ui::MUTED, g_info);
         y += S(22);
+        row({g_rom_all, g_rom_have, g_rom_need}, y);
+        y += BH + G;
         const int lh = S(128);
         in_card(g_list, y, lh, S(4), S(4), M, W - M);
         ListView_SetColumnWidth(g_list, 0, cw - 2 * S(4) - sb);  // rows drawn whole: ui::list_draw
@@ -2208,6 +2258,13 @@ void layout() {
             in_card(g_wz_report, yy, std::max(S(56), bottom - yy), S(10), S(6), M, W - M);
         };
         if (g_wz.step == WZ_GAME) {
+            const int all_w = S(56);
+            const int rest = cw - all_w - 2 * G;
+            const int need_w = rest * 42 / 100;
+            place(g_wz_all, M, y, all_w, BH);
+            place(g_wz_need, M + all_w + G, y, need_w, BH);
+            place(g_wz_have, M + all_w + G + need_w + G, y, W - M - (M + all_w + G + need_w + G), BH);
+            y += BH + G;
             in_card(g_wz_list, y, std::max(S(84), bottom - y), S(4), S(4), M, W - M);
             ListView_SetColumnWidth(g_wz_list, 0, cw - 2 * S(4) - sb);
             ListView_SetColumnWidth(g_wz_list, 1, 0);
@@ -2331,6 +2388,9 @@ void create_controls() {
 
     // Test
     g_list = list(ID_LIST, {L"Game", L"Status"});
+    g_rom_all = button(L"All", ID_ROM_ALL, nullptr, true);
+    g_rom_have = button(L"Installed", ID_ROM_HAVE, nullptr);
+    g_rom_need = button(L"To install", ID_ROM_NEED, nullptr);
     g_start = button(L"Start", ID_START, L"\xE768", true);
     g_stop = button(L"Stop", ID_STOP, L"\xE71A");
     g_rescan = button(L"Rescan", ID_RESCAN, L"\xE72C");
@@ -2393,6 +2453,9 @@ void create_controls() {
 
     // Add game
     g_wz_list = list(ID_WZ_LIST, {L"Game", L"Status"});
+    g_wz_all = button(L"All", ID_WZ_ALL, nullptr, true);
+    g_wz_need = button(L"Not Installed", ID_WZ_NEED, nullptr);
+    g_wz_have = button(L"Already Installed", ID_WZ_HAVE, nullptr);
     g_wz_tables = list(ID_WZ_TABLES, {L"Table", L""});
     g_wz_link = button(L"Open the download page", ID_WZ_LINK, L"\xE774");  // Globe
     g_wz_pick = button(L"Extract a .zip", ID_WZ_PICK, L"\xE8E5", true);  // OpenFile
@@ -2419,9 +2482,10 @@ void create_controls() {
     g_pages[PAGE_MENU] = {g_menu_btn[0], g_menu_btn[1], g_menu_btn[2], g_menu_btn[3], g_menu_btn[4], g_menu_btn[5]};
     g_pages[PAGE_TABLES] = {g_tables_list, g_tables_detail, g_tables_update, g_tables_update_all, g_tables_prepare,
                             g_tables_open};
-    g_pages[PAGE_WIZARD] = {g_wz_list, g_wz_tables, g_wz_link, g_wz_pick, g_wz_pick_img, g_wz_prev, g_wz_next, g_wz_stop,
+    g_pages[PAGE_WIZARD] = {g_wz_list, g_wz_all, g_wz_need, g_wz_have, g_wz_tables, g_wz_link, g_wz_pick, g_wz_pick_img, g_wz_prev, g_wz_next, g_wz_stop,
                             g_wz_open, g_wz_copy, g_wz_report, g_wz_path};
-    g_pages[PAGE_TEST] = {g_list, g_start, g_stop, g_rescan, g_open_nvram, g_status, g_filter, g_clear, g_log};
+    g_pages[PAGE_TEST] = {g_list, g_rom_all, g_rom_have, g_rom_need, g_start, g_stop, g_rescan, g_open_nvram, g_status,
+                          g_filter, g_clear, g_log};
     g_pages[PAGE_CONFIG] = {g_display, g_splash, g_verbose, g_strace, g_perf, g_hwvideo, g_hz, g_azahar, g_extra, g_open_root, g_open_roms,
                             g_open_logs, g_dof, g_dof_b2s, g_vpx_prepare, g_open_vpx, g_open_keys};
     g_pages[PAGE_KEYS] = {g_keylist, g_key_change, g_key_clear, g_key_reset};
@@ -2498,27 +2562,55 @@ bool rom_ready(int ci, std::wstring& path) {
     return false;
 }
 
+// Add game: the same split as Test. Not installed has no checked card image yet.
+enum class WzShow { All, Needed, Installed };
+WzShow g_wz_show = WzShow::All;
+
+int wz_card_at(int row) {
+    if (row < 0) return -1;
+    LVITEMW it{};
+    it.mask = LVIF_PARAM;
+    it.iItem = row;
+    return ListView_GetItem(g_wz_list, &it) ? int(it.lParam) : -1;
+}
+
 void wz_fill_games() {
-    const int keep = std::max(0, ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED));
+    const int keep = wz_card_at(ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED));
     SendMessageW(g_wz_list, WM_SETREDRAW, FALSE, 0);
     ListView_DeleteAllItems(g_wz_list);
+    int sel = -1, n = 0;
     for (int i = 0; i < int(g_wz_cards.size()); i++) {
         const WzCard& w = g_wz_cards[i];
         std::wstring title = g_compat[w.compat].title, path;
-        const wchar_t* st = rom_ready(w.compat, path) ? L"ready" : w.tables.empty() ? L"no table" : L"";
+        const bool installed = rom_ready(w.compat, path);
+        if (g_wz_show == WzShow::Needed && installed) continue;
+        if (g_wz_show == WzShow::Installed && !installed) continue;
+        const wchar_t* st = installed ? L"ready" : w.tables.empty() ? L"no table" : L"";
         LVITEMW it{};
-        it.mask = LVIF_TEXT;
-        it.iItem = i;
+        it.mask = LVIF_TEXT | LVIF_PARAM;
+        it.iItem = n;
+        it.lParam = i;
         it.pszText = title.data();
         ListView_InsertItem(g_wz_list, &it);
-        ListView_SetItemText(g_wz_list, i, 1, const_cast<wchar_t*>(st));
+        ListView_SetItemText(g_wz_list, n, 1, const_cast<wchar_t*>(st));
+        if (i == keep) sel = n;
+        n++;
     }
-    if (!g_wz_cards.empty()) {
-        const int sel = std::min(keep, int(g_wz_cards.size()) - 1);
+    if (sel < 0 && n) sel = 0;
+    if (sel >= 0) {
         ListView_SetItemState(g_wz_list, sel, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
         ListView_EnsureVisible(g_wz_list, sel, FALSE);
     }
     SendMessageW(g_wz_list, WM_SETREDRAW, TRUE, 0);
+}
+
+void set_wz_show(WzShow s) {
+    g_wz_show = s;
+    ui::set_primary(g_wz_all, s == WzShow::All);
+    ui::set_primary(g_wz_need, s == WzShow::Needed);
+    ui::set_primary(g_wz_have, s == WzShow::Installed);
+    wz_fill_games();
+    EnableWindow(g_wz_next, ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED) >= 0);
 }
 
 std::wstring wz_table_url() {
@@ -2611,6 +2703,9 @@ void wz_sync() {
     set_text(g_wz_pick, g_wz.step == WZ_TABLE ? L"Choose the downloaded .vpx..." : L"Extract a .zip");
     auto show = [](HWND h, bool v) { ShowWindow(h, v ? SW_SHOW : SW_HIDE); };
     show(g_wz_list, show_list);
+    show(g_wz_all, show_list);
+    show(g_wz_need, show_list);
+    show(g_wz_have, show_list);
     show(g_wz_tables, show_tables);
     show(g_wz_link, show_link);
     show(g_wz_pick, show_pick);
@@ -3081,7 +3176,7 @@ void wz_command(int id) {
     case ID_WZ_NEXT:
         if (!IsWindowEnabled(g_wz_next)) return;
         if (g_wz.step == WZ_GAME) {
-            const int i = ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED);
+            const int i = wz_card_at(ListView_GetNextItem(g_wz_list, -1, LVNI_SELECTED));
             if (i < 0) return;
             g_wz.card = i;
             g_wz.rom_ok = g_wz.table_ok = false;
@@ -3117,6 +3212,9 @@ void wz_command(int id) {
     case ID_WZ_PICK_IMG: wz_pick(true); return;
     case ID_WZ_OPEN: reveal(get_text(g_wz_path)); return;
     case ID_WZ_COPY: copy_text(get_text(g_wz_path)); report_add(L"Path copied to the clipboard."); return;
+    case ID_WZ_ALL: set_wz_show(WzShow::All); return;
+    case ID_WZ_NEED: set_wz_show(WzShow::Needed); return;
+    case ID_WZ_HAVE: set_wz_show(WzShow::Installed); return;
     }
 }
 
@@ -3206,7 +3304,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else {
             // progress: update rows in place if the list has the same rows, else rebuild
             std::lock_guard lk(g_scan_mu);
-            if (ListView_GetItemCount(g_list) == int(g_roms.size())) {
+            if (g_rom_show == RomShow::All && ListView_GetItemCount(g_list) == int(g_roms.size())) {
                 wchar_t st[64];
                 for (int i = 0; i < int(g_roms.size()); i++) {
                     const Rom& r = g_roms[i];
@@ -3261,7 +3359,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case ID_MENU_TEST: show_page(PAGE_TEST); return 0;
         case ID_MENU_ADD: wz_open(); return 0;
         case ID_WZ_LIST: case ID_WZ_TABLES: case ID_WZ_LINK: case ID_WZ_PICK: case ID_WZ_PICK_IMG: case ID_WZ_PREV: case ID_WZ_NEXT:
-        case ID_WZ_CANCEL: case ID_WZ_OPEN: case ID_WZ_COPY:
+        case ID_WZ_CANCEL: case ID_WZ_OPEN: case ID_WZ_COPY: case ID_WZ_ALL: case ID_WZ_NEED: case ID_WZ_HAVE:
             if (HIWORD(w) == BN_CLICKED) wz_command(LOWORD(w));
             return 0;
         case ID_MENU_TABLES: tables_changed(); show_page(PAGE_TABLES); return 0;
@@ -3279,6 +3377,9 @@ LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case ID_START: start(); return 0;
         case ID_STOP: stop(); return 0;
         case ID_RESCAN: start_scan(); update_buttons(); return 0;
+        case ID_ROM_ALL: set_rom_show(RomShow::All); return 0;
+        case ID_ROM_HAVE: set_rom_show(RomShow::Installed); return 0;
+        case ID_ROM_NEED: set_rom_show(RomShow::Needed); return 0;
         case ID_CLEAR: SetWindowTextW(g_log, L""); return 0;
         case ID_OPEN_ROOT: open_folder(g_root); return 0;
         case ID_OPEN_ROMS: open_folder(in_root(L"roms")); return 0;

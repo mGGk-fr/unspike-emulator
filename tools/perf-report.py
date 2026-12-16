@@ -8,8 +8,8 @@ With a folder (default dist/logs/perf), the newest game file is read. Visual Pin
 of the same run (<date>-<time>-vpx.jsonl, written by unspike-vpx.dll) is found by time.
 --skip drops the first S seconds (start-up: loading, shader compiles; default 20).
 
-Files: unspike.exe writes one JSON object a second (src/perf.cpp), unspike-vpx.dll too
-(src/vpx/controller.cpp, namespace perfmon)."""
+Files: unspike.exe writes one JSON object a second (engine/perf.cpp), unspike-vpx.dll too
+(engine/vpx/controller.cpp, namespace perfmon)."""
 import json
 import os
 import statistics as st

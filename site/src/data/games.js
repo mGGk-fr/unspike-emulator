@@ -1,5 +1,5 @@
 // The card images UnSpike knows (compat/roms.ini) and the Visual Pinball tables
-// it can rewire (compat/vpx, src/vpx/maps_list.h): the site's one compatibility
+// it can rewire (compat/vpx, engine/vpx/maps_list.h): the site's one compatibility
 // table. Metadata only: no Stern data.
 //
 // status: 'runs' (plays, with its table when there is one) or 'known' (the
@@ -511,7 +511,7 @@ export const games = [
     edition: 'Limited Edition',
     // the card boots, but no game starts on it (spike2-vpx PAD-811): turtles_le.vpxmap.json
     // stays unlisted and the v2.86d table is prepared for the Pro card; UnSpike switches the
-    // glider table (turtles_le_glider) off until the card starts a game (src/vpx/patch_table.cpp)
+    // glider table (turtles_le_glider) off until the card starts a game (engine/vpx/patch_table.cpp)
     status: 'known',
     image: {
       file: 'turtles_le-1_59_0.Release.8G.sdcard.raw',
@@ -555,5 +555,5 @@ export const games = [
 export const IMAGE_SIZE = '7,861,174,272';
 
 // the built-in table maps the launcher lists (compat/vpx, less "listed": false and the maps
-// UnSpike switches off itself: kSwitchedOff in src/vpx/patch_table.cpp)
+// UnSpike switches off itself: kSwitchedOff in engine/vpx/patch_table.cpp)
 export const MAP_COUNT = 32;

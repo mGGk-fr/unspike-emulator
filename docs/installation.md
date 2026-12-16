@@ -163,4 +163,4 @@ For developers: see [Building](../README.md#building) in the README. Maintainers
 tools/release.sh 0.2.0
 ```
 
-That bumps `src/version.h`, builds (`make full zip`), tags `v0.2.0`, pushes, and creates the GitHub release with `UnSpike-0.2.0.zip` and a changelog. Details are in the script header (`tools/release.sh`).
+That bumps `engine/version.h`, builds (`make full zip`), tags `v0.2.0`, pushes, and creates the GitHub release with `UnSpike-0.2.0.zip` and a changelog. Details are in the script header (`tools/release.sh`).

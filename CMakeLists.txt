@@ -32,23 +32,23 @@ set(DYNARMIC_FRONTENDS "A32" CACHE STRING "" FORCE)
 add_subdirectory(${S2_DYNARMIC_DIR} dynarmic EXCLUDE_FROM_ALL)
 
 add_executable(unspike
-    src/main.cpp
-    src/memory.cpp
-    src/vfs.cpp
-    src/lowerfs.cpp
-    src/proc.cpp
-    src/timer.cpp
-    src/loader.cpp
-    src/cpu.cpp
-    src/syscall.cpp
-    src/util.cpp
-    src/display.cpp src/input.cpp
-    src/video.cpp
-    src/audio.cpp
-    src/perf.cpp
-    src/unspike.rc
+    engine/main.cpp
+    engine/memory.cpp
+    engine/vfs.cpp
+    engine/lowerfs.cpp
+    engine/proc.cpp
+    engine/timer.cpp
+    engine/loader.cpp
+    engine/cpu.cpp
+    engine/syscall.cpp
+    engine/util.cpp
+    engine/display.cpp engine/input.cpp
+    engine/video.cpp
+    engine/audio.cpp
+    engine/perf.cpp
+    engine/unspike.rc
 )
-target_include_directories(unspike PRIVATE src)
+target_include_directories(unspike PRIVATE engine)
 target_link_libraries(unspike PRIVATE dynarmic Synchronization dbghelp onecore mfplat mfreadwrite mfuuid d3d11 dxgi shlwapi shell32 propsys ole32 windowscodecs)
 set_target_properties(unspike PROPERTIES OUTPUT_NAME ${S2_EXE_NAME})
 target_compile_definitions(unspike PRIVATE S2_JIT_NAME="${S2_JIT_NAME}")
@@ -109,7 +109,7 @@ endfunction()
 s2_embed(compat/roms.ini kCompatIni compat_ini.h)
 s2_embed(compat/wizard.ini kWizardIni wizard_ini.h)  # the Add game wizard's links
 # the Visual Pinball connector: the table maps (from spike2-vpx, MIT; the list is
-# src/vpx/maps_list.h, written by tools/import-vpx-maps.py) and the table's system script.
+# engine/vpx/maps_list.h, written by tools/import-vpx-maps.py) and the table's system script.
 # Every map becomes kMap_<stem> in generated/maps_embed.h.
 file(GLOB S2_VPX_MAPS RELATIVE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/compat/vpx/*.json)
 set(S2_MAPS_EMBED "// generated from compat/vpx/*.json by CMakeLists.txt - do not edit\n#pragma once\n")
@@ -126,25 +126,25 @@ s2_embed(compat/vpx/UnSpike.vbs kUnSpikeVbs unspike_vbs.h)
 s2_embed(compat/vpx/revisions.ini kRevisionsIni revisions_ini.h)
 
 # the table patcher (Visual Pinball .vpx files), used by the launcher and the tool below
-add_library(unspike-vpxpatch STATIC src/vpx/vpxfile.cpp src/vpx/patch_godzilla.cpp src/vpx/patch_shadow.cpp src/vpx/patch_beatles.cpp src/vpx/patch_metallica.cpp src/vpx/patch_turtles.cpp src/vpx/patch_star_wars.cpp src/vpx/inflate.cpp src/vpx/vpxmerge.cpp
-            src/vpx/patch_table.cpp)
-target_include_directories(unspike-vpxpatch PRIVATE src ${CMAKE_BINARY_DIR}/generated)
+add_library(unspike-vpxpatch STATIC engine/vpx/vpxfile.cpp engine/vpx/patch_godzilla.cpp engine/vpx/patch_shadow.cpp engine/vpx/patch_beatles.cpp engine/vpx/patch_metallica.cpp engine/vpx/patch_turtles.cpp engine/vpx/patch_star_wars.cpp engine/vpx/inflate.cpp engine/vpx/vpxmerge.cpp
+            engine/vpx/patch_table.cpp)
+target_include_directories(unspike-vpxpatch PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
 
-add_executable(unspike-launcher WIN32 src/gui/launcher.cpp src/gui/rom_import.cpp src/unspike.rc)
-target_include_directories(unspike-launcher PRIVATE ${CMAKE_BINARY_DIR}/generated)
+add_executable(unspike-launcher WIN32 launcher/launcher.cpp launcher/rom_import.cpp engine/unspike.rc)
+target_include_directories(unspike-launcher PRIVATE ${CMAKE_BINARY_DIR}/generated engine)
 target_link_libraries(unspike-launcher PRIVATE unspike-vpxpatch comctl32 comdlg32 shell32 ole32)
 
 # unspike-vpx.dll - the Visual Pinball connector: the COM object UnSpike.Controller
 # a table script drives as it would drive VPinMAME.Controller
-add_library(unspike-vpx SHARED src/vpx/controller.cpp src/vpx/controller.def src/version.rc)
-target_include_directories(unspike-vpx PRIVATE src ${CMAKE_BINARY_DIR}/generated)
+add_library(unspike-vpx SHARED engine/vpx/controller.cpp engine/vpx/controller.def engine/version.rc)
+target_include_directories(unspike-vpx PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(unspike-vpx PRIVATE ole32 oleaut32 advapi32 version)
 
 # register-vpx.exe - register / update / uninstall UnSpike.Controller (HKCU);
 # register_vpx.rc embeds requireAdministrator (UAC) + Common Controls v6
-add_executable(register-vpx WIN32 src/vpx/register_vpx.cpp src/unspike.rc src/version.rc
-               src/vpx/register_vpx.rc)
-target_include_directories(register-vpx PRIVATE src)
+add_executable(register-vpx WIN32 engine/vpx/register_vpx.cpp engine/unspike.rc engine/version.rc
+               engine/vpx/register_vpx.rc)
+target_include_directories(register-vpx PRIVATE engine)
 target_link_libraries(register-vpx PRIVATE comctl32 version advapi32 shell32)
 # Use only the RT_MANIFEST from register_vpx.rc (requireAdministrator); do not
 # let the linker/mt invent a second asInvoker manifest on top.
@@ -154,12 +154,12 @@ endif()
 
 # unspike-dof.exe - the DOF host unspike-vpx.dll starts (Config > DOF): VPX 10.9's
 # libdof or DirectOutput's COM object, in a process of its own
-add_executable(unspike-dof src/dof/dofhost.cpp src/version.rc)
+add_executable(unspike-dof engine/dof/dofhost.cpp engine/version.rc)
 target_link_libraries(unspike-dof PRIVATE ole32 oleaut32)
 
 # unspike-vpxtool - the patcher from a console (verify / script / patch), for development
-add_executable(unspike-vpxtool src/vpx/vpxtool.cpp)
-target_include_directories(unspike-vpxtool PRIVATE ${CMAKE_BINARY_DIR}/generated)
+add_executable(unspike-vpxtool engine/vpx/vpxtool.cpp)
+target_include_directories(unspike-vpxtool PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
 target_link_libraries(unspike-vpxtool PRIVATE unspike-vpxpatch ole32)
 
 if(MSVC)

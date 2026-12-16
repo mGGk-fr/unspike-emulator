@@ -15,8 +15,8 @@
 set -euo pipefail
 BUILD=$1; DIST=$2; OUT=$3
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-VER=$(sed -n 's/^#define UNSPIKE_VERSION "\([^"]*\)".*/\1/p' "$HERE/src/version.h")
-[ -n "$VER" ] || { echo "no UNSPIKE_VERSION in src/version.h" >&2; exit 1; }
+VER=$(sed -n 's/^#define UNSPIKE_VERSION "\([^"]*\)".*/\1/p' "$HERE/engine/version.h")
+[ -n "$VER" ] || { echo "no UNSPIKE_VERSION in engine/version.h" >&2; exit 1; }
 NAME=UnSpike-$VER
 
 for f in "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/unspike-dof.exe" "$BUILD/register-vpx.exe" \
