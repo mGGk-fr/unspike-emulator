@@ -32,6 +32,15 @@ mkdir -p "$STAGE/$NAME/roms" "$OUT"
 S="$STAGE/$NAME"
 cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/unspike-dof.exe" "$BUILD/register-vpx.exe" \
    "$DIST/libEGL.dll" "$DIST/libGLESv2.dll" "$S/"
+if [ -f "$DIST/Qt6Core.dll" ]; then
+    cp "$DIST/Qt6Core.dll" "$DIST/Qt6Gui.dll" "$DIST/Qt6Widgets.dll" "$S/"
+    for d in platforms styles; do
+        if [ -d "$DIST/$d" ]; then
+            mkdir -p "$S/$d"
+            cp -r "$DIST/$d/." "$S/$d/"
+        fi
+    done
+fi
 # the Azahar engine (launcher option), when make full put it in the folder
 [ -f "$DIST/unspike-azahar.exe" ] && cp "$BUILD/unspike-azahar.exe" "$S/"
 cp "$HERE/tools/dist-README.txt" "$S/README.txt"

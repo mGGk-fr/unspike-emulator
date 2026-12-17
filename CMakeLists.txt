@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
-project(unspike CXX RC)
+project(unspike LANGUAGES CXX)
+if(WIN32)
+    enable_language(RC)
+endif()
 
 # unspike - user-mode ARM (armhf) Linux runner for Windows: dynarmic for the CPU,
 # Linux syscalls translated to Win32. No WSL, no VM.
@@ -15,9 +18,13 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(S2_DYNARMIC_DIR "" CACHE PATH "Path to a dynarmic source checkout")
-if(NOT EXISTS "${S2_DYNARMIC_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "Set S2_DYNARMIC_DIR to a dynarmic checkout")
+# The engine runs on Windows only. Without dynarmic the launcher still builds
+# when Qt 6 is found (Linux and macOS, and a Windows tree that has Qt only).
+set(S2_HAVE_ENGINE OFF)
+if(WIN32 AND EXISTS "${S2_DYNARMIC_DIR}/CMakeLists.txt")
+    set(S2_HAVE_ENGINE ON)
 endif()
+if(S2_HAVE_ENGINE)
 set(S2_DYNARMIC_AZAHAR_DIR "" CACHE PATH "Optional: Azahar's dynarmic checkout, for unspike-azahar.exe")
 # S2_ENGINE_ONLY: only the engine, named S2_EXE_NAME, labelled S2_JIT_NAME in its log
 # (the sub-build that makes unspike-azahar.exe, below)
@@ -103,8 +110,9 @@ if(S2_DYNARMIC_AZAHAR_DIR)
         EXCLUDE_FROM_ALL ON)
     add_dependencies(unspike-azahar unspike-azahar-build)
 endif()
+endif()  # S2_HAVE_ENGINE
 
-# unspike-launcher - a small window to launch unspike and watch it (no command line needed)
+# unspike-launcher - Qt 6 window. Data files are compiled in, not shipped: each becomes a byte array in a
 # Data files are compiled in, not shipped: each becomes a byte array in a
 # generated header (compat/roms.ini, the card images UnSpike knows, is
 # kCompatIni in generated/compat_ini.h). Editing one re-runs this step at the
@@ -136,45 +144,79 @@ s2_embed(compat/vpx/UnSpike.vbs kUnSpikeVbs unspike_vbs.h)
 # each map's patch revision: a prepared table older than its map's is listed as to update
 s2_embed(compat/vpx/revisions.ini kRevisionsIni revisions_ini.h)
 
-# the table patcher (Visual Pinball .vpx files), used by the launcher and the tool below
-add_library(unspike-vpxpatch STATIC engine/vpx/vpxfile.cpp engine/vpx/patch_godzilla.cpp engine/vpx/patch_shadow.cpp engine/vpx/patch_beatles.cpp engine/vpx/patch_metallica.cpp engine/vpx/patch_turtles.cpp engine/vpx/patch_star_wars.cpp engine/vpx/inflate.cpp engine/vpx/vpxmerge.cpp
-            engine/vpx/patch_table.cpp)
-target_include_directories(unspike-vpxpatch PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
+# The table patcher, the COM connector, DOF and B2S are Windows. The launcher
+# links the patcher there; on Linux and macOS it still builds, and Start stays
+# off until an engine binary exists for that system.
+if(WIN32)
+    add_library(unspike-vpxpatch STATIC engine/vpx/vpxfile.cpp engine/vpx/patch_godzilla.cpp engine/vpx/patch_shadow.cpp engine/vpx/patch_beatles.cpp engine/vpx/patch_metallica.cpp engine/vpx/patch_turtles.cpp engine/vpx/patch_star_wars.cpp engine/vpx/inflate.cpp engine/vpx/vpxmerge.cpp
+                engine/vpx/patch_table.cpp)
+    target_include_directories(unspike-vpxpatch PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
 
-add_executable(unspike-launcher WIN32 launcher/launcher.cpp launcher/rom_import.cpp engine/unspike.rc)
-target_include_directories(unspike-launcher PRIVATE ${CMAKE_BINARY_DIR}/generated engine)
-target_link_libraries(unspike-launcher PRIVATE unspike-vpxpatch comctl32 comdlg32 shell32 ole32)
+    add_library(unspike-vpx SHARED engine/vpx/controller.cpp engine/vpx/controller.def engine/version.rc)
+    target_include_directories(unspike-vpx PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
+    target_link_libraries(unspike-vpx PRIVATE ole32 oleaut32 advapi32 version)
 
-# unspike-vpx.dll - the Visual Pinball connector: the COM object UnSpike.Controller
-# a table script drives as it would drive VPinMAME.Controller
-add_library(unspike-vpx SHARED engine/vpx/controller.cpp engine/vpx/controller.def engine/version.rc)
-target_include_directories(unspike-vpx PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
-target_link_libraries(unspike-vpx PRIVATE ole32 oleaut32 advapi32 version)
+    add_executable(register-vpx WIN32 engine/vpx/register_vpx.cpp engine/unspike.rc engine/version.rc
+                   engine/vpx/register_vpx.rc)
+    target_include_directories(register-vpx PRIVATE engine)
+    target_link_libraries(register-vpx PRIVATE comctl32 version advapi32 shell32)
+    if(MSVC)
+        target_link_options(register-vpx PRIVATE "/MANIFEST:NO")
+    endif()
 
-# register-vpx.exe - register / update / uninstall UnSpike.Controller (HKCU);
-# register_vpx.rc embeds requireAdministrator (UAC) + Common Controls v6
-add_executable(register-vpx WIN32 engine/vpx/register_vpx.cpp engine/unspike.rc engine/version.rc
-               engine/vpx/register_vpx.rc)
-target_include_directories(register-vpx PRIVATE engine)
-target_link_libraries(register-vpx PRIVATE comctl32 version advapi32 shell32)
-# Use only the RT_MANIFEST from register_vpx.rc (requireAdministrator); do not
-# let the linker/mt invent a second asInvoker manifest on top.
-if(MSVC)
-    target_link_options(register-vpx PRIVATE "/MANIFEST:NO")
+    add_executable(unspike-dof engine/dof/dofhost.cpp engine/version.rc)
+    target_link_libraries(unspike-dof PRIVATE ole32 oleaut32)
+
+    add_executable(unspike-vpxtool engine/vpx/vpxtool.cpp)
+    target_include_directories(unspike-vpxtool PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
+    target_link_libraries(unspike-vpxtool PRIVATE unspike-vpxpatch ole32)
 endif()
 
-# unspike-dof.exe - the DOF host unspike-vpx.dll starts (Config > DOF): VPX 10.9's
-# libdof or DirectOutput's COM object, in a process of its own
-add_executable(unspike-dof engine/dof/dofhost.cpp engine/version.rc)
-target_link_libraries(unspike-dof PRIVATE ole32 oleaut32)
+find_package(Qt6 QUIET COMPONENTS Widgets)
+if(Qt6_FOUND)
+    set(CMAKE_AUTOMOC ON)
+    set(S2_LAUNCHER_SRC launcher/main.cpp launcher/window.cpp launcher/catalog.cpp launcher/ini.cpp
+                        launcher/rom_import.cpp launcher/rom_slim.cpp launcher/run.cpp)
+    add_executable(rom-slim-test launcher/rom_slim_test.cpp launcher/rom_slim.cpp)
+    target_link_libraries(rom-slim-test PRIVATE Qt6::Core)
+    target_compile_definitions(rom-slim-test PRIVATE NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
+    if(WIN32)
+        add_executable(unspike-launcher WIN32 ${S2_LAUNCHER_SRC} launcher/win32.cpp launcher/prepare.cpp engine/unspike.rc)
+        target_compile_definitions(unspike-launcher PRIVATE UNSPIKE_WINDOWS UNSPIKE_HAS_PATCHER)
+        target_link_libraries(unspike-launcher PRIVATE Qt6::Widgets unspike-vpxpatch ole32 advapi32 dwmapi)
+    else()
+        add_executable(unspike-launcher ${S2_LAUNCHER_SRC})
+        target_link_libraries(unspike-launcher PRIVATE Qt6::Widgets)
+    endif()
+    target_include_directories(unspike-launcher PRIVATE ${CMAKE_BINARY_DIR}/generated ${CMAKE_SOURCE_DIR}/engine
+                               ${CMAKE_SOURCE_DIR}/engine/vpx ${CMAKE_SOURCE_DIR}/launcher)
+    if(WIN32)
+        find_program(WINDEPLOYQT windeployqt HINTS "${Qt6_DIR}/../../../bin" "${Qt6_DIR}/../../bin")
+        if(WINDEPLOYQT)
+            add_custom_command(TARGET unspike-launcher POST_BUILD
+                COMMAND "${WINDEPLOYQT}" --no-translations --no-opengl-sw --no-network --no-svg
+                        --no-system-d3d-compiler --no-system-dxc-compiler --no-compiler-runtime
+                        --skip-plugin-types generic,iconengines,imageformats,networkinformation,tls
+                        "$<TARGET_FILE:unspike-launcher>"
+                COMMENT "Qt runtime next to unspike-launcher.exe")
+        endif()
+    endif()
+else()
+    message(STATUS "Qt 6 not found: the launcher is not built")
+endif()
 
-# unspike-vpxtool - the patcher from a console (verify / script / patch), for development
-add_executable(unspike-vpxtool engine/vpx/vpxtool.cpp)
-target_include_directories(unspike-vpxtool PRIVATE engine ${CMAKE_BINARY_DIR}/generated)
-target_link_libraries(unspike-vpxtool PRIVATE unspike-vpxpatch ole32)
+if(NOT S2_HAVE_ENGINE AND NOT Qt6_FOUND)
+    message(FATAL_ERROR "Set S2_DYNARMIC_DIR to build the engine, or provide Qt 6 to build the launcher")
+endif()
 
 if(MSVC)
-    foreach(t unspike-launcher unspike-vpxpatch unspike-vpx register-vpx unspike-vpxtool unspike-dof)
+    set(S2_MSVC_TARGETS)
+    foreach(t unspike-launcher unspike-vpxpatch unspike-vpx register-vpx unspike-vpxtool unspike-dof rom-slim-test)
+        if(TARGET ${t})
+            list(APPEND S2_MSVC_TARGETS ${t})
+        endif()
+    endforeach()
+    foreach(t ${S2_MSVC_TARGETS})
         target_compile_options(${t} PRIVATE /W3 /EHsc /permissive- /utf-8)
         target_compile_definitions(${t} PRIVATE NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
     endforeach()

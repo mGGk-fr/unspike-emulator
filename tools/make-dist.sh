@@ -34,6 +34,18 @@ mkdir -p "$OUT/runtime/guest" "$OUT/licenses" "$OUT/roms" "$OUT/nvram" "$OUT/con
 
 cp "$BUILD/unspike.exe" "$BUILD/unspike-launcher.exe" "$BUILD/unspike-vpx.dll" "$BUILD/unspike-dof.exe" "$BUILD/register-vpx.exe" \
    "$ANGLE/libEGL.dll" "$ANGLE/libGLESv2.dll" "$OUT/"
+# Qt 6 Widgets: the window needs Core, Gui, Widgets, the Windows platform plugin and the style plugin.
+if [ -f "$BUILD/Qt6Core.dll" ]; then
+    cp "$BUILD/Qt6Core.dll" "$BUILD/Qt6Gui.dll" "$BUILD/Qt6Widgets.dll" "$OUT/"
+    for d in platforms styles; do
+        if [ -d "$BUILD/$d" ]; then
+            mkdir -p "$OUT/$d"
+            cp -r "$BUILD/$d/." "$OUT/$d/"
+        fi
+    done
+fi
+rm -f "$OUT/Qt6Network.dll" "$OUT/Qt6Svg.dll" "$OUT/opengl32sw.dll"
+rm -rf "$OUT/generic" "$OUT/iconengines" "$OUT/imageformats" "$OUT/networkinformation" "$OUT/tls"
 AZ=${DYNARMIC_AZAHAR:-}
 if [ -n "$AZ" ]; then
     [ -f "$BUILD/unspike-azahar.exe" ] || { echo "missing $BUILD/unspike-azahar.exe" >&2; exit 1; }

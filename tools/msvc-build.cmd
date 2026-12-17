@@ -54,4 +54,4 @@ if /i "%~4"=="clean" (
     cmake --build "%~1" --target clean || exit /b 1
     exit /b 0
 )
-cmake --build "%~1" --target unspike unspike-azahar unspike-launcher unspike-vpx unspike-dof register-vpx unspike-vpxtool || exit /b 1
+cmake --build "%~1" --target unspike unspike-azahar unspike-launcher unspike-vpx unspike-dof register-vpx unspike-vpxtool rom-slim-test || exit /b 1
