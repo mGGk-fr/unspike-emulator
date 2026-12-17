@@ -13,7 +13,7 @@ Most players use UnSpike with [Visual Pinball X](https://github.com/vpinball/vpi
 | OS | 64-bit Windows 10 or 11 |
 | Rights | No administrator needed to run a game |
 | Card images | Raw copies of SPIKE 2 SD cards you own (`.raw` / `.img`) |
-| Videos | Windows Media Foundation H.264. On Windows **N** editions, install Microsoft's [Media Feature Pack](https://support.microsoft.com/topic/media-feature-pack-list-for-windows-n-editions); without it games still run, without video |
+| Videos | H.264, decoded by FFmpeg (included). Nothing else to install |
 | Visual Pinball | [Visual Pinball X](https://github.com/vpinball/vpinball) **64-bit**, to play on a table (the usual way). Without it, games run in UnSpike's own window |
 | Tables | A supported table for each game, downloaded from its authors (see the [README](../README.md#status)) |
 
@@ -143,7 +143,7 @@ README.txt                  short notes shipped in the zip
 | Symptom | What to try |
 |---|---|
 | Game listed as *unknown* or *MD5 mismatch* | Wrong or modified image, or a version UnSpike does not list yet. Check size and MD5 against the README. |
-| Black screen / no video | Install the Media Feature Pack on Windows N. |
+| Black screen / no video | The clip is not H.264, or the log says the decoder failed (`logs\<id>.log`, lines `[video]`). |
 | `libEGL.dll` / `libGLESv2.dll` missing | Restore them from the release zip next to `unspike.exe`. |
 | VPX table does not start the game | Run `register-vpx.exe /status`, then Install or Update; open the `*(UnSpike).vpx` copy, not the original. |
 | Screen window off-screen or the wrong size | Delete `nvram\<id>\unspike\screen.ini` to get the default place back. A saved position on a monitor that is gone is ignored automatically. |

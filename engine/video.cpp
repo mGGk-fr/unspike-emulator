@@ -1,7 +1,7 @@
 // video.cpp - the host half of the video bridge: decodes the game's clips with
-// Windows' own H.264 decoder (Media Foundation, on the GPU when it can: see
-// Gpu below) into the padvid block that the
-// guest half (spike2-vpx's gstvid.c in hwshim.so, MIT, (c) A. J. Bergh) reads.
+// FFmpeg (on the GPU through D3D11VA when it can: see Gpu below) into the
+// padvid block that the guest half (spike2-vpx's gstvid.c in hwshim.so, MIT,
+// (c) A. J. Bergh) reads.
 //
 // The game plays its videos through GStreamer, filesrc -> qtdemux -> vpudec,
 // and vpudec needs the i.MX6's VPU. gstvid.c answers the pipeline's questions
@@ -27,15 +27,21 @@
 
 #include <d3d11.h>
 #include <dxgi.h>
-#include <mfapi.h>
-#include <mferror.h>
-#include <mfidl.h>
-#include <mfreadwrite.h>
-#include <propvarutil.h>
-#include <shlwapi.h>
+#include <objbase.h>
 #include <winioctl.h>
 
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
+#include <libavutil/hwcontext_d3d11va.h>
+#include <libavutil/imgutils.h>
+#include <libswscale/swscale.h>
+}
+
 #include <atomic>
+#include <algorithm>
+#include <cstdio>
 #include <mutex>
 #include <thread>
 
@@ -71,67 +77,52 @@ Shm* shm() { return reinterpret_cast<Shm*>(g_base); }
 u32 get(volatile u32& f) { return f; }
 void put(volatile u32& f, u32 v) { MemoryBarrier(); f = v; }
 
-template <class T> struct Com {  // a minimal COM pointer
-    T* p = nullptr;
-    Com() = default;
-    Com(const Com&) = delete;
-    Com& operator=(const Com&) = delete;
-    ~Com() { reset(); }
-    void reset() { if (p) p->Release(); p = nullptr; }
-    T** operator&() { return &p; }
-    T* operator->() const { return p; }
-    explicit operator bool() const { return p != nullptr; }
-};
-
-// The GPU decoder: one D3D11 device for all the channels, made at the first
-// clip. Media Foundation's H.264 decoder decodes on it (DXVA) when the source
-// reader is given its device manager; frames come back as D3D11 textures and
-// are copied back to memory through a staging texture (Clip::next). Any
-// failure falls back to the software decoder, per clip; after 3 the GPU is
-// left alone for the session. UNSPIKE_VIDEO_HW=0 never tries it.
+// The GPU decoder: one D3D11VA device for all the channels, made at the first
+// clip. FFmpeg's H.264 decoder decodes on it when the codec is given the
+// device; frames come back as D3D11 textures and are copied to memory
+// (Clip::present). Any failure falls back to the software decoder, per clip;
+// after 3 the GPU is left alone for the session. UNSPIKE_VIDEO_HW=0 never
+// tries it. This uses the graphics driver, not the Windows media pack.
 struct Gpu {
-    std::mutex mu;  // the device's immediate context, shared by the channels
+    std::mutex mu;
     bool tried = false;
-    Com<ID3D11Device> dev;
-    Com<ID3D11DeviceContext> ctx;
-    Com<IMFDXGIDeviceManager> mgr;
+    AVBufferRef* dev = nullptr;
     std::atomic<int> fails{0};
 } g_gpu;
 
-IMFDXGIDeviceManager* gpu_manager() {
+AVBufferRef* gpu_device() {
     std::lock_guard<std::mutex> lk(g_gpu.mu);
     if (!g_gpu.tried) {
         g_gpu.tried = true;
         const char* why = nullptr;
         const char* env = getenv("UNSPIKE_VIDEO_HW");
-        UINT token = 0;
         if (env && *env == '0') why = "UNSPIKE_VIDEO_HW=0";
-        else if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr,
-                                          D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                                          nullptr, 0, D3D11_SDK_VERSION, &g_gpu.dev, nullptr, &g_gpu.ctx)))
+        else if (av_hwdevice_ctx_create(&g_gpu.dev, AV_HWDEVICE_TYPE_D3D11VA, nullptr, nullptr, 0) < 0)
             why = "no D3D11 video device";
-        else if (FAILED(MFCreateDXGIDeviceManager(&token, &g_gpu.mgr)) ||
-                 FAILED(g_gpu.mgr->ResetDevice(g_gpu.dev.p, token)))
-            why = "no DXGI device manager";
         if (!why) {
-            Com<ID3D10Multithread> mt;  // the decoder and the channels share the device
-            if (SUCCEEDED(g_gpu.dev->QueryInterface(IID_PPV_ARGS(&mt)))) mt->SetMultithreadProtected(TRUE);
+            auto* hw = reinterpret_cast<AVHWDeviceContext*>(g_gpu.dev->data);
+            auto* d3d = static_cast<AVD3D11VADeviceContext*>(hw->hwctx);
+            ID3D10Multithread* mt = nullptr;  // the decoder and the channels share the device
+            if (SUCCEEDED(d3d->device->QueryInterface(IID_PPV_ARGS(&mt)))) {
+                mt->SetMultithreadProtected(TRUE);
+                mt->Release();
+            }
             char name[128] = "?";
-            Com<IDXGIDevice> dd;
-            Com<IDXGIAdapter> ad;
+            IDXGIDevice* dd = nullptr;
+            IDXGIAdapter* ad = nullptr;
             DXGI_ADAPTER_DESC desc;
-            if (SUCCEEDED(g_gpu.dev->QueryInterface(IID_PPV_ARGS(&dd))) && SUCCEEDED(dd->GetAdapter(&ad)) &&
+            if (SUCCEEDED(d3d->device->QueryInterface(IID_PPV_ARGS(&dd))) && SUCCEEDED(dd->GetAdapter(&ad)) &&
                 SUCCEEDED(ad->GetDesc(&desc)))
                 WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof name, nullptr, nullptr);
+            if (ad) ad->Release();
+            if (dd) dd->Release();
             logf("[video] decoder: hardware (%s)\n", name);
         } else {
-            g_gpu.mgr.reset();
-            g_gpu.ctx.reset();
-            g_gpu.dev.reset();
+            av_buffer_unref(&g_gpu.dev);
             logf("[video] decoder: software (%s)\n", why);
         }
     }
-    return g_gpu.fails < 3 ? g_gpu.mgr.p : nullptr;
+    return g_gpu.fails < 3 ? g_gpu.dev : nullptr;
 }
 void gpu_failed(u32 c, const char* why) {
     const int n = ++g_gpu.fails;
@@ -139,126 +130,130 @@ void gpu_failed(u32 c, const char* why) {
          n == 3 ? "; the GPU is not used again this session" : "");
 }
 
+static AVPixelFormat hw_format(AVCodecContext*, const AVPixelFormat* list) {
+    for (const AVPixelFormat* p = list; *p != AV_PIX_FMT_NONE; ++p)
+        if (*p == AV_PIX_FMT_D3D11) return *p;
+    return AV_PIX_FMT_NONE;
+}
+
+struct MemFile {
+    const u8* p = nullptr;
+    s64 size = 0;
+    s64 pos = 0;
+};
+
+static int mem_read(void* opaque, u8* buf, int n) {
+    auto* m = static_cast<MemFile*>(opaque);
+    if (m->pos >= m->size) return AVERROR_EOF;
+    const int take = int(std::min<s64>(n, m->size - m->pos));
+    memcpy(buf, m->p + m->pos, size_t(take));
+    m->pos += take;
+    return take;
+}
+static s64 mem_seek(void* opaque, s64 off, int whence) {
+    auto* m = static_cast<MemFile*>(opaque);
+    if (whence == AVSEEK_SIZE) return m->size;
+    whence &= ~AVSEEK_FORCE;
+    s64 n = m->pos;
+    if (whence == SEEK_SET) n = off;
+    else if (whence == SEEK_CUR) n += off;
+    else if (whence == SEEK_END) n = m->size + off;
+    else return AVERROR(EINVAL);
+    if (n < 0) return AVERROR(EINVAL);
+    m->pos = n;
+    return n;
+}
+
 // A clip, decoded frame by frame as I420 at its visible size.
 class Clip {
 public:
-    // gpu: decode on it (its device manager), or null for software
-    bool open(const std::string& guest_path, u32 start_ms, IMFDXGIDeviceManager* gpu) {
-        hw_ = gpu != nullptr;
+    ~Clip() { close(); }
+    // gpu: decode on the D3D11VA device, or false for the CPU
+    bool open(const std::string& guest_path, u32 start_ms, bool gpu) {
+        hw_ = false;
         FilePtr f = g_open(guest_path);
         if (!f) { why_ = "cannot open"; return false; }
         Stat st;
         if (f->fstat(st) || st.size <= 0 || st.size > (1ll << 30)) { why_ = "not a file"; return false; }
-        std::vector<u8> data(size_t(st.size));
+        bytes_.resize(size_t(st.size));
         for (s64 off = 0; off < st.size;) {
-            const s64 n = f->pread(data.data() + off, u32(std::min<s64>(st.size - off, 1 << 24)), off);
+            const s64 n = f->pread(bytes_.data() + off, u32(std::min<s64>(st.size - off, 1 << 24)), off);
             if (n <= 0) { why_ = "read error"; return false; }
             off += n;
         }
-        Com<IStream> is;
-        is.p = SHCreateMemStream(data.data(), UINT(data.size()));
-        Com<IMFByteStream> bs;
-        if (!is || FAILED(MFCreateMFByteStreamOnStream(is.p, &bs))) { why_ = "no byte stream"; return false; }
-        if (bs) {  // a hint for the source resolver: these are MP4 files
-            Com<IMFAttributes> ba;
-            if (SUCCEEDED(bs->QueryInterface(IID_PPV_ARGS(&ba)))) ba->SetString(MF_BYTESTREAM_CONTENT_TYPE, L"video/mp4");
+        mem_ = {bytes_.data(), st.size, 0};
+        u8* iobuf = static_cast<u8*>(av_malloc(64 * 1024));
+        avio_ = avio_alloc_context(iobuf, 64 * 1024, 0, &mem_, mem_read, nullptr, mem_seek);
+        fmt_ = avformat_alloc_context();
+        if (!iobuf || !avio_ || !fmt_) { why_ = "no byte stream"; return false; }
+        fmt_->pb = avio_;
+        fmt_->flags |= AVFMT_FLAG_CUSTOM_IO;
+        if (avformat_open_input(&fmt_, nullptr, nullptr, nullptr) < 0) {
+            fmt_ = nullptr;  // open_input frees a user context, and its pb, on failure
+            avio_ = nullptr;
+            why_ = "not a media file";
+            return false;
         }
-        Com<IMFAttributes> attr;
-        MFCreateAttributes(&attr, 3);
+        if (avformat_find_stream_info(fmt_, nullptr) < 0) { why_ = "not a media file"; return false; }
+        stream_ = av_find_best_stream(fmt_, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+        if (stream_ < 0) { why_ = "no video stream"; return false; }
+        for (unsigned i = 0; i < fmt_->nb_streams; ++i)
+            if (int(i) != stream_) fmt_->streams[i]->discard = AVDISCARD_ALL;
+        AVStream* stv = fmt_->streams[stream_];
+        const AVCodec* codec = avcodec_find_decoder(stv->codecpar->codec_id);
+        if (!codec) { why_ = "no h264 decoder"; return false; }
+        dec_ = avcodec_alloc_context3(codec);
+        if (!dec_ || avcodec_parameters_to_context(dec_, stv->codecpar) < 0) { why_ = "no h264 decoder"; return false; }
+        dec_->pkt_timebase = stv->time_base;
+        tb_ = stv->time_base;
         if (gpu) {
-            attr->SetUnknown(MF_SOURCE_READER_D3D_MANAGER, gpu);
-            attr->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE);
-            attr->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);  // the D3D-aware converter
+            AVBufferRef* dev = gpu_device();
+            if (!dev) { why_ = "no D3D11 video device"; return false; }
+            dec_->hw_device_ctx = av_buffer_ref(dev);
+            dec_->opaque = this;
+            dec_->get_format = hw_format;
+            dec_->thread_count = 1;
         } else {
-            attr->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE);  // any decoder output -> NV12
+            dec_->thread_count = 2;
+            dec_->thread_type = FF_THREAD_FRAME;
         }
-        if (FAILED(MFCreateSourceReaderFromByteStream(bs.p, attr.p, &rd_.p))) { why_ = "not a media file"; return false; }
-        rd_->SetStreamSelection(DWORD(MF_SOURCE_READER_ALL_STREAMS), FALSE);
-        rd_->SetStreamSelection(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), TRUE);
+        if (avcodec_open2(dec_, codec, nullptr) < 0) { why_ = gpu ? "no GPU output" : "no h264 decoder"; return false; }
+        if (gpu && dec_->pix_fmt != AV_PIX_FMT_D3D11) { why_ = "no GPU output"; return false; }
+        hw_ = gpu;
 
-        Com<IMFMediaType> native;
-        if (FAILED(rd_->GetNativeMediaType(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), 0, &native))) {
-            why_ = "no video stream";
-            return false;
-        }
-        UINT32 w = 0, h = 0, num = 0, den = 0;
-        MFGetAttributeSize(native.p, MF_MT_FRAME_SIZE, &w, &h);
-        MFVideoArea ap{};
-        if (SUCCEEDED(native->GetBlob(MF_MT_MINIMUM_DISPLAY_APERTURE, reinterpret_cast<UINT8*>(&ap), sizeof ap,
-                                      nullptr)) && ap.Area.cx > 0 && ap.Area.cy > 0) {
-            w = UINT32(ap.Area.cx);
-            h = UINT32(ap.Area.cy);
-        }
-        MFGetAttributeRatio(native.p, MF_MT_FRAME_RATE, &num, &den);
-        if (!num || !den) { num = 30; den = 1; }
-        w &= ~1u;
-        h &= ~1u;
-        if (!w || !h || w > MAX_W || h > MAX_H) { why_ = "unsupported size"; return false; }
-        w_ = w; h_ = h; num_ = num; den_ = den;
+        w_ = u32(dec_->width) & ~1u;
+        h_ = u32(dec_->height) & ~1u;
+        if (!w_ || !h_ || w_ > MAX_W || h_ > MAX_H) { why_ = "unsupported size"; return false; }
+        AVRational fr = av_guess_frame_rate(fmt_, stv, nullptr);
+        if (fr.num <= 0 || fr.den <= 0) { fr.num = 30; fr.den = 1; }
+        num_ = u32(fr.num);
+        den_ = u32(fr.den);
+        if (fmt_->duration > 0)
+            nframes_ = u32((fmt_->duration * s64(num_)) / (AV_TIME_BASE * s64(den_)));
 
-        Com<IMFMediaType> want;
-        MFCreateMediaType(&want);
-        want->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-        want->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
-        if (FAILED(rd_->SetCurrentMediaType(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), nullptr, want.p))) {
-            why_ = "no NV12 decoder output";
-            return false;
-        }
-        read_type();
-
-        PROPVARIANT dur;
-        PropVariantInit(&dur);
-        if (SUCCEEDED(rd_->GetPresentationAttribute(DWORD(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &dur)) &&
-            dur.vt == VT_UI8)
-            nframes_ = u32((dur.uhVal.QuadPart * num + u64(den) * 5000000) / (u64(den) * 10000000));
-        PropVariantClear(&dur);
-
-        if (start_ms) {  // to the keyframe before; frames before the time are skipped
-            PROPVARIANT pos;
-            InitPropVariantFromInt64(s64(start_ms) * 10000, &pos);
-            rd_->SetCurrentPosition(GUID_NULL, pos);
-            PropVariantClear(&pos);
-            skip_until_ = s64(start_ms) * 10000 - 5000;
-            floor_ = s64(start_ms) * 10000;
-        }
+        frame_ = av_frame_alloc();
+        sw_ = av_frame_alloc();
+        pkt_ = av_packet_alloc();
+        if (!frame_ || !sw_ || !pkt_) { why_ = "no byte stream"; return false; }
+        if (start_ms && !reposition(start_ms)) { why_ = "cannot seek"; return false; }
         return true;
     }
     // the next frame into dst (w*h*3/2 bytes); false at the end of the clip
     bool next(u8* dst) {
         for (;;) {
-            DWORD fl = 0;
-            LONGLONG ts = 0;
-            Com<IMFSample> s;
-            if (FAILED(rd_->ReadSample(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), 0, nullptr, &fl, &ts, &s))) {
-                hw_error_ = hw_;
-                return false;
+            const int r = avcodec_receive_frame(dec_, frame_);
+            if (r == AVERROR(EAGAIN)) {
+                if (!feed()) { hw_error_ = hw_; return false; }
+                continue;
             }
-            if (fl & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) read_type();
-            if (fl & MF_SOURCE_READERF_ERROR) { hw_error_ = hw_; return false; }
-            if (fl & MF_SOURCE_READERF_ENDOFSTREAM) return false;
-            if (!s || ts < skip_until_) continue;  // a skipped frame never leaves the GPU
-            floor_ = ts + 1;
-            Com<IMFMediaBuffer> b;
-            if (FAILED(s->GetBufferByIndex(0, &b))) { hw_error_ = hw_; return false; }
-            if (hw_) {
-                Com<IMFDXGIBuffer> db;
-                if (SUCCEEDED(b->QueryInterface(IID_PPV_ARGS(&db)))) {
-                    if (!from_gpu(db.p, dst)) { hw_error_ = true; return false; }
-                    return true;
-                }
-            }
-            Com<IMF2DBuffer> b2;
-            BYTE* p = nullptr;
-            LONG pitch = 0;
-            DWORD len = 0;
-            bool locked2d = SUCCEEDED(b->QueryInterface(IID_PPV_ARGS(&b2))) && SUCCEEDED(b2->Lock2D(&p, &pitch));
-            if (!locked2d) {
-                if (FAILED(b->Lock(&p, nullptr, &len))) return false;
-                pitch = stride_;
-            }
-            nv12_to_i420(p, pitch, plane_h_, dst);
-            if (locked2d) b2->Unlock2D();
-            else b->Unlock();
+            if (r == AVERROR_EOF) return false;
+            if (r < 0) { hw_error_ = hw_; return false; }
+            const s64 ms = stamp_ms(frame_);
+            if (ms >= 0 && ms < s64(skip_ms_)) { av_frame_unref(frame_); continue; }
+            if (ms >= 0) floor_ms_ = u32(ms);
+            const bool ok = present(frame_, dst);
+            av_frame_unref(frame_);
+            if (!ok) { hw_error_ = hw_; return false; }
             return true;
         }
     }
@@ -269,93 +264,134 @@ public:
     // behind and stepped again, at 6 fps. A short step forward reads on from
     // where the decoder is; anything else seeks this reader.
     bool reposition(u32 start_ms) {
-        const s64 target = s64(start_ms) * 10000;
-        const s64 frame = s64(10000000) * den_ / num_;
-        if (target >= floor_ - frame / 2 && target - floor_ <= 20000000) {  // up to 2 s ahead: read on
-            skip_until_ = target - 5000;
+        const s64 target = start_ms;
+        const s64 half = frame_ms() / 2;
+        if (s64(floor_ms_) - half <= target && target - s64(floor_ms_) <= 2000) {
+            skip_ms_ = start_ms;
             return true;
         }
-        PROPVARIANT pos;
-        InitPropVariantFromInt64(target, &pos);
-        const HRESULT hr = rd_->SetCurrentPosition(GUID_NULL, pos);
-        PropVariantClear(&pos);
-        if (FAILED(hr)) return false;
-        skip_until_ = target - 5000;
-        floor_ = target;  // the reader starts at the keyframe before; frames before target are skipped
+        if (tb_.den == 0) return false;
+        const s64 pts = av_rescale(target, tb_.den, 1000LL * tb_.num);
+        if (av_seek_frame(fmt_, stream_, pts, AVSEEK_FLAG_BACKWARD) < 0) return false;
+        avcodec_flush_buffers(dec_);
+        draining_ = false;
+        skip_ms_ = start_ms;
+        floor_ms_ = start_ms;  // the reader starts at the keyframe before; frames before target are skipped
         return true;
     }
-    u32 position_ms() const { return u32(std::max<s64>(floor_, 0) / 10000); }
+    u32 position_ms() const { return floor_ms_; }
     u32 w_ = 0, h_ = 0, num_ = 0, den_ = 0, nframes_ = 0;
     const char* why_ = "";
     bool hw_ = false;        // opened on the GPU
     bool hw_error_ = false;  // next() failed on the GPU: worth reopening in software
 
 private:
-    // A decoded frame still on the GPU: copied to a staging texture, mapped,
-    // and converted from there. The decoder's texture is padded (1080 -> 1088
-    // rows); its UV plane starts after all of its rows.
-    bool from_gpu(IMFDXGIBuffer* db, u8* dst) {
-        Com<ID3D11Texture2D> tex;
-        UINT sub = 0;
-        if (FAILED(db->GetResource(IID_PPV_ARGS(&tex))) || FAILED(db->GetSubresourceIndex(&sub))) return false;
-        D3D11_TEXTURE2D_DESC d;
-        tex->GetDesc(&d);
-        if (d.Format != DXGI_FORMAT_NV12 || d.Width < w_ || d.Height < h_) return false;
-        if (!stage_ || stage_w_ != d.Width || stage_h_ != d.Height) {
-            stage_.reset();
-            D3D11_TEXTURE2D_DESC sd{};
-            sd.Width = d.Width;
-            sd.Height = d.Height;
-            sd.MipLevels = sd.ArraySize = 1;
-            sd.Format = DXGI_FORMAT_NV12;
-            sd.SampleDesc.Count = 1;
-            sd.Usage = D3D11_USAGE_STAGING;
-            sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-            if (FAILED(g_gpu.dev->CreateTexture2D(&sd, nullptr, &stage_))) return false;
-            stage_w_ = d.Width;
-            stage_h_ = d.Height;
-        }
-        D3D11_MAPPED_SUBRESOURCE m;
-        {
-            std::lock_guard<std::mutex> lk(g_gpu.mu);
-            g_gpu.ctx->CopySubresourceRegion(stage_.p, 0, 0, 0, 0, tex.p, sub, nullptr);
-            if (FAILED(g_gpu.ctx->Map(stage_.p, 0, D3D11_MAP_READ, 0, &m))) return false;
-        }
-        nv12_to_i420(static_cast<const u8*>(m.pData), LONG(m.RowPitch), d.Height, dst);
-        std::lock_guard<std::mutex> lk(g_gpu.mu);
-        g_gpu.ctx->Unmap(stage_.p, 0);
-        return true;
-    }
-    void read_type() {
-        Com<IMFMediaType> t;
-        if (FAILED(rd_->GetCurrentMediaType(DWORD(MF_SOURCE_READER_FIRST_VIDEO_STREAM), &t))) return;
-        UINT32 fw = 0, fh = 0;
-        MFGetAttributeSize(t.p, MF_MT_FRAME_SIZE, &fw, &fh);
-        plane_h_ = std::max(fh, h_);  // the decoder's rows, padded (1080 -> 1088)
-        stride_ = LONG(MFGetAttributeUINT32(t.p, MF_MT_DEFAULT_STRIDE, fw));
-        if (stride_ <= 0) stride_ = LONG(fw);
-    }
-    // rows: the source's luma rows, padding included (where its UV plane starts)
-    void nv12_to_i420(const u8* src, LONG pitch, u32 rows, u8* dst) const {
-        const u32 w = w_, h = h_;
-        for (u32 y = 0; y < h; y++) memcpy(dst + size_t(y) * w, src + size_t(y) * pitch, w);
-        const u8* uv = src + size_t(pitch) * rows;
-        u8* U = dst + size_t(w) * h;
-        u8* V = U + size_t(w / 2) * (h / 2);
-        for (u32 y = 0; y < h / 2; y++) {
-            const u8* r = uv + size_t(y) * pitch;
-            u8* u = U + size_t(y) * (w / 2);
-            u8* v = V + size_t(y) * (w / 2);
-            for (u32 x = 0; x < w / 2; x++) { u[x] = r[2 * x]; v[x] = r[2 * x + 1]; }
+    void close() {
+        sws_freeContext(sws_);
+        sws_ = nullptr;
+        av_packet_free(&pkt_);
+        av_frame_free(&sw_);
+        av_frame_free(&frame_);
+        avcodec_free_context(&dec_);
+        if (fmt_) {
+            avformat_close_input(&fmt_);  // frees the custom AVIO too
+            avio_ = nullptr;
+        } else if (avio_) {
+            av_freep(&avio_->buffer);
+            avio_context_free(&avio_);
         }
     }
-    Com<IMFSourceReader> rd_;
-    u32 plane_h_ = 0;
-    LONG stride_ = 0;
-    s64 skip_until_ = 0;
-    s64 floor_ = 0;  // the earliest time the next frame can have
-    Com<ID3D11Texture2D> stage_;  // GPU frames come back through it
-    u32 stage_w_ = 0, stage_h_ = 0;
+    bool feed() {
+        if (pkt_->size) {
+            const int held = avcodec_send_packet(dec_, pkt_);
+            if (held == AVERROR(EAGAIN)) return true;
+            av_packet_unref(pkt_);
+            if (held < 0) return false;
+            return true;
+        }
+        if (draining_) return true;
+        for (;;) {
+            const int rr = av_read_frame(fmt_, pkt_);
+            if (rr < 0) {
+                draining_ = true;
+                return avcodec_send_packet(dec_, nullptr) >= 0;
+            }
+            if (pkt_->stream_index != stream_) { av_packet_unref(pkt_); continue; }
+            const int sr = avcodec_send_packet(dec_, pkt_);
+            if (sr == AVERROR(EAGAIN)) return true;
+            av_packet_unref(pkt_);
+            if (sr < 0) return false;
+            return true;
+        }
+    }
+    s64 stamp_ms(const AVFrame* f) const {
+        s64 ts = f->best_effort_timestamp;
+        if (ts == AV_NOPTS_VALUE) ts = f->pts;
+        if (ts == AV_NOPTS_VALUE || tb_.den == 0) return -1;
+        return av_rescale(ts, 1000LL * tb_.num, tb_.den);
+    }
+    s64 frame_ms() const {
+        if (!num_) return 33;
+        return std::max<s64>(1, (1000LL * den_ + num_ / 2) / num_);
+    }
+    bool present(const AVFrame* f, u8* dst) {
+        const AVFrame* src = f;
+        if (f->format == AV_PIX_FMT_D3D11) {
+            av_frame_unref(sw_);
+            if (av_hwframe_transfer_data(sw_, f, 0) < 0) return false;
+            src = sw_;
+        }
+        if (src->format == AV_PIX_FMT_YUV420P) {
+            copy_plane(dst, src->data[0], src->linesize[0], w_, h_);
+            u8* u = dst + size_t(w_) * h_;
+            u8* v = u + size_t(w_ / 2) * (h_ / 2);
+            copy_plane(u, src->data[1], src->linesize[1], w_ / 2, h_ / 2);
+            copy_plane(v, src->data[2], src->linesize[2], w_ / 2, h_ / 2);
+            return true;
+        }
+        if (src->format == AV_PIX_FMT_NV12) {
+            nv12_to_i420(src->data[0], src->linesize[0], src->data[1], src->linesize[1], dst);
+            return true;
+        }
+        sws_ = sws_getCachedContext(sws_, src->width, src->height, AVPixelFormat(src->format), int(w_), int(h_),
+                                    AV_PIX_FMT_YUV420P, SWS_BILINEAR, nullptr, nullptr, nullptr);
+        if (!sws_) return false;
+        u8* planes[3] = {dst, dst + size_t(w_) * h_, dst + size_t(w_) * h_ + size_t(w_ / 2) * (h_ / 2)};
+        const int stride[3] = {int(w_), int(w_ / 2), int(w_ / 2)};
+        const u8* srcp[4] = {src->data[0], src->data[1], src->data[2], src->data[3]};
+        return sws_scale(sws_, srcp, src->linesize, 0, int(h_), planes, stride) > 0;
+    }
+    static void copy_plane(u8* dst, const u8* src, int pitch, u32 w, u32 h) {
+        if (pitch < 0) pitch = -pitch;
+        for (u32 y = 0; y < h; ++y) memcpy(dst + size_t(y) * w, src + size_t(y) * pitch, w);
+    }
+    void nv12_to_i420(const u8* y, int ypitch, const u8* uv, int uvpitch, u8* dst) const {
+        copy_plane(dst, y, ypitch, w_, h_);
+        u8* U = dst + size_t(w_) * h_;
+        u8* V = U + size_t(w_ / 2) * (h_ / 2);
+        if (uvpitch < 0) uvpitch = -uvpitch;
+        for (u32 row = 0; row < h_ / 2; ++row) {
+            const u8* r = uv + size_t(row) * uvpitch;
+            u8* u = U + size_t(row) * (w_ / 2);
+            u8* v = V + size_t(row) * (w_ / 2);
+            for (u32 x = 0; x < w_ / 2; ++x) { u[x] = r[2 * x]; v[x] = r[2 * x + 1]; }
+        }
+    }
+
+    std::vector<u8> bytes_;
+    MemFile mem_;
+    AVFormatContext* fmt_ = nullptr;
+    AVIOContext* avio_ = nullptr;
+    AVCodecContext* dec_ = nullptr;
+    AVFrame* frame_ = nullptr;
+    AVFrame* sw_ = nullptr;
+    AVPacket* pkt_ = nullptr;
+    SwsContext* sws_ = nullptr;
+    AVRational tb_{};
+    int stream_ = -1;
+    u32 skip_ms_ = 0;
+    u32 floor_ms_ = 0;
+    bool draining_ = false;
 };
 
 // Each channel keeps its last clip open, so the game's steps through a clip
@@ -373,17 +409,17 @@ Open g_clips[CHANNELS];
 bool open_clip(u32 c, Open& o, const char* path, u32 at_ms, bool software) {
     o.clip.reset();  // the old decoder goes before the new one comes
     o.path = path;
-    IMFDXGIDeviceManager* gpu = software ? nullptr : gpu_manager();
+    const bool try_gpu = !software && gpu_device() != nullptr;
     o.clip = std::make_unique<Clip>();
-    if (gpu) {
-        if (o.clip->open(path, at_ms, gpu)) return true;
+    if (try_gpu) {
+        if (o.clip->open(path, at_ms, true)) return true;
         const char* why = o.clip->why_;
         o.clip = std::make_unique<Clip>();
-        if (!o.clip->open(path, at_ms, nullptr)) return false;  // not the GPU's fault
+        if (!o.clip->open(path, at_ms, false)) return false;  // not the GPU's fault
         gpu_failed(c, why);
         return true;
     }
-    return o.clip->open(path, at_ms, nullptr);
+    return o.clip->open(path, at_ms, false);
 }
 
 // Serves one request until the guest stops, asks again, or the clip ends.
@@ -501,10 +537,7 @@ u64 video_ring_bytes() { return g_base ? TOTAL - HDR : 0; }
 // Creates the padvid block at host_path and starts serving it. open_clip
 // opens a guest path (relative ones from the game's directory).
 bool start_video(const std::wstring& host_path, std::function<FilePtr(const std::string&)> open_clip) {
-    if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) {
-        logf("[video] Media Foundation is not available: no video\n");
-        return false;
-    }
+    av_log_set_level(AV_LOG_ERROR);
     HANDLE f = CreateFileW(host_path.c_str(), GENERIC_READ | GENERIC_WRITE,
                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -541,7 +574,7 @@ bool start_video(const std::wstring& host_path, std::function<FilePtr(const std:
             sleep_ns(10000000);
         }
     }).detach();
-    logf("[video] decoder ready: %u channels, Media Foundation\n", CHANNELS);
+    logf("[video] decoder ready: %u channels, FFmpeg\n", CHANNELS);
     return true;
 }
 

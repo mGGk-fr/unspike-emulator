@@ -48,7 +48,7 @@ A SPIKE 2 game is a dynamically linked **armhf (32-bit ARM) Linux** program, plu
 | Files | The card's ext4 and FAT partitions are read straight from the image. Writes go to a per-machine upper layer (`nvram\<id>\`), and `/tmp`, `/run` and `/dev/shm` are volatile. | `engine/lowerfs.cpp`, `engine/vfs.cpp` |
 | Hardware | The display processor, NVRAM and node-board bus are simulated by `hwshim.so`, an ARM library from spike2-vpx loaded with `LD_PRELOAD` | built by `tools/build-guest.sh` |
 | Screen | The game's GLES calls go through a guest-side bridge into a host window, drawn with [ANGLE](https://chromium.googlesource.com/angle/angle) (GLES on Direct3D 11) | `engine/display.cpp`, `guest/` |
-| Video | The game's H.264 clips are decoded by Windows ([Media Foundation](https://learn.microsoft.com/windows/win32/medfound/microsoft-media-foundation-sdk)) | `engine/video.cpp` |
+| Video | The game's H.264 clips are decoded by [FFmpeg](https://ffmpeg.org) (LGPL), on the graphics card when it can | `engine/video.cpp` |
 | Sound | The game's PCM is played through WASAPI | `engine/audio.cpp` |
 | Cabinet | Keyboard keys become the cabinet's switches (flippers, start, coin door, service buttons) | `engine/input.cpp`, `engine/keys.h` |
 
@@ -191,8 +191,6 @@ licenses\                     component licences
 
    On the game screen, **F1** shows the FPS / CPU / RAM panel and **F2** the quick guide (shown at a game's first start until you hide it); **Esc** stops a Test run. F1 and F2 cannot be bound to cabinet functions. The screen's position and size are remembered per game.
 
-On the Windows "N" editions, install Microsoft's Media Feature Pack for the videos. Without it the games run, but without video.
-
 ### Performance log
 
 **Config › Performance log** records how a run performs. Each run writes `logs\perf\<date>-<time>-<card>.jsonl`, and a Visual Pinball run also writes `<date>-<time>-vpx.jsonl` beside it. Each file gets one line per second. The game's file records:
@@ -211,7 +209,7 @@ To read the newest run, use `python tools/perf-report.py [file or folder]`. The 
 
 ### Video decoding
 
-Game videos are decoded on the graphics card when it can (Media Foundation with DXVA), and in software otherwise. The game log says which: `[video] decoder: hardware (<card>)` or `software (<reason>)`. If the card fails on a clip, that clip switches to software. After 3 failures, the card is not used again until the game restarts. To decode in software, turn off Config › Hardware video decoding (on by default). The launcher then passes `UNSPIKE_VIDEO_HW=0`. To reopen a clip on every request, as before, put `UNSPIKE_VIDEO_REOPEN=1` there. Every `UNSPIKE_` variable in that box also applies to UnSpike itself, not only to the game.
+Game videos are decoded by FFmpeg, on the graphics card when its driver can (D3D11), and on the CPU otherwise. No Windows media pack is required. The game log says which: `[video] decoder: hardware (<card>)` or `software (<reason>)`. If the card fails on a clip, that clip switches to software. After 3 failures, the card is not used again until the game restarts. To decode on the CPU, turn off Config › Hardware video decoding (on by default). The launcher then passes `UNSPIKE_VIDEO_HW=0`. To reopen a clip on every request, as before, put `UNSPIKE_VIDEO_REOPEN=1` there. Every `UNSPIKE_` variable in that box also applies to UnSpike itself, not only to the game.
 
 ### Command line
 

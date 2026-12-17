@@ -58,6 +58,7 @@ if [ -n "$AZ" ]; then  # Azahar's fork: same licence, its own externals
     done
 fi
 cp "$HERE/licenses/ANGLE.txt" "$L/ANGLE.txt"
+cp "$HERE/licenses/ffmpeg.txt" "$L/ffmpeg.txt"  # LGPL 2.1+: the H.264 decoder linked into unspike.exe
 [ -f "$HERE/LICENSE" ] && cp "$HERE/LICENSE" "$L/UnSpike.txt"
 cp "$HERE/tools/dist-README.txt" "$OUT/README.txt"
 

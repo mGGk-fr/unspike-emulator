@@ -27,7 +27,7 @@ const ext = { target: '_blank', rel: 'noopener' };
       <div><span>Files</span><p>The card's ext4 and FAT partitions read straight from the image, its big files mapped in place; writes go to the machine's own folder.</p></div>
       <div><span>Hardware</span><p>The display processor, NVRAM and node-board bus simulated by UnSpike's hardware shim.</p></div>
       <div><span>Screen</span><p>The game's OpenGL ES drawn in a Windows window through <a href={ANGLE} {...ext}>ANGLE</a>, on Direct3D&nbsp;11.</p></div>
-      <div><span>Video &amp; sound</span><p>H.264 clips decoded by Windows' Media Foundation; the game's sound played through WASAPI.</p></div>
+      <div><span>Video &amp; sound</span><p>H.264 clips decoded by FFmpeg, on the graphics card when its driver can; the game's sound played through WASAPI.</p></div>
       <div><span>Cabinet</span><p>Keyboard keys become flippers, start, coins and the coin door's service buttons. On a cabinet, DOF toys follow the machine's coils, lamps and switches.</p></div>
     </div>
   </div>

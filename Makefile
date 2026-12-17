@@ -24,6 +24,7 @@
 #   VPX       spike2-vpx checkout
 #   OVERLAY   where the guest libraries are built
 #   ANGLE     holds ANGLE's libEGL.dll and libGLESv2.dll
+#   FFMPEG    LGPL FFmpeg prefix (include/ and static lib/), linked into unspike.exe
 #   DIST      the UnSpike folder
 
 -include local.mk
@@ -37,11 +38,12 @@ SYSROOT ?=
 VPX ?=
 OVERLAY ?= $(BUILD)/guest
 ANGLE ?= $(BUILD)
+FFMPEG ?=
 DIST ?= dist
 RELEASE ?= release
 
 # cmd.exe takes Windows paths as they are: no MSYS path conversion
-MSVC = MSYS2_ARG_CONV_EXCL='*' DYNARMIC_AZAHAR='$(DYNARMIC_AZAHAR)' cmd.exe /c "tools\\msvc-build.cmd $(BUILD) $(DYNARMIC) $(BOOST) $(1)"
+MSVC = MSYS2_ARG_CONV_EXCL='*' DYNARMIC_AZAHAR='$(DYNARMIC_AZAHAR)' FFMPEG='$(FFMPEG)' cmd.exe /c "tools\\msvc-build.cmd $(BUILD) $(DYNARMIC) $(BOOST) $(1)"
 
 .PHONY: all exe guest full zip clean check-idle check-exe check-guest
 
@@ -57,8 +59,8 @@ check-idle:
 	    echo "UnSpike is running: close the game and the launcher, then run make again" >&2; exit 1; fi
 
 check-exe:
-	@test -n "$(DYNARMIC)" -a -n "$(BOOST)" || \
-	    { echo "set DYNARMIC and BOOST (in local.mk, or make DYNARMIC=... BOOST=...)" >&2; exit 1; }
+	@test -n "$(DYNARMIC)" -a -n "$(BOOST)" -a -n "$(FFMPEG)" || \
+	    { echo "set DYNARMIC, BOOST and FFMPEG (in local.mk, or make DYNARMIC=... BOOST=... FFMPEG=...)" >&2; exit 1; }
 
 check-guest:
 	@test -n "$(LLVM)" -a -n "$(SYSROOT)" -a -n "$(VPX)" || \

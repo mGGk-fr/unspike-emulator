@@ -5,9 +5,8 @@ UnSpike runs the software of a SPIKE 2 SD card on a 64-bit Windows 10/11 PC,
 without a virtual machine and without WSL. Everything stays in this folder: it
 can be moved or copied to a USB stick, nothing is written anywhere else.
 
-Videos are decoded with Windows' own H.264 decoder (Media Foundation). On the
-"N" editions of Windows, install Microsoft's Media Feature Pack to get them;
-without it the games run, with no video.
+Videos are decoded by FFmpeg, which is part of unspike.exe. Nothing else to
+install for them, including on the "N" editions of Windows.
 
 Getting started
 ---------------

@@ -49,7 +49,17 @@ add_executable(unspike
     engine/unspike.rc
 )
 target_include_directories(unspike PRIVATE engine)
-target_link_libraries(unspike PRIVATE dynarmic Synchronization dbghelp onecore mfplat mfreadwrite mfuuid d3d11 dxgi shlwapi shell32 propsys ole32 windowscodecs)
+set(S2_FFMPEG_DIR "" CACHE PATH "LGPL FFmpeg prefix: include/ and static lib/ (avcodec, avformat, avutil, swscale)")
+if(NOT S2_FFMPEG_DIR)
+    message(FATAL_ERROR "Set S2_FFMPEG_DIR to an LGPL FFmpeg build (static avcodec, avformat, avutil, swscale)")
+endif()
+target_include_directories(unspike PRIVATE "${S2_FFMPEG_DIR}/include")
+target_link_libraries(unspike PRIVATE dynarmic Synchronization dbghelp onecore d3d11 dxgi shlwapi shell32 propsys ole32 windowscodecs bcrypt
+    "${S2_FFMPEG_DIR}/lib/libavformat.a"
+    "${S2_FFMPEG_DIR}/lib/libavcodec.a"
+    "${S2_FFMPEG_DIR}/lib/libswscale.a"
+    "${S2_FFMPEG_DIR}/lib/libswresample.a"
+    "${S2_FFMPEG_DIR}/lib/libavutil.a")
 set_target_properties(unspike PROPERTIES OUTPUT_NAME ${S2_EXE_NAME})
 target_compile_definitions(unspike PRIVATE S2_JIT_NAME="${S2_JIT_NAME}")
 if(MSVC)
@@ -86,6 +96,7 @@ if(S2_DYNARMIC_AZAHAR_DIR)
                    -DS2_ENGINE_ONLY=ON -DS2_EXE_NAME=unspike-azahar -DS2_JIT_NAME=azahar
                    -DS2_DYNARMIC_DIR=${S2_DYNARMIC_AZAHAR_DIR}
                    -DBoost_INCLUDE_DIR=${Boost_INCLUDE_DIR}
+                   -DS2_FFMPEG_DIR=${S2_FFMPEG_DIR}
         BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target unspike
         INSTALL_COMMAND ${CMAKE_COMMAND} -E copy_if_different ${s2_azahar_files} ${CMAKE_BINARY_DIR}
         BUILD_ALWAYS ON

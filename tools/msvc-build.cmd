@@ -6,6 +6,7 @@ rem Studio, configures the build dir the first time, then builds.
 rem With "clean", cleans the build dir instead (the Makefile's make clean).
 rem DYNARMIC_AZAHAR in the environment (optional): Azahar's dynarmic checkout,
 rem to build unspike-azahar.exe as well.
+rem FFMPEG in the environment: LGPL FFmpeg prefix (include\ and static lib\).
 setlocal
 rem Run from MSYS2's make (under Git Bash), the environment arrives nearly
 rem empty: no TEMP (cl.exe fails with D8050 without it), no ProgramFiles, a
@@ -36,10 +37,14 @@ if not defined VSDIR (
 )
 if not defined VSDIR (echo msvc-build: no Visual Studio with the C++ x64 tools found & exit /b 1)
 call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul || exit /b 1
+if not defined FFMPEG (echo msvc-build: set FFMPEG to an LGPL FFmpeg prefix & exit /b 1)
 if not exist "%~1\build.ninja" (
-    cmake -S "%~dp0.." -B "%~1" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DS2_DYNARMIC_DIR="%~2" -DBoost_INCLUDE_DIR="%~3" || exit /b 1
+    cmake -S "%~dp0.." -B "%~1" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DS2_DYNARMIC_DIR="%~2" -DBoost_INCLUDE_DIR="%~3" -DS2_FFMPEG_DIR="%FFMPEG%" || exit /b 1
 )
 rem a build dir configured before DYNARMIC_AZAHAR was set (or with another path)
+findstr /x /c:"S2_FFMPEG_DIR:PATH=%FFMPEG%" "%~1\CMakeCache.txt" >nul || (
+    cmake -S "%~dp0.." -B "%~1" -DS2_FFMPEG_DIR="%FFMPEG%" || exit /b 1
+)
 if defined DYNARMIC_AZAHAR (
     findstr /x /c:"S2_DYNARMIC_AZAHAR_DIR:PATH=%DYNARMIC_AZAHAR%" "%~1\CMakeCache.txt" >nul || (
         cmake -S "%~dp0.." -B "%~1" -DS2_DYNARMIC_AZAHAR_DIR="%DYNARMIC_AZAHAR%" || exit /b 1

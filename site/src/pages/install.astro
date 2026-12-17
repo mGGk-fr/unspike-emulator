@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { IMAGE_SIZE } from '../data/games.js';
-import { RELEASES, INSTALL_DOC, DISCORD, DISCORD_CHANNEL, VPX, STERN_SD, MEDIA_PACK, VERSION } from '../data/links.js';
+import { RELEASES, INSTALL_DOC, DISCORD, DISCORD_CHANNEL, VPX, STERN_SD, VERSION } from '../data/links.js';
 
 const ext = { target: '_blank', rel: 'noopener' };
 const toc = [
@@ -52,7 +52,7 @@ const toc = [
             <tr><th scope="row">System</th><td>Windows 10 or 11, 64-bit</td></tr>
             <tr><th scope="row">Rights</th><td>No administrator rights to play</td></tr>
             <tr><th scope="row">Card images</th><td>Raw copies of SPIKE&nbsp;2 SD cards you own (<code>.raw</code> or <code>.img</code>), or Stern's downloads through the wizard</td></tr>
-            <tr><th scope="row">Videos</th><td>Windows' H.264 decoder. On the <b>N</b> editions install the <a href={MEDIA_PACK} {...ext}>Media Feature Pack</a>; without it games run, without video</td></tr>
+            <tr><th scope="row">Videos</th><td>H.264, decoded by FFmpeg (included). Nothing else to install</td></tr>
             <tr><th scope="row">Visual Pinball</th><td><a href={VPX} {...ext}>Visual Pinball X</a> <b>64-bit</b>, to play on a table (the usual way). Without it, games run in UnSpike's own window</td></tr>
             <tr><th scope="row">Tables</th><td>A <a href="compatibility.html">supported table</a> for each game, downloaded from its authors</td></tr>
           </tbody>
@@ -155,7 +155,7 @@ vpx\\                        tables prepared for Visual Pinball`}</code></pre>
         <table class="kv trouble">
           <tbody>
             <tr><th scope="row">A game shows as <i>unknown</i> or <i>MD5 mismatch</i></th><td>A wrong or modified image, or a version UnSpike does not list yet. Check its size and MD5 against the <a href="compatibility.html">compatibility list</a>.</td></tr>
-            <tr><th scope="row">No video</th><td>Install the Media Feature Pack on Windows N.</td></tr>
+            <tr><th scope="row">No video</th><td>The clip is not H.264, or the log says the decoder failed (<code>logs\&lt;id&gt;.log</code>, lines <code>[video]</code>).</td></tr>
             <tr><th scope="row"><code>libEGL.dll</code> or <code>libGLESv2.dll</code> missing</th><td>Put them back from the release zip, next to <code>unspike.exe</code>.</td></tr>
             <tr><th scope="row">A table does not start the game</th><td>Run <code>register-vpx.exe /status</code>, then Install or Update. Open the <code>(UnSpike).vpx</code> copy, not the original.</td></tr>
             <tr><th scope="row">The screen is off-screen or the wrong size</th><td>Delete <code>nvram\&lt;id&gt;\unspike\screen.ini</code>. A place on a monitor that is gone is ignored on its own.</td></tr>
