@@ -1,0 +1,67 @@
+--- a/tools/spike2_emu/eglshim.c
++++ b/tools/spike2_emu/eglshim.c
+@@ -211,9 +211,28 @@
+     return us;
+ }
+ 
++/* UNSPIKE: ONE REFRESH CLOCK PER DISPLAY. Each panel of the machine has its
++ * own refresh, so a swap waits for ITS display's next turn, not for the last
++ * swap of any surface. With one clock for the whole process, a title drawing
++ * two displays on alternating swaps (star_wars_le: the backbox LCD and the
++ * playfield panel) shared the 30 swaps a second of PAD_SWAP_VBLANKS=2 between
++ * them: 15 pictures a second on each, where one-display titles get 30. Now
++ * each display gets PAD_SWAP_VBLANKS' rate; the two waits overlap, so the
++ * game's loop still runs at that rate. A one-display title is unchanged. */
++#define PAD_MAX_DISP 8
++static unsigned long long *swap_clock(void *surf)
++{
++    static unsigned long long next_us[PAD_MAX_DISP];
++    unsigned long s = (unsigned long)surf;
++    int slot = ((s & ~0xfful) == 0x4000ul) ? (int)(s & 0xff) : 0;
++    int disp = (slot >= 1 && slot <= PAD_MAX_SURF) ? surf_disp[slot] : 0;
++    if (disp < 0 || disp >= PAD_MAX_DISP) disp = 0;
++    return &next_us[disp];
++}
++
+ int eglSwapBuffers(void *dpy, void *surf)
+ {
+-    static unsigned long long next_us;
++    unsigned long long *next = swap_clock(surf);
+     static int policy_said, suppressed;
+     unsigned long long now = now_us();
+     const unsigned long long frame_us = swap_frame_us();
+@@ -229,9 +248,8 @@
+      * scene that just finished belongs to, the host renders each display
+      * into its own texture and window, so every swap presents. A slot of 0
+      * is a handle this file did not make; present it, the old behaviour and
+-     * the safe direction. The pacing below runs for EVERY swap either way:
+-     * the game's own render loop is what is being throttled, whichever
+-     * scene it just drew.
++     * the safe direction. The pacing below runs for EVERY swap either way,
++     * on the clock of the display that scene belongs to (swap_clock).
+      *
+      * PAD_EGL_PRIMARY=<slot> is SOLO MODE now, kept as the A/B diagnostic:
+      * one window, only that slot presents, no routing - and item 44
+@@ -290,17 +308,17 @@
+         }
+     }
+ 
+-    if (!next_us) next_us = now;
+-    if (now < next_us) {
++    if (!*next) *next = now;
++    if (now < *next) {
+         struct ts_ req;
+-        unsigned long long d = next_us - now;
++        unsigned long long d = *next - now;
+         req.sec = (long)(d / 1000000ULL);
+         req.nsec = (long)((d % 1000000ULL) * 1000ULL);
+         if (pad_real_sleep_us) pad_real_sleep_us((long long)d);
+         else nanosleep(&req, 0);
+     }
+-    next_us += frame_us;
+-    if (next_us < now) next_us = now + frame_us;
++    *next += frame_us;
++    if (*next < now) *next = now + frame_us;
+     return 1;
+ }
+ 
