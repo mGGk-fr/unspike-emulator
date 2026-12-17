@@ -217,8 +217,10 @@ public:
             dec_->thread_count = 2;
             dec_->thread_type = FF_THREAD_FRAME;
         }
+        // On the GPU, FFmpeg picks D3D11 (hw_format) at the first slice, not here:
+        // dec_->pix_fmt is still the stream's yuv420p after open2. A clip the GPU
+        // cannot take fails in next() and goes on in software (serve).
         if (avcodec_open2(dec_, codec, nullptr) < 0) { why_ = gpu ? "no GPU output" : "no h264 decoder"; return false; }
-        if (gpu && dec_->pix_fmt != AV_PIX_FMT_D3D11) { why_ = "no GPU output"; return false; }
         hw_ = gpu;
 
         w_ = u32(dec_->width) & ~1u;
@@ -287,6 +289,10 @@ public:
 
 private:
     void close() {
+        if (stage_) {
+            stage_->Release();
+            stage_ = nullptr;
+        }
         sws_freeContext(sws_);
         sws_ = nullptr;
         av_packet_free(&pkt_);
@@ -334,9 +340,61 @@ private:
         if (!num_) return 33;
         return std::max<s64>(1, (1000LL * den_ + num_ / 2) / num_);
     }
+    // A GPU frame (NV12) copied to memory as I420 through this clip's staging
+    // texture. FFmpeg's av_hwframe_transfer_data does the same but waits for
+    // the copy in a blocking Map, and the NVIDIA driver spins while it waits:
+    // with three clips playing, that cost more CPU than decoding them in
+    // software (210 ms/s against 50 here, RTX 4070). Here the wait is a sleep
+    // between Maps that do not wait. false: not NV12, or the copy failed.
+    bool readback(const AVFrame* f, u8* dst) {
+        auto* frames = reinterpret_cast<AVHWFramesContext*>(f->hw_frames_ctx->data);
+        auto* d3d = static_cast<AVD3D11VADeviceContext*>(frames->device_ctx->hwctx);
+        auto* tex = reinterpret_cast<ID3D11Texture2D*>(f->data[0]);
+        const UINT index = UINT(reinterpret_cast<intptr_t>(f->data[1]));
+        if (!stage_) {
+            D3D11_TEXTURE2D_DESC d;
+            tex->GetDesc(&d);
+            if (d.Format != DXGI_FORMAT_NV12 || d.Width < w_ || d.Height < h_) return false;
+            d.ArraySize = 1;
+            d.MipLevels = 1;
+            d.Usage = D3D11_USAGE_STAGING;
+            d.BindFlags = 0;
+            d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            d.MiscFlags = 0;
+            if (FAILED(d3d->device->CreateTexture2D(&d, nullptr, &stage_))) return false;
+            stage_h_ = d.Height;
+        }
+        ID3D11DeviceContext* ctx = d3d->device_context;
+        d3d->lock(d3d->lock_ctx);
+        ctx->CopySubresourceRegion(stage_, 0, 0, 0, 0, tex, index, nullptr);
+        ctx->Flush();
+        d3d->unlock(d3d->lock_ctx);
+        D3D11_MAPPED_SUBRESOURCE m;
+        HRESULT hr;
+        for (int tries = 0;; ++tries) {  // the copy takes well under a millisecond
+            d3d->lock(d3d->lock_ctx);
+            hr = ctx->Map(stage_, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m);
+            if (hr != DXGI_ERROR_WAS_STILL_DRAWING || tries == 2000) break;
+            d3d->unlock(d3d->lock_ctx);
+            sleep_ns(250000);
+        }
+        if (FAILED(hr)) {
+            d3d->unlock(d3d->lock_ctx);
+            return false;
+        }
+        const u8* y = static_cast<const u8*>(m.pData);
+        nv12_to_i420(y, int(m.RowPitch), y + size_t(m.RowPitch) * stage_h_, int(m.RowPitch), dst);
+        ctx->Unmap(stage_, 0);
+        d3d->unlock(d3d->lock_ctx);
+        return true;
+    }
     bool present(const AVFrame* f, u8* dst) {
         const AVFrame* src = f;
         if (f->format == AV_PIX_FMT_D3D11) {
+            if (!no_stage_) {
+                if (readback(f, dst)) return true;
+                no_stage_ = true;  // the generic copy from now on
+            }
             av_frame_unref(sw_);
             if (av_hwframe_transfer_data(sw_, f, 0) < 0) return false;
             src = sw_;
@@ -387,6 +445,9 @@ private:
     AVFrame* sw_ = nullptr;
     AVPacket* pkt_ = nullptr;
     SwsContext* sws_ = nullptr;
+    ID3D11Texture2D* stage_ = nullptr;  // readback's copy of a GPU frame
+    u32 stage_h_ = 0;
+    bool no_stage_ = false;  // readback cannot: av_hwframe_transfer_data instead
     AVRational tb_{};
     int stream_ = -1;
     u32 skip_ms_ = 0;
