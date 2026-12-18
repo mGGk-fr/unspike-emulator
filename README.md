@@ -71,8 +71,8 @@ Version **1.3.0-beta.1**. These card images are known (`compat/roms.ini`). A car
 | **Foo Fighters** (Pro) — runs | `foo_fighters_pro-1_05_0_spike2.Release.16G.sdcard.raw`<br>v1.05.0, MD5 `6198223396cebc8ea19fefdd54fcd8b3` | [*JP's Foo Fighters* 0.5.0](https://www.vpforums.org/index.php?app=downloads&showfile=19519) by jpsalas (VPForums) |
 | **Godzilla** (Limited Edition) — runs | `godzilla_le-1_17_0_spike2.Release.8G.sdcard.raw`<br>v1.17.0, MD5 `41efb9247472242595f2128de2756001` | [*Godzilla Limited Edition* v2.6](https://vpuniverse.com/files/file/8449-godzilla-limited-edition/) by marty02 (VPUniverse), or marty02's [*Godzilla 70th Anniversary Premium* v3.1](https://vpuniverse.com/files/file/26391-godzilla-70th-anniversary-premium/) (VPUniverse) |
 | **Godzilla** (Limited Edition) — runs | `godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw`<br>v1.16.0, MD5 `e5a13f9507237eeb774a59ab64199931` | [*Godzilla Limited Edition* v2.6](https://vpuniverse.com/files/file/8449-godzilla-limited-edition/) by marty02 (VPUniverse), tested, or marty02's [*Godzilla 70th Anniversary Premium* v3.1](https://vpuniverse.com/files/file/26391-godzilla-70th-anniversary-premium/) (VPUniverse) |
-| **Guardians of the Galaxy** (Limited Edition) — runs | `guardians_le-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `e2c5a1439dfe370c660869ccd54931b6` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
-| **Guardians of the Galaxy** (Pro) — runs | `guardians-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `f0e93edbd011bd500e646cdbfea5e29b` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse) |
+| **Guardians of the Galaxy** (Limited Edition) — runs | `guardians_le-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `e2c5a1439dfe370c660869ccd54931b6` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse), or JoeShmoee's [*Guardians of the Galaxy (Mod)* 1.1.0](https://vpuniverse.com/files/file/33014-guardians-of-the-galaxy-mod/) (VPUniverse) |
+| **Guardians of the Galaxy** (Pro) — runs | `guardians-1_15_0.Release.8G.sdcard.raw`<br>v1.15.0, MD5 `f0e93edbd011bd500e646cdbfea5e29b` | [*Guardians of the Galaxy* 2.1.1](https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/) by Pincredibles (VPUniverse), or JoeShmoee's [*Guardians of the Galaxy (Mod)* 1.1.0](https://vpuniverse.com/files/file/33014-guardians-of-the-galaxy-mod/) (VPUniverse) |
 | **Iron Maiden: Legacy of the Beast** (Limited Edition) — runs | `iron_maiden_le-1_18_0.Release.8G.sdcard.raw`<br>v1.18.0, MD5 `257fa083df8f7888fa0a11e1c12c43aa` | [*Iron Maiden Legacy of the Beast* VPW 1.0.12](https://vpuniverse.com/files/file/12603-iron-maiden-legacy-of-the-beast-original-2022-vpw/) by Team Hackjob + VPW (VPUniverse) |
 | **James Bond 007** (Limited Edition) — runs | `james_bond_le-1_06_0.Release.16G.sdcard.raw`<br>v1.06.0, MD5 `9c1f42176808e0ee50e07560adca6950` | [*BOND* 4.3](https://vpuniverse.com/files/file/11827-bond-60-th/) by marty & jpsalas (VPUniverse) |
 | **James Bond 007** (Pro) — runs | `james_bond_pro-1_06_0.Release.16G.sdcard.raw`<br>v1.06.0, MD5 `29479077e980afd8d9835f815ff60fd8` | [*BOND* 4.3](https://vpuniverse.com/files/file/11827-bond-60-th/) by marty & jpsalas (VPUniverse) |
@@ -108,7 +108,7 @@ SPIKE 3 cards are not supported: their partitions are encrypted with a key kept 
 | Deadpool (Pro) | JP’s Deadpool 7.0.1, 7.0.0 or 6.1.0, or its Color Rush mod 1.0.0 | tribute |
 | Foo Fighters (Pro, LE) | JP’s Foo Fighters 0.5.0 | tribute |
 | Godzilla (LE) | Godzilla Limited Edition v2.6, or Godzilla 70th Anniversary Premium v3.1 | ROM table |
-| Guardians of the Galaxy (Pro, LE) | Guardians of the Galaxy 2.1.1 | tribute |
+| Guardians of the Galaxy (Pro, LE) | Guardians of the Galaxy 2.1.1, or its Mod 1.1.0 by JoeShmoee | tribute |
 | Iron Maiden: Legacy of the Beast (LE) | Iron Maiden (Original 2022) VPW 1.0.12 | tribute |
 | James Bond 007 (Pro, LE) | BOND for Visual Pinball X 4.3 | tribute |
 | JAWS (LE) | JAWS 50th Anniversary 3.2 | tribute |
@@ -143,7 +143,7 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Installation | A folder to unzip; it can be moved or copied | A Windows installer (unsigned), or a Linux archive |
 | Card image | Read in place from `roms\`; recognised by size and MD5 | A `.raw` is read in place, a ZIP is unpacked into a sparse cache; option to get the image from Stern |
 | Visual Pinball X connector | `UnSpike.Controller` | `Spike2Vpx.Controller` |
-| Tables mapped | 19 titles (35 maps), the same 34 as spike2-vpx 0.8.5 plus Star Wars LE; a title plays once its card is known (30 cards today) | 19 titles (34 maps) |
+| Tables mapped | 19 titles (38 maps): the same 34 as spike2-vpx 0.8.5, plus Star Wars LE, JoeShmoee's Guardians of the Galaxy mod (Pro and LE cards) and a Turtles Pro variant for an RGB-modded table; a title plays once its card is known (30 cards today) | 19 titles (34 maps) |
 | Without Visual Pinball | The game can run alone in a window, cabinet on the keyboard | — |
 | VR | — | VPX 10.8 OpenGL (OpenVR) or 10.9 BGFX (OpenXR), Stern LCD in the VR backbox |
 | DOF | The machine's S/L/W and the script's E events, through libdof or DirectOutput | The same, plus cabinet buttons, shaker, Stern overlays |

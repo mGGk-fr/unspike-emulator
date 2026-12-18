@@ -49,7 +49,8 @@ today, each with its card image in roms\:
   - jpsalas's "JP's Deadpool" 7.0.1, 7.0.0 or 6.1.0 (VPForums), or masonm's
     "Deadpool v610 nfozzy Color Rush" 1.0.0 (VPUniverse)
       card: Deadpool (Pro) 1.16.0
-  - Pincredibles' "Guardians of the Galaxy" 2.1.1 (VPUniverse)
+  - Pincredibles' "Guardians of the Galaxy" 2.1.1, or JoeShmoee's
+    "Guardians of the Galaxy (Mod)" 1.1.0 (VPUniverse)
       card: Guardians of the Galaxy (Pro / LE) 1.15.0
   - Team Hackjob + VPW's "Iron Maiden Legacy of the Beast" 1.0.12 (VPUniverse)
       card: Iron Maiden: Legacy of the Beast (Limited Edition) 1.18.0

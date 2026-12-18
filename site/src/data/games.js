@@ -208,6 +208,13 @@ export const games = [
       site: 'VPUniverse',
       url: 'https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/',
       kind: 'Scripted tribute, kept as a shadow game',
+      alt: {
+        title: 'Guardians of the Galaxy (Mod)',
+        version: '1.1.0',
+        authors: 'JoeShmoee',
+        site: 'VPUniverse',
+        url: 'https://vpuniverse.com/files/file/33014-guardians-of-the-galaxy-mod/',
+      },
     },
   },
   {
@@ -226,6 +233,13 @@ export const games = [
       site: 'VPUniverse',
       url: 'https://vpuniverse.com/files/file/6127-guardians-of-the-galaxy/',
       kind: 'Scripted tribute, kept as a shadow game',
+      alt: {
+        title: 'Guardians of the Galaxy (Mod)',
+        version: '1.1.0',
+        authors: 'JoeShmoee',
+        site: 'VPUniverse',
+        url: 'https://vpuniverse.com/files/file/33014-guardians-of-the-galaxy-mod/',
+      },
     },
   },
   {
@@ -581,4 +595,4 @@ export const IMAGE_SIZE = '7,861,174,272';
 
 // the built-in table maps the launcher lists (compat/vpx, less "listed": false and the maps
 // UnSpike switches off itself: kSwitchedOff in engine/vpx/patch_table.cpp)
-export const MAP_COUNT = 32;
+export const MAP_COUNT = 38;
