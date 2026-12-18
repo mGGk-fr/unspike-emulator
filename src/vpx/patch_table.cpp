@@ -48,6 +48,10 @@ std::string describe(const json::Value& m) { return describe_table(m["table"]); 
 bool pad_patched(const Bytes& script) {
     return script.find("PADSPIKE2.vbs") != std::string::npos || script.find("Spike2Vpx.Controller") != std::string::npos;
 }
+// a table UnSpike prepared: prepare_table stamps the prepared copy's script with it (the write below)
+bool unspike_prepared(const Bytes& script) {
+    return script.find("' UnSpike patch: ") != std::string::npos;
+}
 // the table's own release constant, when the map names one (padvpx.py matches_script_release)
 bool release_matches(const Bytes& script, const json::Value& m) {
     const auto& rel = m["table"]["script_version"];
@@ -294,6 +298,11 @@ bool prepare_table(const std::wstring& src, const std::wstring& out_dir, Prepare
                   ? "this is " + ti.describe + ", a table made on another: prepare it with the original download it is made on, " +
                         ti.from_describe + (ti.from_url.empty() ? "" : " (" + ti.from_url + ")")
                   : "this table is already patched for spike2-vpx (it loads PADSPIKE2.vbs): choose the original download";
+        return false;
+    }
+    if (unspike_prepared(script)) {
+        err = "this table is already prepared by UnSpike (its script starts with an ' UnSpike patch:' mark): "
+              "choose the original download";
         return false;
     }
     const BuiltinMap* pick = nullptr;

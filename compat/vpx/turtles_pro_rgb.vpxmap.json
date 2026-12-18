@@ -1,0 +1,1470 @@
+{
+  "dof_only_switches": {
+    "1": 38,
+    "7": 45,
+    "20": 59,
+    "32": 87,
+    "40": 88
+  },
+  "dof_only_solenoids": {
+    "900": [
+      1,
+      0
+    ]
+  },
+  "_": [
+    "UnSpike's own map: turtles_pro_rgb.vpxmap.json, a turtles_pro variant for a hand-modified",
+    "RGB table (listed: false: the launcher never offers it; the table opts in with",
+    "Controller.GameName = \"turtles_pro_rgb\"). The stock map's multi-LED inserts (17 lamp",
+    "groups and the PL_START_EPISODE retrofit) are split here so every R/G/B LED is its own",
+    "number 1000+node*100+index: the controller reports each channel alone, and the table's",
+    "SetRGBLamp sub mixes the colour. Keys gain R, G or B (L1 -> L1R/L1G/L1B; the stock map's",
+    "own L23b is untouched: the suffixes are capitals, no key collides). A group's first",
+    "LED was its number before, so a table that read the head number read R-or-G-or-B, not R:",
+    "the wrong colours a hand-built table chases. detect adds SetRGBLamp: only a script that",
+    "has it matches this map; the original v2.86d table stays on turtles_pro.vpxmap.json.",
+    "From spike2-vpx (MIT, (c) D. Vanderburgh, A. J. Bergh): its turtles_pro.vpxmap.json, which UnSpike's",
+    "patcher (src/vpx/patch_turtles.cpp) and controller (src/vpx/controller.cpp) read compiled in.",
+    "turtles_pro on the same table as turtles_le.vpxmap.json, made from it by tmnt_pro_map.py:",
+    "every switch, coil and LED renumbered by name through the Pro's rig tables. The Pro has no",
+    "van, but its Ninja Pizza Parlor is the same lock with one lower place (LOWER LOCK 1, UPPER",
+    "LOCK 1-3 and both coils), and the table's van kicker plays it (PAD-896).",
+    "PAD-811: the LE card does not start a game in the emulator (rigbatch startcheck: 'no game",
+    "started after three tries'; the Pro passes), so the Pro is what the table plays today.",
+    "turtles_le on Bigus / Cheese3075's 'Teenage Mutant Ninja Turtles (Stern-Data East mash-up)' v2.86d:",
+    "Stern's 2020 TMNT playfield (art, inserts, the Party Wagon, LAIR and APRIL banks) whose rules were",
+    "Data East's 1991 tmnt_104 ROM. The body is the LE's (the van, the van door/lock, one right spinner),",
+    "not the Pro's (no van, an upper shooter lane). This map is what patch_turtles_le.py applies to its",
+    "script, and what padcontroller.py serves. Numbers: switch 1000+id (switch_list.txt), lamp",
+    "1000+node*100+index (led_io.txt), solenoid: the small number under `solenoids`.",
+    "The rig's turtles_le tables carry NO positions (switch_xy absent, device_xy all 0), so every",
+    "match is by the table's object names, their surfaces (which ramp a trigger rides), the Stern art",
+    "under each light, and the table script's own comments. GUESS = wants a look at the machine.",
+    "PAD-1483: the four turtle faces on the plaque over the shooter lane (the Primitive017 sign, image tmntq2) had no light of their own, only the GI on the sign; each is a bulb cloned from flasher16b in that turtle's colour, its glow (BHHI) 4 over the highest point of the sign under the bulb's 50-unit outline. PAD-1489: the sign tilts up to the player, 123 high at the front and 222 at the back, as PAD-1483 had it; a glow far over the sign shows further up the table than its face (parallax), so v1.561.2's 295..234 put Michelangelo's between Donatello's and Raphael's faces (Mike's video, glow 65 px back) and never on his own. Each glow is 4 over the sign and its four flash overlays under its outline"
+  ],
+  "title": "turtles_pro_rgb",
+  "game": "turtles_pro",
+  "listed": false,
+  "detect": [
+    "tmnt_104",
+    "Bigus / Cheese3075",
+    "SetRGBLamp"
+  ],
+  "patcher": "patch_turtles_le.py",
+  "model": "Pro",
+  "output": "Teenage Mutant Ninja Turtles (Stern-Data East mash-up) v2.86d (UnSpike RGB).vpx",
+  "table": {
+    "name": "Teenage Mutant Ninja Turtles (Stern-Data East mash-up) v2.86d",
+    "by": "Bigus / Cheese3075",
+    "where": "VPUniverse",
+    "url": "https://vpuniverse.com/files/file/22296-teenage-mutant-ninja-turtles-stern-data-east-remix-v286-table/"
+  },
+  "game_on": {
+    "_": "a synthetic solenoid for core.vbs's GameOnSolenoid (UseSolenoids=2, fast flips): ON while the flipper coils' board rules are armed",
+    "number": 40,
+    "coils": [
+      [
+        8,
+        5
+      ],
+      [
+        8,
+        0
+      ]
+    ]
+  },
+  "cabinet": {
+    "start": 1036,
+    "launch": 1034,
+    "tilt": 1038,
+    "slam": 1045,
+    "left_flipper": 1065,
+    "right_flipper": 1064,
+    "up_left_flipper": 1067,
+    "coin_door_interlock": 1033
+  },
+  "switch_rewrite": {
+    "7": 45,
+    "_": "the table's old Data East number -> Spike 2 switch id where the number names ONE thing (0 = no Stern switch: the edge is dropped). Shared numbers (20, 32, 40, 49, 50) go by object below. 21/22 are Data East's left/right slingshot: this table's slings send no number (switch_extra adds the Stern ones), but a DOF config may fire the sling toys on W21/W22 rather than S20/S21, so DOF hears them from the Stern slings (PAD-1116).",
+    "10": 0,
+    "11": 0,
+    "12": 0,
+    "13": 0,
+    "14": 68,
+    "17": 57,
+    "18": 61,
+    "19": 60,
+    "21": 70,
+    "22": 69,
+    "23": 0,
+    "25": 0,
+    "26": 62,
+    "27": 62,
+    "28": 62,
+    "29": 62,
+    "30": 48,
+    "31": 0,
+    "33": 49,
+    "34": 46,
+    "35": 79,
+    "36": 63,
+    "37": 63,
+    "38": 63,
+    "39": 92,
+    "41": 0,
+    "46": 91,
+    "47": 90,
+    "48": 89,
+    "55": 80,
+    "56": 55
+  },
+  "switch_by_object": {
+    "_": "every switch edge, by the table object whose event sub sends it (the patcher rewrites by this first)",
+    "sw14": 68,
+    "sw17": 57,
+    "sw20a": 58,
+    "sw18": 61,
+    "sw20": 59,
+    "sw19": 60,
+    "Bumper3": 89,
+    "Bumper1": 90,
+    "Bumper2": 91,
+    "t26": 62,
+    "t27": 62,
+    "t28": 62,
+    "t29": 62,
+    "DoubleTarget1": 62,
+    "DoubleTarget2": 62,
+    "DoubleTarget3": 62,
+    "DoubleTarget4": 62,
+    "t36": 63,
+    "t37": 63,
+    "t38": 63,
+    "DoubleTarget8": 63,
+    "DoubleTarget9": 63,
+    "t30": 48,
+    "t33": 49,
+    "t34": 46,
+    "t35": 79,
+    "t39": 92,
+    "t49a": 83,
+    "t32": 84,
+    "t49": 0,
+    "t55": 80,
+    "t25": 0,
+    "t24": 0,
+    "sw50": 85,
+    "sw50a": 81,
+    "sw56": 55,
+    "sw32": 87,
+    "sw40": 88,
+    "sw31": 0,
+    "sw40a": 47,
+    "sw41": 0,
+    "SewerUpKick": 0,
+    "Drain": 0,
+    "BallRelease": 0,
+    "BallRelease2": 0,
+    "BallRelease3": 0,
+    "CreatBalls": 0,
+    "_why": {
+      "t26..t29": "the LAIR standups (lights l26..l29 sit on the L-A-I-R letters); the machine reads the bank as ONE switch",
+      "t36..t38": "the APRIL standups (only three on the table for five letters); ONE switch on the machine",
+      "t30, t33": "the targets either side of the left ramp mouth, each under a DIMENSION X insert (LEFT RAMP LEFT/RIGHT X)",
+      "t34": "the standup below the center ramp mouth (GUESS)",
+      "t35, t39": "the targets under the bottom and the upper-left pop (GUESS which is upper/lower by height)",
+      "t49a, t32": "the two top-lane rollovers under TOP LANE LEFT / RIGHT (l49a, l32)",
+      "t49": "the rollover at the top of the loop lane: the loop is already counted by sw50",
+      "t55": "the floor rollover at the top-left of the orbit",
+      "t25": "the LAIR lane behind the LAIR bank: the shot goes in under the upper flipper and rolls down it to the left inlane; no switch of its own on the Pro, its post holds the ball on LOWER LOCK 1 (lair_lane)",
+      "sw50": "the lane right of the pops, under the FOOT COMBO 2 LOOP insert (l22a): CENTER LOOP (GUESS)",
+      "sw50a": "the right orbit lane with the spinner and the ROCKSTEADY / TRAINING / WEAPON inserts",
+      "sw32": "rides Ramp008, the wire that returns a made left ramp to the left inlane",
+      "sw40": "rides Ramp009 (center ramp) at its top, before it drops onto the return",
+      "sw31": "rides Ramp009 midway: the exit opto (sw40) says it",
+      "sw40a": "rides Ramp011 (the ramp from the right that crosses the top to the left): RIGHT RAMP ENTER while held, RAMP RIGHT EXIT 400 ms later (the patcher adds it)",
+      "sw41": "the van kicker (the Pro's Ninja Pizza Parlor): a ball goes into the lock's upper section (switch_holds.van_upper), UPPER LOCK drops it to the lower (switch_holds.van)"
+    }
+  },
+  "switch_holds": {
+    "_": "switches held while a ball sits somewhere (cvpmBallStack serves them); the lock has two sections (PAD-896): a ball shot in rests in van_upper (UPPER LOCK 1..3) until the UPPER LOCK coil drops it into van (LOWER LOCK), which the LOWER LOCK coil lets out",
+    "trough": [
+      77,
+      76,
+      75,
+      74,
+      73,
+      72,
+      78
+    ],
+    "van": [
+      50
+    ],
+    "van_upper": [
+      51,
+      52,
+      53
+    ]
+  },
+  "van_exit": {
+    "_": "where the Pro's lock lets its balls out: the top of the left orbit lane, not down the middle out of the van (the table's sw41). They roll down the orbit to the upper left flipper, which the game holds up in Ninja Pizza Multiball so they spill onto the pizza disc and its magnet (PAD-1952). A hidden kicker cloned from `clone`, never catching a ball",
+    "name": "PadVanExit",
+    "clone": "Kicker7",
+    "at": [
+      75,
+      320
+    ],
+    "kick": [
+      180,
+      1
+    ]
+  },
+  "lair_lane": {
+    "_": "the Pro's LAIR shot goes in UNDER the upper flipper and rolls DOWN this lane onto LOWER LOCK 1, where the LOWER LOCK post holds it: the game holds it ~1.7 s (~7-10 s when it starts Training), drops the post, and the ball rolls on to the left flipper (PAD-1268, emulator). A ball crossing `trigger` going down arms `post`, a hidden kicker cloned below it that catches the ball, makes LOWER LOCK 1 (it shares bsVan's count) and kicks it on down on the LOWER LOCK coil; a ball coming up the lane from the inlane rolls on. The left orbit's rail hooks above the lane and hands its balls to the upper flipper, not into the lane",
+    "trigger": "t25",
+    "post": {
+      "name": "PadLairPost",
+      "clone": "Kicker7",
+      "at": [
+        65,
+        1215
+      ],
+      "why": "mid-lane (wires Ramp026 x 24, Ramp020 x 107), 50 below t25 (y 1105-1165), above the lane's foot (y ~1320)"
+    }
+  },
+  "switch_extra": {
+    "_": "edges the Data East script never sent, added by the patcher in the named sub",
+    "LeftSlingShot_Slingshot": 70,
+    "RightSlingShot_Slingshot": 69,
+    "portalentre_hit": 86,
+    "Trigger001_hit": 0,
+    "sw40a_Hit": 82
+  },
+  "switch_fakes": {
+    "_": "mechs the table has no object for: none on this title (no motor end stops in its switch table)"
+  },
+  "solenoid_max": 68,
+  "solenoids": {
+    "_": [
+      "Spike 2 coil [node, index] -> the SMALL number the table script sees it as (core.vbs indexes",
+      "SolCallback(68) and friends by it); the flippers keep core.vbs's own Consts (sLRFlipper 46,",
+      "sLLFlipper 48, sULFlipper 36). device_xy.txt group 6 = node 8, group 7 = node 9 (group_node.txt).",
+      "`dof`: the number DOF hears the coil as - Data East's tmnt_104 solenoid, which the table's DOF",
+      "config is keyed on (KickBallToLane 2, SolAutofire 4, SewerUpKick 7, pops 17-19, slings 20-21;",
+      "PAD-896); null = Data East had no such coil, nothing sent. The flippers keep core.vbs's 46/48."
+    ],
+    "1": {
+      "coil": [
+        8,
+        1
+      ],
+      "name": "TROUGH",
+      "callback": "bsTrough.SolOut",
+      "dof": 2
+    },
+    "2": {
+      "coil": [
+        8,
+        4
+      ],
+      "name": "AUTO PLUNGER",
+      "callback": "SolAutofire",
+      "dof": 4
+    },
+    "3": {
+      "coil": [
+        8,
+        7
+      ],
+      "name": "LOWER LOCK",
+      "callback": "PadVanOut",
+      "dof": 7
+    },
+    "4": {
+      "coil": [
+        8,
+        8
+      ],
+      "name": "UPPER LOCK",
+      "callback": "PadVanDrop",
+      "dof": null
+    },
+    "8": {
+      "coil": [
+        9,
+        6
+      ],
+      "name": "PIZZA MAGNET",
+      "callback": "PadPizzaMagnet",
+      "dof": null,
+      "_": "the magnet under the pizza disc: the game holds it (255 for 1200 ms, then 128) to keep balls on the spinning disc in its pizza features (PAD-420); PadPizzaMagnet switches a cvpmMagnet on PizzaTrigger and keeps the balls it holds off the turntable (PAD-1950)"
+    },
+    "9": {
+      "coil": [
+        9,
+        1
+      ],
+      "name": "UP POST",
+      "callback": null,
+      "dof": null
+    },
+    "11": {
+      "coil": [
+        9,
+        2
+      ],
+      "name": "LEFT POP BUMPER",
+      "callback": null,
+      "dof": 18
+    },
+    "12": {
+      "coil": [
+        9,
+        3
+      ],
+      "name": "RIGHT POP BUMPER",
+      "callback": null,
+      "dof": 17
+    },
+    "13": {
+      "coil": [
+        9,
+        4
+      ],
+      "name": "BOTTOM POP BUMPER",
+      "callback": null,
+      "dof": 19
+    },
+    "14": {
+      "coil": [
+        8,
+        2
+      ],
+      "name": "RIGHT SLINGSHOT",
+      "callback": null,
+      "dof": 21
+    },
+    "15": {
+      "coil": [
+        8,
+        3
+      ],
+      "name": "LEFT SLINGSHOT",
+      "callback": null,
+      "dof": 20
+    },
+    "46": {
+      "coil": [
+        8,
+        0
+      ],
+      "name": "RIGHT FLIPPER",
+      "callback": "SolRFlipper"
+    },
+    "48": {
+      "coil": [
+        8,
+        5
+      ],
+      "name": "LEFT FLIPPER",
+      "callback": "SolLFlipper"
+    },
+    "36": {
+      "coil": [
+        8,
+        6
+      ],
+      "name": "UPPER LEFT FLIPPER",
+      "callback": "SolULFlipper",
+      "flipper": "LeftFlipper1",
+      "dof": null,
+      "_": "the game fires it with the left flipper button, and on the Pro holds it up by itself so the balls it lets down the left orbit spill onto the pizza disc and its magnet; the table's left flipper coil moved LeftFlipper1 too and this coil drove nothing, so it never stayed up (PAD-1952). MEASURED on the emulator (PAD-1952, turtles_pro 1.59, coil probe): a ball shot into the lock started the Pizza Parlor, and the game dropped it with UPPER LOCK, held this coil at 48/255 for 6 s, turned PIZZA MAGNET on and let the ball out with LOWER LOCK 0.6 s after the flipper went up"
+    },
+    "16": {
+      "coil": [
+        9,
+        5
+      ],
+      "name": "PIZZA MOTOR",
+      "callback": "PadPizzaMotor",
+      "dof": 22,
+      "_": "the Pro's spinning pizza disc is this coil (the LE's is two LED channels, SPIN DISC CW / CCW, which the Pro has none of); the game commands it again every ~2.25 s while it turns (PAD-896, emulator: Ninja Pizza Multiball), so PadPizzaMotor spins the table's disc until 3 s pass without one. Data East span its disc on 22"
+    }
+  },
+  "lamps": {
+    "_": "table light -> Spike 2 LEDs [node, index] (several = an RGB insert: lit when any is). Matched by the Stern art under each light.",
+    "L1R": {
+      "leds": [
+        [
+          8,
+          40
+        ]
+      ],
+      "name": "APRIL (lower right arrow) R"
+    },
+    "L1G": {
+      "leds": [
+        [
+          8,
+          41
+        ]
+      ],
+      "name": "APRIL (lower right arrow) G"
+    },
+    "L1B": {
+      "leds": [
+        [
+          8,
+          42
+        ]
+      ],
+      "name": "APRIL (lower right arrow) B"
+    },
+    "L24aR": {
+      "leds": [
+        [
+          8,
+          40
+        ]
+      ],
+      "name": "APRIL (APRIL HURRY UP disc, GUESS: shares the APRIL insert) R"
+    },
+    "L24aG": {
+      "leds": [
+        [
+          8,
+          41
+        ]
+      ],
+      "name": "APRIL (APRIL HURRY UP disc, GUESS: shares the APRIL insert) G"
+    },
+    "L24aB": {
+      "leds": [
+        [
+          8,
+          42
+        ]
+      ],
+      "name": "APRIL (APRIL HURRY UP disc, GUESS: shares the APRIL insert) B"
+    },
+    "L2R": {
+      "leds": [
+        [
+          9,
+          8
+        ]
+      ],
+      "name": "SPLINTER R"
+    },
+    "L2G": {
+      "leds": [
+        [
+          9,
+          9
+        ]
+      ],
+      "name": "SPLINTER G"
+    },
+    "L2B": {
+      "leds": [
+        [
+          9,
+          10
+        ]
+      ],
+      "name": "SPLINTER B"
+    },
+    "L4": {
+      "leds": [
+        [
+          9,
+          11
+        ]
+      ],
+      "name": "JACKPOTO GRANDE"
+    },
+    "L5": {
+      "leds": [
+        [
+          9,
+          12
+        ]
+      ],
+      "name": "TRAINING"
+    },
+    "L6R": {
+      "leds": [
+        [
+          9,
+          13
+        ]
+      ],
+      "name": "LEONARDO R"
+    },
+    "L6G": {
+      "leds": [
+        [
+          9,
+          14
+        ]
+      ],
+      "name": "LEONARDO G"
+    },
+    "L6B": {
+      "leds": [
+        [
+          9,
+          15
+        ]
+      ],
+      "name": "LEONARDO B"
+    },
+    "L7": {
+      "leds": [
+        [
+          8,
+          18
+        ]
+      ],
+      "name": "EPISODE 1 (GUESS order)"
+    },
+    "L7a": {
+      "leds": [
+        [
+          8,
+          8
+        ]
+      ],
+      "name": "EPISODE 2 (GUESS order)"
+    },
+    "L16": {
+      "leds": [
+        [
+          8,
+          17
+        ]
+      ],
+      "name": "EPISODE 3 (GUESS order)"
+    },
+    "L16a": {
+      "leds": [
+        [
+          8,
+          16
+        ]
+      ],
+      "name": "EPISODE 4 (GUESS order)"
+    },
+    "L42": {
+      "leds": [
+        [
+          9,
+          53
+        ]
+      ],
+      "name": "EPISODE 5 (GUESS order)"
+    },
+    "L42a": {
+      "leds": [
+        [
+          8,
+          10
+        ]
+      ],
+      "name": "EPISODE 6 (GUESS order)"
+    },
+    "L41": {
+      "leds": [
+        [
+          8,
+          20
+        ]
+      ],
+      "name": "EPISODE 7 (GUESS order)"
+    },
+    "L41a": {
+      "leds": [
+        [
+          8,
+          19
+        ]
+      ],
+      "name": "EPISODE 8 (GUESS order)"
+    },
+    "L8": {
+      "leds": [
+        [
+          8,
+          14
+        ]
+      ],
+      "name": "SHOOT AGAIN"
+    },
+    "L17": {
+      "leds": [
+        [
+          8,
+          3
+        ]
+      ],
+      "name": "LEFT OUTLANE"
+    },
+    "L20aR": {
+      "leds": [
+        [
+          8,
+          4
+        ]
+      ],
+      "name": "LEFT RETURN LANE LEFT R"
+    },
+    "L20aG": {
+      "leds": [
+        [
+          8,
+          5
+        ]
+      ],
+      "name": "LEFT RETURN LANE LEFT G"
+    },
+    "L20aB": {
+      "leds": [
+        [
+          8,
+          6
+        ]
+      ],
+      "name": "LEFT RETURN LANE LEFT B"
+    },
+    "L18": {
+      "leds": [
+        [
+          9,
+          20
+        ]
+      ],
+      "name": "LEFT RETURN LANE RIGHT"
+    },
+    "L20R": {
+      "leds": [
+        [
+          8,
+          55
+        ]
+      ],
+      "name": "RIGHT RETURN LANE R"
+    },
+    "L20G": {
+      "leds": [
+        [
+          8,
+          56
+        ]
+      ],
+      "name": "RIGHT RETURN LANE G"
+    },
+    "L20B": {
+      "leds": [
+        [
+          8,
+          57
+        ]
+      ],
+      "name": "RIGHT RETURN LANE B"
+    },
+    "L19": {
+      "leds": [
+        [
+          8,
+          58
+        ]
+      ],
+      "name": "RIGHT OUTLANE"
+    },
+    "L21": {
+      "leds": [
+        [
+          8,
+          24
+        ]
+      ],
+      "name": "FOOT COMBO 1 (GUESS order)"
+    },
+    "L22": {
+      "leds": [
+        [
+          8,
+          32
+        ]
+      ],
+      "name": "FOOT COMBO 2 (GUESS order)"
+    },
+    "L53": {
+      "leds": [
+        [
+          8,
+          33
+        ]
+      ],
+      "name": "FOOT COMBO 3 (GUESS order)"
+    },
+    "L22a": {
+      "leds": [
+        [
+          9,
+          43
+        ]
+      ],
+      "name": "FOOT COMBO 2 LOOP"
+    },
+    "L23R": {
+      "leds": [
+        [
+          8,
+          21
+        ]
+      ],
+      "name": "SHREDDER R"
+    },
+    "L23G": {
+      "leds": [
+        [
+          8,
+          22
+        ]
+      ],
+      "name": "SHREDDER G"
+    },
+    "L23B": {
+      "leds": [
+        [
+          8,
+          23
+        ]
+      ],
+      "name": "SHREDDER B"
+    },
+    "L23aR": {
+      "leds": [
+        [
+          9,
+          22
+        ]
+      ],
+      "name": "RAPHAEL (left ramp arrow) R"
+    },
+    "L23aG": {
+      "leds": [
+        [
+          9,
+          23
+        ]
+      ],
+      "name": "RAPHAEL (left ramp arrow) G"
+    },
+    "L23aB": {
+      "leds": [
+        [
+          9,
+          24
+        ]
+      ],
+      "name": "RAPHAEL (left ramp arrow) B"
+    },
+    "L23bR": {
+      "leds": [
+        [
+          8,
+          29
+        ]
+      ],
+      "name": "DONATELLO R"
+    },
+    "L23bG": {
+      "leds": [
+        [
+          8,
+          30
+        ]
+      ],
+      "name": "DONATELLO G"
+    },
+    "L23bB": {
+      "leds": [
+        [
+          8,
+          31
+        ]
+      ],
+      "name": "DONATELLO B"
+    },
+    "L24": {
+      "leds": [
+        [
+          9,
+          30
+        ]
+      ],
+      "name": "LEFT RAMP FLASH (GUESS: the red dome beside the left ramp)"
+    },
+    "L26": {
+      "leds": [
+        [
+          9,
+          16
+        ]
+      ],
+      "name": "(L)AIR"
+    },
+    "L27": {
+      "leds": [
+        [
+          9,
+          17
+        ]
+      ],
+      "name": "L(A)IR"
+    },
+    "L28": {
+      "leds": [
+        [
+          9,
+          18
+        ]
+      ],
+      "name": "LA(I)R"
+    },
+    "L29": {
+      "leds": [
+        [
+          9,
+          19
+        ]
+      ],
+      "name": "LAI(R)"
+    },
+    "L30": {
+      "leds": [
+        [
+          9,
+          21
+        ]
+      ],
+      "name": "LEFT RAMP LEFT X"
+    },
+    "L33": {
+      "leds": [
+        [
+          9,
+          25
+        ]
+      ],
+      "name": "LEFT RAMP RIGHT X"
+    },
+    "L49a": {
+      "leds": [
+        [
+          9,
+          38
+        ]
+      ],
+      "name": "TOP LANE LEFT"
+    },
+    "L32": {
+      "leds": [
+        [
+          9,
+          39
+        ]
+      ],
+      "name": "TOP LANE RIGHT"
+    },
+    "L36": {
+      "leds": [
+        [
+          8,
+          47
+        ]
+      ],
+      "name": "(A)PRIL"
+    },
+    "L37": {
+      "leds": [
+        [
+          8,
+          46
+        ]
+      ],
+      "name": "A(P)RIL"
+    },
+    "L38": {
+      "leds": [
+        [
+          8,
+          45
+        ]
+      ],
+      "name": "AP(R)IL"
+    },
+    "L34": {
+      "leds": [
+        [
+          8,
+          44
+        ]
+      ],
+      "name": "APR(I)L"
+    },
+    "L35": {
+      "leds": [
+        [
+          8,
+          43
+        ]
+      ],
+      "name": "APRI(L)"
+    },
+    "L34a": {
+      "leds": [
+        [
+          8,
+          27
+        ]
+      ],
+      "name": "ADD TIME"
+    },
+    "L35a": {
+      "leds": [
+        [
+          9,
+          29
+        ]
+      ],
+      "name": "2X PLAYFIELD"
+    },
+    "L51R": {
+      "leds": [
+        [
+          9,
+          44
+        ]
+      ],
+      "name": "MONDO JACKPOT R"
+    },
+    "L51G": {
+      "leds": [
+        [
+          9,
+          45
+        ]
+      ],
+      "name": "MONDO JACKPOT G"
+    },
+    "L51B": {
+      "leds": [
+        [
+          9,
+          46
+        ]
+      ],
+      "name": "MONDO JACKPOT B"
+    },
+    "L52R": {
+      "leds": [
+        [
+          9,
+          40
+        ]
+      ],
+      "name": "KRANG R"
+    },
+    "L52G": {
+      "leds": [
+        [
+          9,
+          41
+        ]
+      ],
+      "name": "KRANG G"
+    },
+    "L52B": {
+      "leds": [
+        [
+          9,
+          42
+        ]
+      ],
+      "name": "KRANG B"
+    },
+    "L50R": {
+      "leds": [
+        [
+          8,
+          48
+        ]
+      ],
+      "name": "ROCKSTEADY (right orbit) R"
+    },
+    "L50G": {
+      "leds": [
+        [
+          8,
+          49
+        ]
+      ],
+      "name": "ROCKSTEADY (right orbit) G"
+    },
+    "L50B": {
+      "leds": [
+        [
+          8,
+          50
+        ]
+      ],
+      "name": "ROCKSTEADY (right orbit) B"
+    },
+    "L56": {
+      "leds": [
+        [
+          8,
+          51
+        ]
+      ],
+      "name": "RIGHT ORBIT TRAINING"
+    },
+    "L49R": {
+      "leds": [
+        [
+          8,
+          52
+        ]
+      ],
+      "name": "RIGHT ORBIT WEAPON R"
+    },
+    "L49G": {
+      "leds": [
+        [
+          8,
+          53
+        ]
+      ],
+      "name": "RIGHT ORBIT WEAPON G"
+    },
+    "L49B": {
+      "leds": [
+        [
+          8,
+          54
+        ]
+      ],
+      "name": "RIGHT ORBIT WEAPON B"
+    },
+    "L61R": {
+      "leds": [
+        [
+          9,
+          55
+        ]
+      ],
+      "name": "BEBOP (left orbit) R"
+    },
+    "L61G": {
+      "leds": [
+        [
+          9,
+          56
+        ]
+      ],
+      "name": "BEBOP (left orbit) G"
+    },
+    "L61B": {
+      "leds": [
+        [
+          9,
+          57
+        ]
+      ],
+      "name": "BEBOP (left orbit) B"
+    },
+    "L57": {
+      "leds": [
+        [
+          9,
+          58
+        ]
+      ],
+      "name": "LEFT ORBIT TRAINING"
+    },
+    "L55R": {
+      "leds": [
+        [
+          9,
+          59
+        ]
+      ],
+      "name": "LEFT ORBIT WEAPON R"
+    },
+    "L55G": {
+      "leds": [
+        [
+          9,
+          60
+        ]
+      ],
+      "name": "LEFT ORBIT WEAPON G"
+    },
+    "L55B": {
+      "leds": [
+        [
+          9,
+          61
+        ]
+      ],
+      "name": "LEFT ORBIT WEAPON B"
+    },
+    "L56a": {
+      "leds": [
+        [
+          8,
+          25
+        ]
+      ],
+      "name": "TURTLE POWER MULTIBALL"
+    },
+    "L58": {
+      "leds": [
+        [
+          8,
+          28
+        ]
+      ],
+      "name": "COWABUNGA DUDE FLASH"
+    },
+    "L58a": {
+      "leds": [
+        [
+          9,
+          36
+        ]
+      ],
+      "name": "NINJA PIZZA PARLOR"
+    },
+    "L59R": {
+      "leds": [
+        [
+          9,
+          32
+        ]
+      ],
+      "name": "MICHAEL (van arrow) R"
+    },
+    "L59G": {
+      "leds": [
+        [
+          9,
+          33
+        ]
+      ],
+      "name": "MICHAEL (van arrow) G"
+    },
+    "L59B": {
+      "leds": [
+        [
+          9,
+          34
+        ]
+      ],
+      "name": "MICHAEL (van arrow) B"
+    },
+    "L59aR": {
+      "leds": [
+        [
+          8,
+          11
+        ]
+      ],
+      "name": "TEAM UP R"
+    },
+    "L59aG": {
+      "leds": [
+        [
+          8,
+          12
+        ]
+      ],
+      "name": "TEAM UP G"
+    },
+    "L59aB": {
+      "leds": [
+        [
+          8,
+          13
+        ]
+      ],
+      "name": "TEAM UP B"
+    },
+    "L60": {
+      "leds": [
+        [
+          9,
+          35
+        ]
+      ],
+      "name": "EXTRA BALL"
+    }
+  },
+  "lamp_flasher_numbers": {
+    "_": "the old lamp numbers the table's LampFlasher sub reads (flasher domes and insert caps) -> the Stern lamp number now behind them; matched by the dome's place (GUESS) or, for an insert cap, the insert's own LED. 7, 41, 16 and 42 are the turtle sign's lit overlays (Flash7 Leonardo, Flash41 Donatello, Flash16 Raphael, Flash42 Michelangelo, each the sign's mesh with one square lit): each follows its TURTLE LED, 8/62..59 (PAD-1870: before, all four followed one guessed LED and no single turtle lit) The ramp signs' domes (PAD-1914, Mike): the clear dome by TRAINING follows its RAMP TRAINING LED, 32 (Flasherlit6, left sign) 9/49 and 39 (Flasherlit9, right sign) 9/62. Each block reads two old numbers, so the dome still flashes with the flash its other number follows. The orbit domes (PAD-1963, Mike): 61 (the left orbit's flasher15 / Flasherlit2) is LEFT ORBIT FLASH 9/47 and 24 (flasher004 / flasher20 at the top of the right orbit) RIGHT ORBIT FLASH 8/63, the same wires as the LE's UPPER FLIPPER FLASH and RIGHT SPINNER FLASH. Before, 61 followed UPPER FLIPPER FLASH 8/9, so neither orbit flash lit anything",
+    "61": 1947,
+    "58": 1937,
+    "59": 1937,
+    "60": 1937,
+    "7": 1862,
+    "41": 1861,
+    "42": 1859,
+    "16": 1860,
+    "24": 1863,
+    "39": 1962,
+    "22": 1839,
+    "40": 1839,
+    "21": 1930,
+    "31": 1930,
+    "23": 1807,
+    "32": 1949,
+    "_names": {
+      "1949": "LEFT RAMP TRAINING (Flasherlit6, the left sign's clear dome)",
+      "1962": "RIGHT RAMP TRAINING (Flasherlit9, the right sign's clear dome)",
+      "1947": "LEFT ORBIT FLASH (flasher15 / flasher15a / Flasherlit2, the left orbit's dome)",
+      "1937": "VAN FLASH (flasher001, top left above the van)",
+      "1863": "RIGHT ORBIT FLASH (flasher004 / flasher20 at the top of the right orbit; flasher16 / 16a / 16b / Flasherlit001 beside its inserts)",
+      "1839": "RIGHT RAMP FLASH (flasher003 / flasher19)",
+      "1930": "LEFT RAMP FLASH (flasher005 / flasher18 at the left ramp)",
+      "1807": "LAIR FLASH (flasher002 / flasher17, upper left)"
+    }
+  },
+  "lamp_flasher_objects": {
+    "_": "flasher objects taken out of the LampFlasher block they shared and lit by their own LED (PAD-1963, Mike): Data East's lamp 61 lit the domes on both orbits together. The ones beside the right orbit's inserts follow RIGHT ORBIT FLASH 8/63, as the flasher at the top of that orbit does; the left orbit's keep lamp 61's LED, 9/47",
+    "flasher16": 1863,
+    "flasher16a": 1863,
+    "flasher16b": 1863,
+    "Flasherlit001": 1863
+  },
+  "gi_leds": {
+    "_": "the GI strings: the table's SolGi (GI off when Enabled) follows these, lit when any is",
+    "leds": [
+      [
+        8,
+        0
+      ],
+      [
+        8,
+        1
+      ],
+      [
+        8,
+        2
+      ],
+      [
+        9,
+        0
+      ],
+      [
+        9,
+        1
+      ],
+      [
+        9,
+        2
+      ]
+    ]
+  },
+  "retrofit_lights": {
+    "_": "Stern inserts with no table light: a new Light cloned from `clone` (a light's own `clone` wins), placed at [x, y]; its `fields` (VPX tag -> value) give it a look of its own",
+    "clone": "l58a",
+    "lights": {
+      "PL_START_EPISODE_R": {
+        "leds": [
+          [
+            9,
+            26
+          ]
+        ],
+        "at": [
+          381,
+          678
+        ]
+      },
+      "PL_START_EPISODE_G": {
+        "leds": [
+          [
+            9,
+            27
+          ]
+        ],
+        "at": [
+          381,
+          678
+        ]
+      },
+      "PL_START_EPISODE_B": {
+        "leds": [
+          [
+            9,
+            28
+          ]
+        ],
+        "at": [
+          381,
+          678
+        ]
+      }
+    }
+  },
+  "lit_overlays": {
+    "_": "copies of a primitive cut to part of its picture (uv: u0, v0, u1, v1), lift over its face, drawn additively and unlit, not static, hidden until its LED lights. PAD-1914 (Mike): each ramp sign's clear dome by TRAINING (Flasherlit6 on the left sign, Flasherlit9 on the right) glows with its RAMP TRAINING LED. The table's own flash for those domes (lamp_flasher_numbers 32, 39) barely shows on a clear dome, and v1.720.14 lit the sign's TRAINING half instead of the dome",
+    "PadDomeTrainingLeft": {
+      "leds": [
+        [
+          9,
+          49
+        ]
+      ],
+      "name": "LEFT RAMP TRAINING (the left ramp sign's clear dome)",
+      "clone": "Flasherlit6",
+      "uv": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "lift": 0.05
+    },
+    "PadDomeTrainingRight": {
+      "leds": [
+        [
+          9,
+          62
+        ]
+      ],
+      "name": "RIGHT RAMP TRAINING (the right ramp sign's clear dome)",
+      "clone": "Flasherlit9",
+      "uv": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "lift": 0.05
+    }
+  },
+  "retrofit_triggers": {
+    "_": "switches the table has no object for: a Trigger cloned from `clone` (invisible, on the playfield), placed at [x, y]; `switch` is held while a ball sits on it",
+    "PadUpperShooter": {
+      "clone": "sw14",
+      "at": [
+        918,
+        1100
+      ],
+      "switch": 66,
+      "why": "UPPER SHOOTER LANE, high in the shooter lane below the wire (Ramp019): the game keeps the turtle select open, turtles cycling, until the launched ball crosses it (PAD-897)"
+    }
+  },
+  "retrofit_timers": {
+    "_": "PadTestTimer feeds %TEMP%\\padvpx_keys.txt to the table's key handlers: scripted keys for a test run",
+    "PadTestTimer": {
+      "clone": "DiscsTimer",
+      "interval_ms": 100
+    }
+  },
+  "unmapped": {
+    "_": "table objects / machine parts with no counterpart, left as they were but never driven",
+    "lights": {
+      "L3": "white starburst disc under Shredder: no LED named for it",
+      "L25": "white starburst disc left of the LAIR bank: no LED named for it",
+      "L32a": "'ZORYNE'-style arrow above the upper flipper: no matching LED",
+      "flasher9, flasher10, flasherl11..15, l43..l48 (+a)": "backbox / Mystery X apron flashers on DE lamps 9..15, 43..48: left on their old numbers (dark)",
+      "light12, Light001, Flasher11a, Flasher12a": "driven by the table script itself (bumper, van door, sling hits)"
+    },
+    "_pro_has_no_glider": "the Pro card has no glider: no RAMP GLIDER LEDs, no GLIDER DIVERTER SERVO, no GLIDER LOCK OPTO (its 9/50 and 9/63 are unused, switch 91 is the TILT PENDULUM); those are the LE's",
+    "stern_leds_without_light": [
+      "PIZZA SLICE 8/26",
+      "PIZZA TOPPING 9/6",
+      "POP FLASH 9/7",
+      "PIZZA FLASH LEFT/RIGHT 8/37,38",
+      "UPPER FLIPPER FLASH 8/9",
+      "RIGHT SLING FLASH 8/15",
+      "WEAPON RGB 8/34..36",
+      "FINAL BATTLE 9/54",
+      "EPISODE lights order is a GUESS"
+    ],
+    "stern_switches_without_object": {
+      "54": "UP LEFT FLIPPER EOS",
+      "56": "LEFT FLIPPER EOS",
+      "71": "RIGHT FLIPPER EOS"
+    },
+    "coils_without_object": [
+      "VAN DOOR 9/7",
+      "VAN DIVERTER 9/8",
+      "UP POST 9/1"
+    ]
+  },
+  "repatch": [
+    {
+      "absent": "' PAD: a lock step the timer queue lost is taken within a second, not at the next lock coil",
+      "why": "a ball can stay hidden in its lock after a game and come out as an extra ball in the next game's multiball",
+      "since": "PAD-1963: a ball never stays hidden in the lock after a game"
+    },
+    {
+      "absent": "' PAD: the flashers on each orbit follow that orbit's own flash LED",
+      "why": "the flashers beside the right orbit's inserts flash with the wrong light",
+      "since": "PAD-1963: each orbit's flashers follow that orbit's flash LED"
+    },
+    {
+      "absent": "' PAD: the upper left flipper follows its own coil, which the game can hold up by itself",
+      "why": "the lock lets its balls out down the middle and the upper left flipper never stays up by itself, so they miss the pizza disc",
+      "since": "PAD-1952: the upper left flipper follows its own coil"
+    },
+    {
+      "absent": "' PAD: the pizza disc's magnet holds balls while the game holds PIZZA MAGNET",
+      "why": "balls roll straight off the pizza disc when the game turns its magnet on",
+      "since": "PAD-1950: the pizza disc's magnet holds balls on the spinning disc"
+    },
+    {
+      "absent": "' PAD: the ramp signs' clear domes flash for Training",
+      "why": "the ramp signs' domes stay dark through Training modes",
+      "since": "PAD-1914: the ramp signs' domes flash for Training (and the LE's Glider)"
+    },
+    {
+      "absent": "' PAD: each turtle's square on the sign lights from its own LED",
+      "why": "the turtle sign never lights the turtle being picked, only a small glow over Leonardo",
+      "since": "PAD-1870: each turtle's square on the sign lights"
+    },
+    {
+      "absent": "' PAD: closing the table stops the game, its backglass and DOF",
+      "why": "closing it leaves the cabinet's DOF lights on as the game left them, even with Visual Pinball closed",
+      "since": "PAD-1489: closing the table stops the game, its backglass and DOF"
+    },
+    {
+      "absent": "' PAD: the plunger key is the table's own plunger, the lockbar key the Action button (launch)",
+      "why": "pulling its plunger fires the auto plunger at once instead of launching the ball",
+      "since": "PAD-1281: the plunger key is the table's own plunger, the lockbar key the Action button"
+    },
+    {
+      "absent": "Sub PadLairDisarm",
+      "why": "its LAIR shot rolls past the post instead of stopping on it, so the game never counts it",
+      "since": "PAD-1268: the LAIR ball rolls down its lane onto the LOWER LOCK post"
+    },
+    {
+      "absent": "Sub PadVanRollIn(place)",
+      "why": "its lock can stop lighting and call UPPER LOCK and LOWER LOCK a device malfunction",
+      "since": "PAD-1116: the lock empties when the game holds its post"
+    },
+    {
+      "absent": "Sub PadUpperShooter_Hit",
+      "why": "the turtle select keeps cycling after the ball is launched",
+      "since": "PAD-897: the shooter lane's upper switch ends the turtle select"
+    }
+  ],
+  "preferred": true,
+  "patcher_takes_map": true
+}
