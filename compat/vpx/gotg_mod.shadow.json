@@ -1,0 +1,31 @@
+{
+  "_": [
+    "UnSpike's own map (not in spike2-vpx 0.8.5): JoeShmoee's Mod 1.1.0 of Pincredibles' Guardians of the Galaxy, on the Pro card.",
+    "It inherits the whole wiring of guardians.shadow.json (base_map): the mod keeps every object, switch, lamp and kicker that map drives.",
+    "Its own rules (Sub ..._Hit, ball search, its drain) stay out of the way as on 2.1.1: the hits are renamed and not called, its kicks are neutered.",
+    "Its stem sorts before guardians*, so it is tried first: the 2.1.1 maps would also take the mod's script (same detect strings)."
+  ],
+  "base_map": "guardians.shadow.json",
+  "title": "gotg_mod",
+  "game": "guardians",
+  "preferred": false,
+  "detect": [
+    "Guardians of the Galaxy Script",
+    "gotg_2020",
+    "JoeShmoee Mod Version"
+  ],
+  "detect_not": [],
+  "output": "Guardians of the Galaxy Mod 1.1.0 (UnSpike).vpx",
+  "table": {
+    "name": "Guardians of the Galaxy (Mod 1.1.0)",
+    "by": "JoeShmoee (from Pincredibles)",
+    "where": "VPUniverse",
+    "url": "https://vpuniverse.com/files/file/33014-guardians-of-the-galaxy-mod/",
+    "script_version": {
+      "constant": "ScorbitTableVersion",
+      "values": [
+        "1.1.0"
+      ]
+    }
+  }
+}
