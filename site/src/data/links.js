@@ -13,4 +13,4 @@ export const DYNARMIC_AZAHAR = 'https://github.com/azahar-emu/dynarmic';
 export const ANGLE = 'https://chromium.googlesource.com/angle/angle';
 export const STERN_SD = 'https://www.sternpinball.com/support/sd-cards/';
 
-export const VERSION = '1.3.0-beta.1';
+export const VERSION = '1.3.0-beta.2';

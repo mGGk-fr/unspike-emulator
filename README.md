@@ -58,7 +58,7 @@ The phase-0 study that chose this design over a QEMU virtual machine is in [`pha
 
 ## Status
 
-Version **1.3.0-beta.1**. These card images are known (`compat/roms.ini`). A card is recognised by its size and MD5, whatever its file name.
+Version **1.3.0-beta.2**. These card images are known (`compat/roms.ini`). A card is recognised by its size and MD5, whatever its file name.
 
 | Pinball name | ROM image | Table link |
 |---|---|---|
@@ -150,10 +150,10 @@ Two approaches to the same goal: playing the game from your own SPIKE 2 card in 
 | Cabinet lighting | — | Expression lighting (blades, speakers, topper) |
 | Front ends | — | Launch script export (LaunchBox and others) |
 | Written in | C++ | Python (Tk app), UnSpike's C++ engine and C guest libraries |
-| Version | 1.3.0-beta.1 | 0.8.5 |
+| Version | 1.3.0-beta.2 | 0.8.5 |
 | Licence | MIT | MIT |
 
-From each project's documentation, spike2-vpx v0.8.5 and UnSpike 1.3.0-beta.1.
+From each project's documentation, spike2-vpx v0.8.5 and UnSpike 1.3.0-beta.2.
 
 ## Installation
 
