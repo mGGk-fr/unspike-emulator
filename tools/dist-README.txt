@@ -35,7 +35,7 @@ SPIKE 2 game runs in UnSpike, the table is its playfield. Tables that play
 today, each with its card image in roms\:
   - marty02's "Godzilla Limited Edition" v2.6, or its "Godzilla 70th
     Anniversary Premium" v3.1 (VPUniverse)
-      card: Godzilla (Limited Edition) 1.16.0
+      card: Godzilla (Limited Edition) 1.17.0 or 1.16.0
   - Daphishbowl and Mr H.'s "Batman 66" 1.1.0 (VPUniverse)
       card: Batman 66 1.14.0
   - JPSalas & marty's "JAWS 50th Anniversary" 3.2 (VPUniverse)

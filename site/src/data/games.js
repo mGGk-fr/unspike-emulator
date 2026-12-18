@@ -147,6 +147,31 @@ export const games = [
     edition: 'Limited Edition',
     status: 'runs',
     image: {
+      file: 'godzilla_le-1_17_0_spike2.Release.8G.sdcard.raw',
+      version: '1.17.0',
+      md5: '41efb9247472242595f2128de2756001',
+    },
+    table: {
+      title: 'Godzilla Limited Edition',
+      version: 'v2.6',
+      authors: 'marty02',
+      site: 'VPUniverse',
+      url: 'https://vpuniverse.com/files/file/8449-godzilla-limited-edition/',
+      kind: 'ROM table, rewired to the SPIKE 2 machine',
+      alt: {
+        title: 'Godzilla 70th Anniversary Premium',
+        version: 'v3.1',
+        authors: 'marty02',
+        site: 'VPUniverse',
+        url: 'https://vpuniverse.com/files/file/26391-godzilla-70th-anniversary-premium/',
+      },
+    },
+  },
+  {
+    name: 'Godzilla',
+    edition: 'Limited Edition',
+    status: 'runs',
+    image: {
       file: 'godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw',
       version: '1.16.0',
       md5: 'e5a13f9507237eeb774a59ab64199931',
