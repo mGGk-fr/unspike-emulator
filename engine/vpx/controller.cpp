@@ -203,8 +203,13 @@ struct Map {
             const char kind = char(tolower(static_cast<unsigned char>(k[0])));
             size_t e = 1;
             while (e < k.size() && isdigit(static_cast<unsigned char>(k[e]))) e++;
-            // l<n> or f<n>, then at most one letter (l12a: a second LED group of lamp 12)
-            if ((kind != 'l' && kind != 'f') || e == 1 || k.size() - e > 1 ||
+            // l<n> or f<n>, then at most one letter (l12a: a second LED group of lamp 12), or a
+            // variant letter plus an RGB channel (l23bR: turtles_pro_rgb's split inserts: DOF
+            // still hears the lamp's own number, fed by every channel's LED)
+            const size_t suf = k.size() - e;
+            const bool rgb_channel = suf == 2 && isalpha(static_cast<unsigned char>(k[e])) &&
+                                     (k[e + 1] == 'R' || k[e + 1] == 'G' || k[e + 1] == 'B');
+            if ((kind != 'l' && kind != 'f') || e == 1 || (suf > 1 && !rgb_channel) ||
                 (e < k.size() && !isalpha(static_cast<unsigned char>(k[e]))))
                 continue;
             auto& leds = (kind == 'l' ? dof_lamps : dof_flashers)[atoi(k.c_str() + 1)];
