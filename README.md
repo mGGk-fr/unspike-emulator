@@ -9,6 +9,27 @@
 
 # UnSpike
 
+> [!IMPORTANT]
+> # 🚀 UnSpike is moving forward as Kiki Pinball!
+>
+> Development of **UnSpike has come to an end**, as we are now joining forces under a new project: **[Kiki Pinball](https://kiki-pinball.com/)**.
+>
+> This is not a failure or a step backwards. Quite the opposite! This marks the beginning of a new chapter, bringing together developers and their expertise to build a more unified, accessible and standardized approach to emulating modern pinball platforms.
+>
+> Initially focused on **Stern Spike 2**, Kiki Pinball aims to expand support to additional platforms very soon.
+>
+> The project is now developed by a new team, including myself, working together to share knowledge, improve existing technologies and build a common foundation for the future of modern pinball emulation.
+>
+> **Where to find us?**
+>
+> - 🌐 Website: https://kiki-pinball.com/
+> - 💬 Discord: [Virtual Pinball Chat](https://discord.com/invite/virtual-pinball-chat-652274650524418078)
+> - 📢 Discussions: `#spike-kiki`
+>
+> Thank you to everyone who supported, tested and contributed to UnSpike. Everything we learned along the way will help shape what comes next.
+>
+> **UnSpike was just the beginning. Stay tuned! ❤️**
+
 **UnSpike** runs Stern SPIKE 2 pinball software on 64-bit Windows 10/11 from an image of an SD card you own. It needs no virtual machine, no WSL and no administrator rights. It can also drive a [Visual Pinball X](https://github.com/vpinball/vpinball) table as the game's playfield, in place of [Visual PinMAME](https://github.com/vpinball/pinmame).
 
 - `unspike.exe` is the runtime. It runs the card's ARM Linux programs inside a normal Windows process.
